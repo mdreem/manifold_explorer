@@ -21,6 +21,10 @@ quotients of S³. In hyperbolic space H³ there are the Seifert–Weber space an
 right-angled dodecahedra with mirror walls (the {5,3,4} honeycomb). Fly through a wall and you come back in through the glued one; every other
 figure you see is you.
 
+The fourth case is **Black hole / compact star**, and the fifth is **Wormhole**: a traversable
+throat joining two universes, each with its own sky (cool and blue on one side, warm with a red
+nebula on the other). Fly through it and look back at the universe you came from.
+
 ## Run it
 
 ```sh
@@ -51,6 +55,8 @@ src/math/           pure, tested math: vec4/mat4/quaternions, S³ and H³ (point
 src/render/curved/  projective rasterizer for S³, E³ and H³ (direct + antipodal pass in S³,
                     geodesic depth, instancing) and mesh builders
 src/character/      the gr_raytracer character, decimated and split into rigid parts
+src/bh/             Kerr–Schild geodesics (CPU f64 and WGSL), black-body colours
+src/wormhole/       wormhole geometry, ship transport, and the ray-table shaders
 src/cases/<name>/   one folder per case: its own simulation, camera, scenes and knobs
 ```
 
@@ -108,6 +114,24 @@ hole, or a compact star, with a thin accretion disc and a starry sky, all bent b
   aberration from its motion is included.
 - **Checks.** The tests find the Schwarzschild shadow edge at impact parameter √27 M, the
   asymmetric Kerr shadow, the ISCO radii, and a circular orbit that stays circular.
+
+## How the wormhole is drawn
+
+- **Geometry** (`src/wormhole/geometry.ts`). ds² = −dt² + dℓ² + r(ℓ)² dΩ², with proper distance
+  ℓ running from one universe through the throat (ℓ = 0) to the other. Two shapes: Ellis,
+  r² = ρ² + ℓ², and the "Dneg" wormhole built for _Interstellar_ (James, von Tunzelmann, Franklin
+  and Thorne 2015), a cylinder of length 2a flaring out like the outside of a mass M.
+- **No gravity.** There is no g_tt potential, so the ship at rest is in free fall and light and
+  ship follow the same spatial geodesics. The ship moves by parallel transport: its position
+  turns by dφ, and its frame by dψ = (1 − r′) sin α / r per unit length, about the same axis.
+- **A table, not a ray per pixel.** Every ray stays in the plane through the centre, the camera
+  and its direction, and where it ends depends on one number, its angle α to the radial
+  direction. Each frame, a compute pass traces one ray per entry of a table over α (2048 by
+  default); the full-screen pass looks each pixel's α up and rotates the result into place. The
+  cost no longer grows with the resolution.
+- **Checks.** The tests verify r′ against finite differences, the conserved impact parameter
+  b = r sin α, that the Ellis throat lets through exactly the rays with b < ρ, the weak-field
+  bending πρ²/4b², and that the ship's transport keeps b.
 
 ## How the closed universes work
 

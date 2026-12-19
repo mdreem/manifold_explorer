@@ -1,0 +1,330 @@
+import { type Shape, type Ship, escapeDistance, move, radius } from "../../wormhole/geometry";
+import { buildShader, viewShader } from "../../wormhole/shaders";
+import type {
+  Case,
+  DiagramContext,
+  Gpu,
+  KnobDef,
+  KnobValues,
+  RenderTarget,
+} from "../../shell/case";
+import type { InputFrame } from "../../shell/input";
+import { drawWormholeDiagram } from "./diagram";
+
+type Vec3 = [number, number, number];
+
+const cross = (u: Vec3, v: Vec3): Vec3 => [
+  u[1] * v[2] - u[2] * v[1],
+  u[2] * v[0] - u[0] * v[2],
+  u[0] * v[1] - u[1] * v[0],
+];
+const dot = (u: Vec3, v: Vec3) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+const norm = (u: Vec3): Vec3 => {
+  const l = Math.hypot(...u);
+  return [u[0] / l, u[1] / l, u[2] / l];
+};
+const rotate = (u: Vec3, v: Vec3, t: number): [Vec3, Vec3] => {
+  const c = Math.cos(t),
+    s = Math.sin(t);
+  return [
+    [c * u[0] + s * v[0], c * u[1] + s * v[1], c * u[2] + s * v[2]],
+    [c * v[0] - s * u[0], c * v[1] - s * u[1], c * v[2] - s * u[2]],
+  ];
+};
+
+/**
+ * #9: a traversable wormhole joining two universes, each with its own sky. Light and ship
+ * follow the same spatial geodesics (there is no gravity here); the view comes from a
+ * per-frame table of rays over one angle, filled by a compute pass.
+ */
+export class WormholeCase implements Case {
+  readonly knobs: readonly KnobDef[] = [
+    {
+      kind: "select",
+      key: "shape",
+      label: "Wormhole",
+      options: { "Ellis (r² = ρ² + ℓ²)": "ellis", "Interstellar (Dneg)": "dneg" },
+      default: "dneg",
+      presets: {
+        ellis: { rho: 1 },
+        dneg: { rho: 1, length: 0.5, mass: 0.3 },
+      },
+    },
+    {
+      kind: "number",
+      key: "rho",
+      label: "Throat radius ρ",
+      min: 0.2,
+      max: 5,
+      step: 0.05,
+      default: 1,
+    },
+    {
+      kind: "number",
+      key: "length",
+      label: "Throat half-length a",
+      min: 0,
+      max: 5,
+      step: 0.05,
+      default: 0.5,
+      visible: (v) => v.shape === "dneg",
+    },
+    {
+      kind: "number",
+      key: "mass",
+      label: "Lensing mass M",
+      min: 0.02,
+      max: 2,
+      step: 0.01,
+      default: 0.3,
+      visible: (v) => v.shape === "dneg",
+    },
+    {
+      kind: "select",
+      key: "sky",
+      label: "Skies",
+      options: { "Stars (cool / warm)": "stars", "Checker (blue / orange)": "grid" },
+      default: "stars",
+    },
+    { kind: "number", key: "speed", label: "Speed", min: 0.1, max: 10, step: 0.1, default: 1 },
+    {
+      kind: "number",
+      key: "table",
+      folder: "Quality",
+      label: "Rays in the table",
+      min: 256,
+      max: 8192,
+      step: 256,
+      default: 2048,
+    },
+    {
+      kind: "number",
+      key: "stepScale",
+      folder: "Quality",
+      label: "Step size (× r)",
+      min: 0.005,
+      max: 0.1,
+      step: 0.005,
+      default: 0.02,
+    },
+    {
+      kind: "number",
+      key: "fov",
+      folder: "Quality",
+      label: "Field of view (°)",
+      min: 30,
+      max: 120,
+      step: 1,
+      default: 75,
+    },
+    {
+      kind: "number",
+      key: "renderScale",
+      folder: "Quality",
+      label: "Render scale",
+      min: 0.25,
+      max: 1,
+      step: 0.05,
+      default: 1,
+    },
+    {
+      kind: "number",
+      key: "exposure",
+      folder: "Quality",
+      label: "Exposure",
+      min: 0.2,
+      max: 8,
+      step: 0.1,
+      default: 1,
+    },
+    { kind: "button", key: "reset", label: "Back to start" },
+  ];
+  readonly help =
+    "Click to capture the mouse, Esc to release.\n" +
+    "W/S/A/D/Space/C fly · mouse or arrow keys look · Q/E roll · Shift boost · B benchmark view\n" +
+    "The throat leads to a second universe with a warmer sky: fly through and look back.";
+
+  private gpu?: Gpu;
+  private buildPipeline?: GPUComputePipeline;
+  private viewPipeline?: GPURenderPipeline;
+  private uniforms?: GPUBuffer;
+  private table?: GPUBuffer;
+  private tableSize = 0;
+  private buildGroup?: GPUBindGroup;
+  private viewGroup?: GPUBindGroup;
+  private readonly data = new Float32Array(32);
+  private k: KnobValues = {};
+  private ship!: Ship;
+  private started = false;
+  private time = 0;
+  private trail: { l: number; n: Vec3 }[] = [];
+  private trailClock = 0;
+
+  init(gpu: Gpu): void {
+    this.gpu = gpu;
+    const device = gpu.device;
+    this.uniforms = device.createBuffer({
+      size: this.data.byteLength,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    this.buildPipeline = device.createComputePipeline({
+      label: "wormhole table",
+      layout: "auto",
+      compute: {
+        module: device.createShaderModule({ label: "wormhole build", code: buildShader }),
+        entryPoint: "build",
+      },
+    });
+    const module = device.createShaderModule({ label: "wormhole view", code: viewShader });
+    this.viewPipeline = device.createRenderPipeline({
+      label: "wormhole view",
+      layout: "auto",
+      vertex: { module, entryPoint: "vs" },
+      fragment: { module, entryPoint: "fs", targets: [{ format: gpu.format }] },
+      primitive: { topology: "triangle-list" },
+      multisample: { count: gpu.sampleCount },
+    });
+  }
+
+  private ensureTable(size: number): void {
+    if (this.table && this.tableSize === size) return;
+    this.table?.destroy();
+    const device = this.gpu!.device;
+    this.tableSize = size;
+    this.table = device.createBuffer({ size: size * 8, usage: GPUBufferUsage.STORAGE });
+    this.buildGroup = device.createBindGroup({
+      layout: this.buildPipeline!.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.uniforms! } },
+        { binding: 1, resource: { buffer: this.table } },
+      ],
+    });
+    this.viewGroup = device.createBindGroup({
+      layout: this.viewPipeline!.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.uniforms! } },
+        { binding: 1, resource: { buffer: this.table } },
+      ],
+    });
+  }
+
+  private shape(): Shape {
+    const k = this.k;
+    return {
+      kind: k.shape === "ellis" ? "ellis" : "dneg",
+      rho: k.rho as number,
+      a: k.length as number,
+      m: k.mass as number,
+    };
+  }
+
+  /** Six throat radii out in the upper universe, looking at the throat. */
+  private reset(): void {
+    const rho = this.k.rho as number;
+    const n: Vec3 = [1, 0, 0];
+    const back: Vec3 = [1, 0, 0];
+    const up: Vec3 = [0, 0, 1];
+    this.ship = { l: 6 * rho + (this.k.length as number), n, axes: [cross(up, back), up, back] };
+    this.trail = [];
+  }
+
+  benchmark(): void {
+    this.reset();
+  }
+
+  onButton(key: string): void {
+    if (key === "reset") this.reset();
+  }
+
+  update(dt: number, input: InputFrame, k: KnobValues): void {
+    this.k = k;
+    if (!this.started) {
+      this.started = true;
+      this.reset();
+    }
+    this.time += dt;
+    const [yaw, pitch, roll] = input.look;
+    let [r, u, b] = this.ship.axes;
+    if (yaw) [b, r] = rotate(b, r, yaw);
+    if (pitch) [b, u] = rotate(b, u, -pitch);
+    if (roll) [u, r] = rotate(u, r, roll);
+    // Gram–Schmidt against drift.
+    b = norm(b);
+    u = norm([u[0] - dot(u, b) * b[0], u[1] - dot(u, b) * b[1], u[2] - dot(u, b) * b[2]]);
+    r = cross(u, b);
+    this.ship = { ...this.ship, axes: [r, u, b] };
+
+    const [mr, mu, mf] = input.move;
+    if (mr || mu || mf) {
+      const s = this.shape();
+      const v: Vec3 = [0, 1, 2].map((i) => mr * r[i] + mu * u[i] - mf * b[i]) as Vec3;
+      const len = Math.hypot(...v);
+      const scale = Math.max(s.rho, 0.25 * radius(s, this.ship.l)[0]);
+      const dist = (k.speed as number) * (input.boost ? 4 : 1) * dt * scale * Math.min(len, 1);
+      this.ship = move(s, this.ship, norm(v), dist);
+    }
+    this.trailClock += dt;
+    if (this.trailClock > 0.1) {
+      this.trailClock = 0;
+      this.trail.push({ l: this.ship.l, n: this.ship.n });
+      if (this.trail.length > 400) this.trail.shift();
+    }
+  }
+
+  diagram(d: DiagramContext): void {
+    if (!this.ship) return;
+    drawWormholeDiagram(d, {
+      shape: this.shape(),
+      ship: this.ship,
+      fov: ((this.k.fov as number) * Math.PI) / 180,
+      trail: this.trail,
+    });
+  }
+
+  render(encoder: GPUCommandEncoder, target: RenderTarget): void {
+    if (!this.viewPipeline || !this.ship) return;
+    const k = this.k;
+    const size = Math.round(k.table as number);
+    this.ensureTable(size);
+    const s = this.shape();
+    const d = this.data;
+    const fy = 1 / Math.tan(((k.fov as number) * Math.PI) / 360);
+    const fx = (fy * target.height) / target.width;
+    const { n, l, axes } = this.ship;
+    d.set([...n, l], 0);
+    for (let i = 0; i < 3; i++) d.set([...axes[i], 0], 4 + 4 * i);
+    d.set([fx, fy, 2 / (fy * target.height), this.time], 16);
+    d.set([s.kind === "ellis" ? 0 : 1, s.rho, s.a, s.m], 20);
+    d.set([k.stepScale as number, 6000, escapeDistance(s, l), size], 24);
+    d.set([k.sky === "grid" ? 1 : 0, k.exposure as number, 0, 0], 28);
+    this.gpu!.device.queue.writeBuffer(this.uniforms!, 0, d);
+
+    const compute = encoder.beginComputePass();
+    compute.setPipeline(this.buildPipeline!);
+    compute.setBindGroup(0, this.buildGroup!);
+    compute.dispatchWorkgroups(Math.ceil(size / 64));
+    compute.end();
+
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [
+        {
+          view: target.colorView,
+          resolveTarget: target.resolveView,
+          clearValue: { r: 0, g: 0, b: 0, a: 1 },
+          loadOp: "clear",
+          storeOp: "discard",
+        },
+      ],
+      timestampWrites: target.timestampWrites,
+    });
+    pass.setPipeline(this.viewPipeline);
+    pass.setBindGroup(0, this.viewGroup!);
+    pass.draw(3);
+    pass.end();
+  }
+
+  dispose(): void {
+    this.uniforms?.destroy();
+    this.table?.destroy();
+  }
+}
