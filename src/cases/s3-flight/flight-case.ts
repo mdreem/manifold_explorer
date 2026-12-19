@@ -1,0 +1,360 @@
+import { type Mat4, transformVec } from "../../math/mat4";
+import * as S3 from "../../math/s3";
+import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import { FixedStep } from "../../shell/fixed-step";
+import type { InputFrame } from "../../shell/input";
+import { sphere, ship } from "../../render/curved/mesh-data";
+import {
+  CurvedRenderer,
+  type DrawItem,
+  FLOATS_PER_INSTANCE,
+  type GpuMesh,
+  type InstanceSet,
+} from "../../render/curved/renderer";
+import { exportForGrRaytracer } from "./export";
+import {
+  MATERIAL_EMISSIVE,
+  MATERIAL_LIT,
+  SCENES,
+  type Scene,
+  type SceneId,
+  buildScene,
+  hsv,
+} from "./scenes";
+
+const TRAIL_CAPACITY = 4000;
+
+function hexToRgb(hex: string): [number, number, number] {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+}
+
+/** Knobs that change geometry; when one changes, the scene's meshes are rebuilt. */
+const GEOMETRY_KEYS = [
+  "scene",
+  "R",
+  "thickness",
+  "knotP",
+  "knotQ",
+  "hopfRings",
+  "hopfFibres",
+  "dust",
+];
+
+/**
+ * M2: free flight through S³. The ship's frame is an SO(4) matrix; thrust slides it along the
+ * geodesic it faces, mouse and keys rotate it. Rendering uses the shared projective
+ * rasterizer with its direct and antipodal passes.
+ */
+export class S3FlightCase implements Case {
+  readonly knobs: readonly KnobDef[] = [
+    { kind: "select", key: "scene", label: "Scene", options: SCENES, default: "600-cell" },
+    { kind: "number", key: "R", label: "Radius R (m)", min: 2, max: 60, step: 0.5, default: 10 },
+    {
+      kind: "number",
+      key: "thickness",
+      label: "Rod thickness (m)",
+      min: 0.02,
+      max: 1,
+      step: 0.01,
+      default: 0.12,
+    },
+    {
+      kind: "number",
+      key: "speed",
+      label: "Speed (m/s)",
+      min: 0.5,
+      max: 30,
+      step: 0.5,
+      default: 3,
+    },
+    { kind: "boolean", key: "antipodal", label: "Antipodal pass", default: true },
+    {
+      kind: "select",
+      key: "view",
+      label: "View",
+      options: { Cockpit: "cockpit", Chase: "chase" },
+      default: "cockpit",
+    },
+    { kind: "boolean", key: "trail", label: "Echo trail", default: false },
+    {
+      kind: "number",
+      key: "fog",
+      folder: "Look",
+      label: "Fog (per m)",
+      min: 0,
+      max: 0.2,
+      step: 0.002,
+      default: 0.02,
+    },
+    { kind: "color", key: "fogColor", folder: "Look", label: "Fog colour", default: "#05070d" },
+    {
+      kind: "number",
+      key: "fov",
+      folder: "Look",
+      label: "Field of view (°)",
+      min: 40,
+      max: 120,
+      step: 1,
+      default: 75,
+    },
+    {
+      kind: "number",
+      key: "renderScale",
+      folder: "Look",
+      label: "Render scale",
+      min: 0.25,
+      max: 1,
+      step: 0.05,
+      default: 1,
+    },
+    {
+      kind: "number",
+      key: "knotP",
+      folder: "Scene details",
+      label: "Knot p (Clifford torus)",
+      min: 1,
+      max: 9,
+      step: 1,
+      default: 2,
+    },
+    {
+      kind: "number",
+      key: "knotQ",
+      folder: "Scene details",
+      label: "Knot q (Clifford torus)",
+      min: 1,
+      max: 9,
+      step: 1,
+      default: 3,
+    },
+    {
+      kind: "number",
+      key: "hopfRings",
+      folder: "Scene details",
+      label: "Hopf rings",
+      min: 1,
+      max: 9,
+      step: 1,
+      default: 5,
+    },
+    {
+      kind: "number",
+      key: "hopfFibres",
+      folder: "Scene details",
+      label: "Fibres per ring",
+      min: 4,
+      max: 48,
+      step: 1,
+      default: 18,
+    },
+    {
+      kind: "number",
+      key: "dust",
+      folder: "Scene details",
+      label: "Rocks (dust field)",
+      min: 50,
+      max: 5000,
+      step: 50,
+      default: 800,
+    },
+    { kind: "button", key: "reset", label: "Back to start" },
+    { kind: "button", key: "export", label: "Export view for gr_raytracer" },
+  ];
+  readonly help =
+    "Click to capture the mouse, Esc to release.\n" +
+    "W/S forward/back · A/D strafe · Space/C up/down · Q/E roll\n" +
+    "Mouse or arrow keys look · Shift boost · B benchmark view\n" +
+    "Fly 2πR in one direction and you are back where you started.";
+
+  private renderer?: CurvedRenderer;
+  private items: { mesh: GpuMesh; instances: InstanceSet }[] = [];
+  private scene?: Scene;
+  private geometryKey = "";
+  private ship!: S3.S3Isometry;
+  private velocity = [0, 0, 0];
+  private readonly sim = new FixedStep(1 / 120);
+  private time = 0;
+  private knobs_: KnobValues = {};
+  private shipMesh?: GpuMesh;
+  private shipInstances?: InstanceSet;
+  private crumbMesh?: GpuMesh;
+  private crumbs?: InstanceSet;
+  private crumbData = new Float32Array(TRAIL_CAPACITY * FLOATS_PER_INSTANCE);
+  private crumbCount = 0;
+  private crumbNext = 0;
+  private lastCrumb?: S3.S3Point;
+  private meshScaleKey = "";
+  private pendingExport = false;
+
+  init(gpu: Gpu): void {
+    this.renderer = new CurvedRenderer(gpu);
+    this.shipInstances = this.renderer.createInstances(1);
+    this.crumbs = this.renderer.createInstances(TRAIL_CAPACITY);
+  }
+
+  private rebuild(k: KnobValues): void {
+    const r = this.renderer!;
+    for (const item of this.items) {
+      r.destroyMesh(item.mesh);
+      item.instances.destroy();
+    }
+    const R = k.R as number;
+    this.scene = buildScene(k.scene as SceneId, {
+      rodRadius: (k.thickness as number) / 2 / R,
+      knotP: k.knotP as number,
+      knotQ: k.knotQ as number,
+      hopfRings: k.hopfRings as number,
+      hopfFibres: k.hopfFibres as number,
+      dustCount: k.dust as number,
+      dustSize: 0.25 / R,
+    });
+    this.items = this.scene.objects.map((o) => {
+      const instances = r.createInstances(o.instances.length / FLOATS_PER_INSTANCE);
+      instances.write(o.instances);
+      return { mesh: r.createMesh(o.mesh), instances };
+    });
+    const sceneChanged = !this.geometryKey.startsWith(`${k.scene}|`);
+    if (sceneChanged || !this.ship) this.resetShip();
+    // Meshes whose size is in metres depend on R.
+    const scaleKey = String(R);
+    if (scaleKey !== this.meshScaleKey) {
+      this.meshScaleKey = scaleKey;
+      if (this.shipMesh) r.destroyMesh(this.shipMesh);
+      if (this.crumbMesh) r.destroyMesh(this.crumbMesh);
+      this.shipMesh = r.createMesh(ship(0.8 / R));
+      this.crumbMesh = r.createMesh(sphere(0.05 / R, 5, 8));
+    }
+  }
+
+  private resetShip(): void {
+    this.ship = this.scene!.start;
+    this.velocity = [0, 0, 0];
+    this.crumbCount = 0;
+    this.crumbNext = 0;
+    this.lastCrumb = undefined;
+  }
+
+  benchmark(): void {
+    this.resetShip();
+    // A fixed, slightly turned view so the benchmark sees both near and far images.
+    this.ship = S3.compose(
+      this.ship,
+      S3.compose(S3.axisRotation(2, 0, -0.35), S3.axisRotation(2, 1, -0.2)),
+    );
+  }
+
+  onButton(key: string): void {
+    if (key === "reset") this.resetShip();
+    if (key === "export") this.pendingExport = true;
+  }
+
+  update(dt: number, input: InputFrame, k: KnobValues): void {
+    this.knobs_ = k;
+    const key = GEOMETRY_KEYS.map((g) => String(k[g])).join("|");
+    if (key !== this.geometryKey) {
+      this.rebuild(k);
+      this.geometryKey = key;
+    }
+    this.time += dt;
+    const R = k.R as number;
+
+    // Rotation straight from this frame's input (mouse deltas are per frame, not per step).
+    const [yaw, pitch, roll] = input.look;
+    let f = this.ship;
+    if (yaw) f = S3.compose(f, S3.axisRotation(2, 0, -yaw));
+    if (pitch) f = S3.compose(f, S3.axisRotation(2, 1, -pitch));
+    if (roll) f = S3.compose(f, S3.axisRotation(1, 0, roll));
+
+    const top = (k.speed as number) * (input.boost ? 4 : 1);
+    const target = input.move.map((m) => m * top);
+    this.sim.advance(dt, (h) => {
+      const a = 1 - Math.exp(-6 * h);
+      for (let i = 0; i < 3; i++) this.velocity[i] += (target[i] - this.velocity[i]) * a;
+      const [vr, vu, vf] = this.velocity;
+      if (vr || vu || vf) {
+        // Local tangent (right, up, back); forward is −back. Lengths divided by R.
+        f = S3.compose(
+          f,
+          S3.translation(S3.tangentAtOrigin((vr * h) / R, (vu * h) / R, (-vf * h) / R)),
+        );
+      }
+    });
+    this.ship = S3.reorthonormalize(f);
+    if (k.trail) this.dropCrumbs(R);
+  }
+
+  private dropCrumbs(R: number): void {
+    const pos = S3.framePosition(this.ship);
+    if (this.lastCrumb && S3.distance(pos, this.lastCrumb) < 0.35 / R) return;
+    this.lastCrumb = pos;
+    const m: Mat4 = this.ship;
+    const off = this.crumbNext * FLOATS_PER_INSTANCE;
+    this.crumbData.set(m, off);
+    this.crumbData.set([...hsv((this.crumbNext / 300) % 1, 0.7, 1), MATERIAL_EMISSIVE], off + 16);
+    this.crumbNext = (this.crumbNext + 1) % TRAIL_CAPACITY;
+    this.crumbCount = Math.min(this.crumbCount + 1, TRAIL_CAPACITY);
+    this.crumbs!.write(this.crumbData, this.crumbCount);
+  }
+
+  /** The camera frame: the ship itself, or behind and above it in chase view. */
+  private cameraFrame(): S3.S3Isometry {
+    if (this.knobs_.view !== "chase") return this.ship;
+    const R = this.knobs_.R as number;
+    return S3.compose(this.ship, S3.translation(S3.tangentAtOrigin(0, 0.7 / R, 3 / R)));
+  }
+
+  render(encoder: GPUCommandEncoder, target: RenderTarget): void {
+    const r = this.renderer;
+    if (!r || !this.scene) return;
+    const k = this.knobs_;
+    const camera = this.cameraFrame();
+    const view = S3.inverse(camera);
+    const draw: DrawItem[] = [...this.items];
+    if (k.view === "chase" && this.shipMesh && this.shipInstances) {
+      const data = new Float32Array(FLOATS_PER_INSTANCE);
+      data.set(this.ship);
+      data.set([0.9, 0.92, 1, MATERIAL_LIT], 16);
+      this.shipInstances.write(data);
+      draw.push({ mesh: this.shipMesh, instances: this.shipInstances });
+    }
+    if (k.trail && this.crumbMesh && this.crumbs && this.crumbCount > 0) {
+      draw.push({ mesh: this.crumbMesh, instances: this.crumbs });
+    }
+    const lampWorld = this.scene.lamp;
+    r.render(
+      encoder,
+      target,
+      {
+        view,
+        fovY: ((k.fov as number) * Math.PI) / 180,
+        radius: k.R as number,
+        time: this.time,
+        fogColor: hexToRgb(k.fogColor as string),
+        fogDensity: k.fog as number,
+        lamp: lampWorld
+          ? { position: transformVec(view, lampWorld), color: [0.5, 0.42, 0.3] }
+          : undefined,
+        headlight: lampWorld ? 0.08 : 0.85,
+        ambient: lampWorld ? 0.02 : 0.12,
+        antipodal: k.antipodal as boolean,
+      },
+      draw,
+    );
+    if (this.pendingExport) {
+      this.pendingExport = false;
+      exportForGrRaytracer(this.scene, view, {
+        fovY: ((k.fov as number) * Math.PI) / 180,
+        width: target.width,
+        height: target.height,
+        radius: k.R as number,
+      });
+    }
+  }
+
+  dispose(): void {
+    this.renderer?.dispose();
+    for (const item of this.items) item.instances.destroy();
+    this.shipInstances?.destroy();
+    this.crumbs?.destroy();
+  }
+}

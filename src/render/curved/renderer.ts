@@ -1,0 +1,255 @@
+import type { Mat4 } from "../../math/mat4";
+import type { Gpu, RenderTarget } from "../../shell/case";
+import { FLOATS_PER_VERTEX, type MeshData } from "./mesh-data";
+import { curvedShader } from "./shaders";
+
+/** Floats per instance: model matrix (16) + colour/material (4). */
+export const FLOATS_PER_INSTANCE = 20;
+
+export interface GpuMesh {
+  readonly vertexBuffer: GPUBuffer;
+  readonly indexBuffer: GPUBuffer;
+  readonly indexCount: number;
+}
+
+/** A growable storage buffer of instances (model matrix + colour) with its bind group. */
+export class InstanceSet {
+  buffer: GPUBuffer;
+  bindGroup: GPUBindGroup;
+  count = 0;
+  private capacity: number;
+
+  constructor(
+    private readonly device: GPUDevice,
+    private readonly layout: GPUBindGroupLayout,
+    capacity = 16,
+  ) {
+    this.capacity = Math.max(1, capacity);
+    this.buffer = this.allocate();
+    this.bindGroup = this.bind();
+  }
+
+  private allocate(): GPUBuffer {
+    return this.device.createBuffer({
+      size: this.capacity * FLOATS_PER_INSTANCE * 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+  }
+
+  private bind(): GPUBindGroup {
+    return this.device.createBindGroup({
+      layout: this.layout,
+      entries: [{ binding: 0, resource: { buffer: this.buffer } }],
+    });
+  }
+
+  /** Replaces the contents with `data` (FLOATS_PER_INSTANCE floats per instance). */
+  write(data: Float32Array, count = data.length / FLOATS_PER_INSTANCE): void {
+    if (count > this.capacity) {
+      this.buffer.destroy();
+      this.capacity = Math.max(count, this.capacity * 2);
+      this.buffer = this.allocate();
+      this.bindGroup = this.bind();
+    }
+    this.count = count;
+    if (count > 0) {
+      this.device.queue.writeBuffer(
+        this.buffer,
+        0,
+        data.buffer,
+        data.byteOffset,
+        count * FLOATS_PER_INSTANCE * 4,
+      );
+    }
+  }
+
+  destroy(): void {
+    this.buffer.destroy();
+  }
+}
+
+export interface DrawItem {
+  readonly mesh: GpuMesh;
+  readonly instances: InstanceSet;
+}
+
+export interface FrameParams {
+  /** World to camera: the inverse (transpose) of the camera frame. */
+  readonly view: Mat4;
+  /** Vertical field of view in radians. */
+  readonly fovY: number;
+  readonly radius: number;
+  readonly time: number;
+  readonly fogColor: readonly [number, number, number];
+  /** Fog density per unit of geodesic length (scaled by the radius). */
+  readonly fogDensity: number;
+  /** Lamp position in camera coordinates and its colour·power, or undefined. */
+  readonly lamp?: { position: ArrayLike<number>; color: readonly [number, number, number] };
+  readonly headlight: number;
+  readonly ambient: number;
+  readonly antipodal: boolean;
+}
+
+/**
+ * Rasterizer for S³ in the projective model (shared by every constant-curvature case).
+ * Draws each item twice into one depth buffer: the direct pass and the antipodal pass.
+ */
+export class CurvedRenderer {
+  private readonly pipeline: GPURenderPipeline;
+  private readonly frameBuffer: GPUBuffer;
+  private readonly passBuffers: GPUBuffer[];
+  private readonly frameBindGroups: GPUBindGroup[];
+  readonly instanceLayout: GPUBindGroupLayout;
+  private readonly frameData = new Float32Array(16 + 4 * 5);
+  private readonly meshes = new Set<GpuMesh>();
+
+  constructor(private readonly gpu: Gpu) {
+    const device = gpu.device;
+    const module = device.createShaderModule({ label: "curved", code: curvedShader });
+    const frameLayout = device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
+        { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: {} },
+      ],
+    });
+    this.instanceLayout = device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } },
+      ],
+    });
+    this.pipeline = device.createRenderPipeline({
+      label: "curved",
+      layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, this.instanceLayout] }),
+      vertex: {
+        module,
+        entryPoint: "vs",
+        buffers: [
+          {
+            arrayStride: FLOATS_PER_VERTEX * 4,
+            attributes: [
+              { shaderLocation: 0, offset: 0, format: "float32x4" },
+              { shaderLocation: 1, offset: 16, format: "float32x4" },
+              { shaderLocation: 2, offset: 32, format: "float32x2" },
+            ],
+          },
+        ],
+      },
+      fragment: { module, entryPoint: "fs", targets: [{ format: gpu.format }] },
+      // No culling: in S³ the far image of an object shows its other side.
+      primitive: { topology: "triangle-list", cullMode: "none" },
+      depthStencil: { format: gpu.depthFormat, depthWriteEnabled: true, depthCompare: "less" },
+      multisample: { count: gpu.sampleCount },
+    });
+    this.frameBuffer = device.createBuffer({
+      size: this.frameData.byteLength,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    this.passBuffers = [
+      [1, 0],
+      [-1, Math.PI],
+    ].map(([sign, offset]) => {
+      const b = device.createBuffer({
+        size: 16,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+      });
+      device.queue.writeBuffer(b, 0, new Float32Array([sign, offset, 0, 0]));
+      return b;
+    });
+    this.frameBindGroups = this.passBuffers.map((pb) =>
+      device.createBindGroup({
+        layout: frameLayout,
+        entries: [
+          { binding: 0, resource: { buffer: this.frameBuffer } },
+          { binding: 1, resource: { buffer: pb } },
+        ],
+      }),
+    );
+  }
+
+  createMesh(data: MeshData): GpuMesh {
+    const device = this.gpu.device;
+    const vertexBuffer = device.createBuffer({
+      size: Math.max(16, data.vertices.byteLength),
+      usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(vertexBuffer, 0, data.vertices);
+    const indexBuffer = device.createBuffer({
+      size: Math.max(16, data.indices.byteLength),
+      usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(indexBuffer, 0, data.indices);
+    const mesh = { vertexBuffer, indexBuffer, indexCount: data.indices.length };
+    this.meshes.add(mesh);
+    return mesh;
+  }
+
+  destroyMesh(mesh: GpuMesh): void {
+    mesh.vertexBuffer.destroy();
+    mesh.indexBuffer.destroy();
+    this.meshes.delete(mesh);
+  }
+
+  createInstances(capacity = 16): InstanceSet {
+    return new InstanceSet(this.gpu.device, this.instanceLayout, capacity);
+  }
+
+  render(
+    encoder: GPUCommandEncoder,
+    target: RenderTarget,
+    frame: FrameParams,
+    items: readonly DrawItem[],
+  ): void {
+    const f = this.frameData;
+    for (let i = 0; i < 16; i++) f[i] = frame.view[i];
+    const fy = 1 / Math.tan(frame.fovY / 2);
+    f.set([(fy * target.height) / target.width, fy, frame.radius, frame.time], 16);
+    f.set([...frame.fogColor, frame.fogDensity], 20);
+    if (frame.lamp) {
+      f.set(Array.from(frame.lamp.position).slice(0, 4), 24);
+      f.set([...frame.lamp.color, 1], 28);
+    } else {
+      f.fill(0, 24, 32);
+    }
+    f.set([frame.headlight, frame.ambient, 0.002, 0], 32);
+    this.gpu.device.queue.writeBuffer(this.frameBuffer, 0, f);
+
+    const [r, g, b] = frame.fogColor;
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [
+        {
+          view: target.colorView,
+          resolveTarget: target.resolveView,
+          clearValue: { r, g, b, a: 1 },
+          loadOp: "clear",
+          storeOp: "discard",
+        },
+      ],
+      depthStencilAttachment: {
+        view: target.depthView,
+        depthClearValue: 1,
+        depthLoadOp: "clear",
+        depthStoreOp: "discard",
+      },
+      timestampWrites: target.timestampWrites,
+    });
+    pass.setPipeline(this.pipeline);
+    const passes = frame.antipodal ? 2 : 1;
+    for (let k = 0; k < passes; k++) {
+      pass.setBindGroup(0, this.frameBindGroups[k]);
+      for (const item of items) {
+        if (item.instances.count === 0 || item.mesh.indexCount === 0) continue;
+        pass.setBindGroup(1, item.instances.bindGroup);
+        pass.setVertexBuffer(0, item.mesh.vertexBuffer);
+        pass.setIndexBuffer(item.mesh.indexBuffer, "uint32");
+        pass.drawIndexed(item.mesh.indexCount, item.instances.count);
+      }
+    }
+    pass.end();
+  }
+
+  dispose(): void {
+    for (const m of [...this.meshes]) this.destroyMesh(m);
+    this.frameBuffer.destroy();
+    for (const b of this.passBuffers) b.destroy();
+  }
+}

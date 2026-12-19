@@ -39,6 +39,11 @@ export class App {
     const params = readHash(location.hash);
     const id = params.get("case") ?? this.cases[0].id;
     await this.switchTo(this.cases.find((c) => c.id === id)?.id ?? this.cases[0].id, params);
+    // A pasted or edited link (hash change without reload) switches to the state it describes.
+    window.addEventListener("hashchange", () => {
+      const p = readHash(location.hash);
+      void this.switchTo(p.get("case") ?? this.cases[0].id, p);
+    });
     requestAnimationFrame(this.frame);
   }
 

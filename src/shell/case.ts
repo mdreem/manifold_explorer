@@ -1,7 +1,14 @@
 import type { InputFrame } from "./input";
 
 /** One control in a case's knob panel. The panel and the URL state are generated from these. */
-export type KnobDef =
+export type KnobDef = KnobBase & KnobKind;
+
+interface KnobBase {
+  /** Optional collapsed folder in the panel, e.g. "Scene details". */
+  readonly folder?: string;
+}
+
+type KnobKind =
   | {
       kind: "number";
       key: string;

@@ -1,4 +1,4 @@
-import { Pane } from "tweakpane";
+import { type FolderApi, Pane } from "tweakpane";
 import type { KnobDef, KnobValues } from "./case";
 
 /**
@@ -32,24 +32,34 @@ export class KnobPanel {
     }
     this.pane.addBlade({ view: "separator" });
 
+    const folders = new Map<string, FolderApi>();
     for (const d of defs) {
+      let parent: FolderApi | Pane = this.pane;
+      if (d.folder) {
+        let f = folders.get(d.folder);
+        if (!f) {
+          f = this.pane.addFolder({ title: d.folder, expanded: false });
+          folders.set(d.folder, f);
+        }
+        parent = f;
+      }
       switch (d.kind) {
         case "number":
-          this.pane
+          parent
             .addBinding(values, d.key, { label: d.label, min: d.min, max: d.max, step: d.step })
             .on("change", handlers.onChange);
           break;
         case "boolean":
         case "color":
-          this.pane.addBinding(values, d.key, { label: d.label }).on("change", handlers.onChange);
+          parent.addBinding(values, d.key, { label: d.label }).on("change", handlers.onChange);
           break;
         case "select":
-          this.pane
+          parent
             .addBinding(values, d.key, { label: d.label, options: d.options })
             .on("change", handlers.onChange);
           break;
         case "button":
-          this.pane.addButton({ title: d.label }).on("click", () => handlers.onButton(d.key));
+          parent.addButton({ title: d.label }).on("click", () => handlers.onButton(d.key));
           break;
       }
     }
