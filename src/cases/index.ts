@@ -1,9 +1,11 @@
 import type { CaseEntry } from "../shell/case";
 import { S3FlightCase } from "./s3-flight/flight-case";
+import { S3WorldCase } from "./s3-world/world-case";
 import { TestCase } from "./test/test-case";
 
 /** Every case the shell can switch to. The first one is the default. */
 export const cases: readonly CaseEntry[] = [
   { id: "s3-flight", title: "S³ flight", create: () => new S3FlightCase() },
+  { id: "s3-world", title: "S³ world (inner wall)", create: () => new S3WorldCase() },
   { id: "test", title: "Test pattern", create: () => new TestCase() },
 ];
