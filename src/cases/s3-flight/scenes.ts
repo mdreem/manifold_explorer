@@ -1,0 +1,236 @@
+import { type Mat4, fromColumns, identity } from "../../math/mat4";
+import { QI, QJ, QK, qconj, qmul, rotationBetween } from "../../math/quat";
+import * as S3 from "../../math/s3";
+import { type Vec4, completeBasis, dot, normalize, orthogonalize, vec4 } from "../../math/vec4";
+import {
+  type MeshData,
+  arcTube,
+  curveTube,
+  rock,
+  sphere,
+  torus,
+} from "../../render/curved/mesh-data";
+import { FLOATS_PER_INSTANCE } from "../../render/curved/renderer";
+import { polytopes } from "./polytopes";
+
+export const MATERIAL_LIT = 0;
+export const MATERIAL_EMISSIVE = 1;
+export const MATERIAL_GRID = 2;
+
+export interface SceneObject {
+  readonly mesh: MeshData;
+  readonly instances: Float32Array;
+}
+
+export interface Scene {
+  readonly objects: SceneObject[];
+  /** Where the ship starts: a frame (right, up, back, position). */
+  readonly start: S3.S3Isometry;
+  /** World position of a point lamp, if the scene has one. */
+  readonly lamp?: Vec4;
+}
+
+export interface SceneParams {
+  /** All lengths are angles on the unit sphere (metres divided by R). */
+  readonly rodRadius: number;
+  readonly knotP: number;
+  readonly knotQ: number;
+  readonly hopfRings: number;
+  readonly hopfFibres: number;
+  readonly dustCount: number;
+  readonly dustSize: number;
+}
+
+export const SCENES = {
+  "8-cell (tesseract)": "8-cell",
+  "16-cell": "16-cell",
+  "24-cell": "24-cell",
+  "120-cell": "120-cell",
+  "600-cell": "600-cell",
+  "Hopf fibration": "hopf",
+  "Clifford torus + knot": "clifford",
+  "Dust field": "dust",
+  "Antipodal lamp": "lamp",
+} as const;
+export type SceneId = (typeof SCENES)[keyof typeof SCENES];
+
+export function hsv(h: number, s: number, v: number): [number, number, number] {
+  const f = (n: number): number => {
+    const k = (n + h * 6) % 6;
+    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+  };
+  return [f(5), f(3), f(1)];
+}
+
+export class InstanceWriter {
+  private data: number[] = [];
+  push(m: Mat4, rgb: readonly number[], material: number): void {
+    for (let i = 0; i < 16; i++) this.data.push(m[i]);
+    this.data.push(rgb[0], rgb[1], rgb[2], material);
+  }
+  get count(): number {
+    return this.data.length / FLOATS_PER_INSTANCE;
+  }
+  build(): Float32Array {
+    return new Float32Array(this.data);
+  }
+}
+
+/** Any isometry taking the origin e_w to p (for round objects orientation does not matter). */
+export function frameAt(p: Vec4): Mat4 {
+  const [pp, a, b, c] = completeBasis(normalize(p));
+  return fromColumns(a, b, c, pp);
+}
+
+/** Isometry mapping the canonical arc (e_w towards e_x) onto the great-circle arc a → b. */
+export function arcFrame(a: Vec4, b: Vec4): Mat4 {
+  const n = normalize(orthogonalize(b, a));
+  const [, , e1, e2] = completeBasis(a, n);
+  return fromColumns(n, e1, e2, a);
+}
+
+function seeded(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function gaussian(rnd: () => number): number {
+  return Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
+}
+
+function randomPoint(rnd: () => number): Vec4 {
+  return normalize(vec4(gaussian(rnd), gaussian(rnd), gaussian(rnd), gaussian(rnd)));
+}
+
+function randomFrame(rnd: () => number): Mat4 {
+  const p = randomPoint(rnd);
+  const [, a, b, c] = completeBasis(p, normalize(orthogonalize(randomPoint(rnd), p)));
+  return fromColumns(a, b, c, p);
+}
+
+function polytopeScene(id: keyof typeof polytopes, p: SceneParams): Scene {
+  const poly = polytopes[id]();
+  const arc = Math.acos(dot(poly.vertices[poly.edges[0][0]], poly.vertices[poly.edges[0][1]]));
+  const segments = Math.max(6, Math.ceil(arc / 0.035));
+  const rods = new InstanceWriter();
+  for (const [i, j] of poly.edges) {
+    const a = poly.vertices[i];
+    const b = poly.vertices[j];
+    const mid = normalize(vec4(a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]));
+    const hue = (Math.atan2(mid[1], mid[0]) / (2 * Math.PI) + 1) % 1;
+    rods.push(arcFrame(a, b), hsv(hue, 0.45, 0.95), MATERIAL_LIT);
+  }
+  const balls = new InstanceWriter();
+  for (const v of poly.vertices) balls.push(frameAt(v), [0.95, 0.95, 1.0], MATERIAL_LIT);
+  return {
+    objects: [
+      { mesh: arcTube(arc, p.rodRadius, segments, 10), instances: rods.build() },
+      { mesh: sphere(p.rodRadius * 2.2, 10, 16), instances: balls.build() },
+    ],
+    start: S3.lookAt(
+      poly.cellCentre as S3.S3Point,
+      poly.faceCentre as S3.S3Point,
+      vec4(0, 1, 0, 0),
+    ),
+  };
+}
+
+function hopfScene(p: SceneParams): Scene {
+  // Fibre over b ∈ S²: the great circle {e^{it}·p} with p̄·i·p = b. Left multiplication by
+  // i, j, k turns p into an orthonormal frame (p, ip, jp, kp), which maps the canonical
+  // full circle e_w → e_x onto the fibre.
+  const fibres = new InstanceWriter();
+  for (let r = 0; r < p.hopfRings; r++) {
+    const lat = -Math.PI / 2 + (Math.PI * (r + 0.5)) / p.hopfRings;
+    for (let k = 0; k < p.hopfFibres; k++) {
+      const lon = (2 * Math.PI * (k + 0.37 * r)) / p.hopfFibres;
+      const b = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+      const q = rotationBetween([1, 0, 0], b);
+      const pt = qconj(q);
+      const m = fromColumns(qmul(QI, pt), qmul(QJ, pt), qmul(QK, pt), pt);
+      fibres.push(m, hsv(k / p.hopfFibres, 0.55 + 0.4 * (r / p.hopfRings), 1), MATERIAL_LIT);
+    }
+  }
+  const start = S3.lookAt(
+    S3.point(vec4(0.15, 0.1, 0.2, 1)),
+    S3.point(vec4(1, 0.2, 0.1, 0.3)),
+    vec4(0, 0, 1, 0),
+  );
+  return {
+    objects: [{ mesh: arcTube(2 * Math.PI, p.rodRadius, 256, 8), instances: fibres.build() }],
+    start,
+  };
+}
+
+function cliffordScene(p: SceneParams): Scene {
+  const alpha = Math.PI / 4;
+  const surface = new InstanceWriter();
+  surface.push(identity(), [0.12, 0.42, 0.5], MATERIAL_GRID);
+  const samples: Vec4[] = [];
+  const n = 720;
+  for (let k = 0; k < n; k++) {
+    const t = (2 * Math.PI * k) / n;
+    samples.push(
+      vec4(
+        Math.cos(alpha) * Math.cos(p.knotP * t),
+        Math.cos(alpha) * Math.sin(p.knotP * t),
+        Math.sin(alpha) * Math.cos(p.knotQ * t),
+        Math.sin(alpha) * Math.sin(p.knotQ * t),
+      ),
+    );
+  }
+  const knot = new InstanceWriter();
+  knot.push(identity(), [1, 0.55, 0.15], MATERIAL_EMISSIVE);
+  return {
+    objects: [
+      { mesh: torus(alpha, 192, 192), instances: surface.build() },
+      { mesh: curveTube(samples, true, p.rodRadius * 1.5, 10), instances: knot.build() },
+    ],
+    // On the core circle {x = y = 0}, at distance π/4 from the torus everywhere.
+    start: S3.lookAt(S3.ORIGIN, S3.point(vec4(1, 0, 0, 1)), vec4(0, 1, 0, 0)),
+  };
+}
+
+function dustScene(p: SceneParams, lamp: boolean): Scene {
+  const rnd = seeded(7);
+  const variants = 4;
+  const writers = Array.from({ length: variants }, () => new InstanceWriter());
+  for (let i = 0; i < p.dustCount; i++) {
+    const shade = 0.45 + 0.35 * rnd();
+    const tint = lamp ? [shade, shade, shade] : hsv(0.07 + 0.06 * rnd(), 0.35, shade + 0.2);
+    writers[i % variants].push(randomFrame(rnd), tint, MATERIAL_LIT);
+  }
+  const objects: SceneObject[] = writers.map((w, k) => ({
+    mesh: rock(p.dustSize, seeded(100 + k)),
+    instances: w.build(),
+  }));
+  const start = S3.lookAt(S3.ORIGIN, S3.point(vec4(0, 0, -1, 1)), vec4(0, 1, 0, 0));
+  if (!lamp) return { objects, start };
+  // The lamp sits at the antipode of the start point: every direction leads to it.
+  const lampPos = vec4(0, 0, 0, -1);
+  const bulb = new InstanceWriter();
+  bulb.push(frameAt(lampPos), [1, 0.85, 0.55], MATERIAL_EMISSIVE);
+  objects.push({ mesh: sphere(p.dustSize * 3, 12, 16), instances: bulb.build() });
+  return { objects, start, lamp: lampPos };
+}
+
+export function buildScene(id: SceneId, params: SceneParams): Scene {
+  switch (id) {
+    case "hopf":
+      return hopfScene(params);
+    case "clifford":
+      return cliffordScene(params);
+    case "dust":
+      return dustScene(params, false);
+    case "lamp":
+      return dustScene(params, true);
+    default:
+      return polytopeScene(id, params);
+  }
+}

@@ -1,0 +1,21 @@
+/**
+ * Fixed-timestep accumulator: the simulation advances in constant steps of `step` seconds,
+ * independent of the display's frame rate, so it behaves the same at 30, 60 or 144 fps.
+ */
+export class FixedStep {
+  private acc = 0;
+  constructor(
+    readonly step: number,
+    private readonly maxSteps = 8,
+  ) {}
+
+  /** Calls `tick` as many times as fit into the elapsed time; returns the leftover fraction. */
+  advance(dt: number, tick: (h: number) => void): number {
+    this.acc = Math.min(this.acc + dt, this.step * this.maxSteps);
+    // Count first (with a little slack for rounding), then subtract once.
+    const steps = Math.floor(this.acc / this.step + 1e-9);
+    for (let i = 0; i < steps; i++) tick(this.step);
+    this.acc = Math.max(0, this.acc - steps * this.step);
+    return this.acc / this.step;
+  }
+}

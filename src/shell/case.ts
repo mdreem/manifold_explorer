@@ -1,0 +1,84 @@
+import type { InputFrame } from "./input";
+
+/** One control in a case's knob panel. The panel and the URL state are generated from these. */
+export type KnobDef = KnobBase & KnobKind;
+
+interface KnobBase {
+  /** Optional collapsed folder in the panel, e.g. "Scene details". */
+  readonly folder?: string;
+}
+
+type KnobKind =
+  | {
+      kind: "number";
+      key: string;
+      label: string;
+      min: number;
+      max: number;
+      step?: number;
+      default: number;
+    }
+  | { kind: "boolean"; key: string; label: string; default: boolean }
+  | {
+      kind: "select";
+      key: string;
+      label: string;
+      /** Display label -> stored value. */
+      options: Record<string, string>;
+      default: string;
+    }
+  | { kind: "color"; key: string; label: string; default: string }
+  | { kind: "button"; key: string; label: string };
+
+export type KnobValue = number | boolean | string;
+export type KnobValues = Record<string, KnobValue>;
+
+/** The WebGPU objects a case needs. Owned by the shell; cases must not destroy them. */
+export interface Gpu {
+  readonly device: GPUDevice;
+  readonly format: GPUTextureFormat;
+  readonly sampleCount: number;
+  readonly depthFormat: GPUTextureFormat;
+}
+
+/** Where to draw this frame. `colorView` is multisampled; resolve into `resolveView`. */
+export interface RenderTarget {
+  readonly colorView: GPUTextureView;
+  readonly resolveView: GPUTextureView;
+  readonly depthView: GPUTextureView;
+  readonly width: number;
+  readonly height: number;
+  /** Put this on the frame's main render pass; it feeds the GPU time in the fps overlay. */
+  readonly timestampWrites?: GPURenderPassTimestampWrites;
+}
+
+/**
+ * A case is a self-contained realtime world (a vertical slice): its own simulation,
+ * camera model, shaders and knobs. The shell calls exactly these methods, once per frame.
+ */
+export interface Case {
+  readonly knobs: readonly KnobDef[];
+  /** Multi-line text shown in the HUD. */
+  readonly help: string;
+  init(gpu: Gpu): void | Promise<void>;
+  /** `dt` is the real frame time in seconds; cases run their own fixed-step simulation. */
+  update(dt: number, input: InputFrame, knobs: KnobValues): void;
+  render(encoder: GPUCommandEncoder, target: RenderTarget): void;
+  /** Puts the camera at the case's fixed benchmark view, so fps numbers are comparable. */
+  benchmark?(): void;
+  /** A button knob was pressed. */
+  onButton?(key: string): void;
+  dispose(): void;
+}
+
+export interface CaseEntry {
+  readonly id: string;
+  readonly title: string;
+  readonly create: () => Case;
+}
+
+export function knobDefaults(knobs: readonly KnobDef[]): KnobValues {
+  const values: KnobValues = {};
+  for (const k of knobs) if (k.kind !== "button") values[k.key] = k.default;
+  return values;
+}
