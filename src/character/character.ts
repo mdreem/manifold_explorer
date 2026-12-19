@@ -1,5 +1,5 @@
-import * as S3 from "../../math/s3";
-import { type MeshData, fromEuclidean } from "../../render/curved/mesh-data";
+import * as S3 from "../math/s3";
+import { type MeshData, fromEuclidean } from "../render/curved/mesh-data";
 import data from "./character.json";
 
 /**
@@ -44,6 +44,8 @@ export const SHOULDER_HEIGHT = data.pivots.shoulder[1];
 export const NECK = data.pivots.neck as [number, number, number];
 export const CROWN = data.pivots.crown as [number, number, number];
 export const CHARACTER_HEIGHT = data.height;
+/** gr_raytracer's camera point, 1 cm in front of the face (see build_character.py), metres. */
+export const EYE_POINT = [0, 1.629, -0.12] as const;
 
 /** The piece as a mesh on S³ around the origin, for a space of radius R (metres). */
 export function pieceMesh(piece: CharacterPiece, R: number): MeshData {

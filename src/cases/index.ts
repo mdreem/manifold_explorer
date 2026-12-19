@@ -1,4 +1,5 @@
 import type { CaseEntry } from "../shell/case";
+import { ClosedCase } from "./closed/closed-case";
 import { S3FlightCase } from "./s3-flight/flight-case";
 import { S3WorldCase } from "./s3-world/world-case";
 import { TestCase } from "./test/test-case";
@@ -7,5 +8,6 @@ import { TestCase } from "./test/test-case";
 export const cases: readonly CaseEntry[] = [
   { id: "s3-flight", title: "S³ flight", create: () => new S3FlightCase() },
   { id: "s3-world", title: "S³ world (inner wall)", create: () => new S3WorldCase() },
+  { id: "closed", title: "Closed universes", create: () => new ClosedCase() },
   { id: "test", title: "Test pattern", create: () => new TestCase() },
 ];

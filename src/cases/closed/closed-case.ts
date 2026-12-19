@@ -1,0 +1,357 @@
+import { EYE_POINT, characterPieces } from "../../character/character";
+import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
+import * as S3 from "../../math/s3";
+import { type Space, rotationTowards } from "../../math/space";
+import { vec4 } from "../../math/vec4";
+import { type MeshData, ball, fromEuclideanIn, geodesicTube } from "../../render/curved/mesh-data";
+import {
+  CurvedRenderer,
+  type DrawItem,
+  FLOATS_PER_INSTANCE,
+  type GpuMesh,
+  type InstanceSet,
+} from "../../render/curved/renderer";
+import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import { FixedStep } from "../../shell/fixed-step";
+import type { InputFrame } from "../../shell/input";
+import { applyLook } from "../s3-flight/flight-step";
+import { MATERIAL_EMISSIVE, MATERIAL_LIT } from "../s3-flight/scenes";
+import {
+  type Copy,
+  type Quotient,
+  SPACES,
+  type SpaceId,
+  buildQuotient,
+  copies,
+  wrap,
+} from "./quotients";
+
+/** One colour per pair of glued faces, as in gr_raytracer's domain lattices. */
+const PAIR_COLOURS: [number, number, number][] = [
+  [0.92, 0.31, 0.24],
+  [0.35, 0.82, 0.35],
+  [0.31, 0.55, 0.96],
+  [0.94, 0.67, 0.24],
+  [0.75, 0.39, 0.9],
+  [0.27, 0.8, 0.8],
+];
+const FLAG_COLOUR: [number, number, number] = [0.98, 0.9, 0.35];
+/** gr_raytracer's flag direction (0.62, 0.48, 0.62), in our axes (x, −y, −z). */
+const FLAG_DIRECTION = [0.62, -0.48, -0.62];
+
+const GEOMETRY_KEYS = ["space", "R", "size", "p", "thickness", "reach"];
+
+function hexToRgb(hex: string): [number, number, number] {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+}
+
+interface Item {
+  mesh: GpuMesh;
+  instances: InstanceSet;
+  /** Placement in the fundamental domain; undefined for parts that ride with the camera. */
+  model?: Mat4;
+  colour: readonly number[];
+  material: number;
+  lattice: boolean;
+}
+
+/**
+ * M6: closed universes. A compact space is a quotient of S³ or E³ by a group of isometries; from
+ * inside it looks like the cover filled with copies of one fundamental domain, each moved by a
+ * group element. The case draws every object once per copy (instancing), and carries the camera
+ * back through the glued face when it leaves the domain, as gr_raytracer's quotient.rs does.
+ */
+export class ClosedCase implements Case {
+  readonly knobs: readonly KnobDef[] = [
+    { kind: "select", key: "space", label: "Space", options: SPACES, default: "poincare" },
+    {
+      kind: "number",
+      key: "R",
+      label: "Radius R (m, spherical)",
+      min: 3,
+      max: 40,
+      step: 0.5,
+      default: 10,
+    },
+    {
+      kind: "number",
+      key: "size",
+      label: "Cube side (m, flat)",
+      min: 2,
+      max: 20,
+      step: 0.5,
+      default: 4,
+    },
+    { kind: "number", key: "p", label: "Lens p", min: 2, max: 12, step: 1, default: 5 },
+    { kind: "boolean", key: "self", label: "Show yourself", default: true },
+    { kind: "boolean", key: "lattice", label: "Show domain lattice", default: true },
+    {
+      kind: "number",
+      key: "speed",
+      label: "Speed (m/s)",
+      min: 0.5,
+      max: 20,
+      step: 0.5,
+      default: 2,
+    },
+    {
+      kind: "number",
+      key: "reach",
+      folder: "Scene details",
+      label: "Copies out to (cube sides, flat)",
+      min: 1,
+      max: 8,
+      step: 0.5,
+      default: 4,
+    },
+    {
+      kind: "number",
+      key: "thickness",
+      folder: "Scene details",
+      label: "Rod thickness (m)",
+      min: 0.02,
+      max: 0.5,
+      step: 0.01,
+      default: 0.08,
+    },
+    {
+      kind: "number",
+      key: "wallFade",
+      folder: "Scene details",
+      label: "Dimming per wall crossed",
+      min: 0.5,
+      max: 1,
+      step: 0.01,
+      default: 0.85,
+    },
+    {
+      kind: "number",
+      key: "fog",
+      folder: "Look",
+      label: "Fog (per m)",
+      min: 0,
+      max: 0.2,
+      step: 0.002,
+      default: 0.01,
+    },
+    { kind: "color", key: "fogColor", folder: "Look", label: "Background", default: "#05070d" },
+    {
+      kind: "number",
+      key: "fov",
+      folder: "Look",
+      label: "Field of view (°)",
+      min: 40,
+      max: 120,
+      step: 1,
+      default: 75,
+    },
+    {
+      kind: "number",
+      key: "renderScale",
+      folder: "Look",
+      label: "Render scale",
+      min: 0.25,
+      max: 1,
+      step: 0.05,
+      default: 1,
+    },
+    { kind: "button", key: "reset", label: "Back to the centre" },
+  ];
+  readonly help =
+    "Click to capture the mouse, Esc to release.\n" +
+    "W/S forward/back · A/D strafe · Space/C up/down · Q/E roll · Shift boost\n" +
+    "You are the figure at the centre: every other one is you, seen through the glued walls.";
+
+  private renderer?: CurvedRenderer;
+  private items: Item[] = [];
+  private quotient?: Quotient;
+  private copyList: Copy[] = [];
+  private geometryKey = "";
+  private camera: Mat4 = identity();
+  private velocity = [0, 0, 0];
+  private readonly sim = new FixedStep(1 / 120);
+  private time = 0;
+  private k: KnobValues = {};
+  private scratch = new Float32Array(0);
+  /** Distance from the domain's centre to its nearest face, in model units. */
+  private inradius = 1;
+
+  init(gpu: Gpu): void {
+    this.renderer = new CurvedRenderer(gpu);
+  }
+
+  /** Metres per model unit: R on the unit S³, 1 in E³. */
+  private unit(): number {
+    return this.quotient?.space.curvature === 1 ? (this.k.R as number) : 1;
+  }
+
+  private rebuild(k: KnobValues): void {
+    const r = this.renderer!;
+    for (const item of this.items) {
+      r.destroyMesh(item.mesh);
+      item.instances.destroy();
+    }
+    this.items = [];
+    const spaceChanged = this.quotient === undefined || !this.geometryKey.startsWith(`${k.space}|`);
+    const q = buildQuotient(k.space as SpaceId, { size: k.size as number, p: k.p as number });
+    this.quotient = q;
+    const space = q.space;
+    const unit = this.unit();
+    const reach = space.curvature === 0 ? (k.reach as number) * (k.size as number) : Infinity;
+    this.copyList = copies(q, reach);
+
+    const add = (
+      mesh: MeshData,
+      colour: readonly number[],
+      model?: Mat4,
+      material = MATERIAL_LIT,
+    ) =>
+      this.items.push({
+        mesh: r.createMesh(mesh),
+        instances: r.createInstances(this.copyList.length),
+        model,
+        colour,
+        material,
+        lattice: model !== undefined,
+      });
+
+    // The lattice: a rod from the domain's centre to the centre of every face. Each pairing
+    // carries a face centre to its partner's, so the rods join into one network across copies.
+    const rodRadius = (k.thickness as number) / 2 / unit;
+    const origin = vec4(0, 0, 0, 1);
+    let inradius = Infinity;
+    for (const f of q.faces) {
+      const beyond = transformVec(space.inverse(f.pairing), origin);
+      const centre = space.midpoint(origin, beyond);
+      const d = space.distanceFromOrigin(centre);
+      inradius = Math.min(inradius, d);
+      const dir = [centre[0], centre[1], centre[2]];
+      add(
+        geodesicTube(space, d, rodRadius, 24, 10),
+        PAIR_COLOURS[f.pair % 6],
+        rotationTowards(dir),
+      );
+    }
+    add(
+      geodesicTube(space, 0.3 * inradius, rodRadius * 1.3, 8, 10),
+      FLAG_COLOUR,
+      rotationTowards(FLAG_DIRECTION),
+    );
+    add(ball(space, rodRadius * 2.5, 10, 16), [0.95, 0.95, 0.95], identity(), MATERIAL_EMISSIVE);
+
+    // You: the gr_raytracer character, placed each frame so its eye is at the camera.
+    for (const piece of characterPieces) {
+      const pos = Array.from(piece.positions, (x) => x / unit);
+      add(fromEuclideanIn(space, pos, piece.normals, piece.indices), piece.colour);
+    }
+
+    this.inradius = inradius;
+    if (spaceChanged) this.resetCamera();
+    else this.camera = wrap(q, this.camera).frame;
+  }
+
+  /** Start behind the domain's centre, looking at it, so the hub of the lattice is in view. */
+  private resetCamera(): void {
+    const space = this.quotient!.space;
+    const d = this.inradius;
+    this.camera = multiply(space.translation(0, 0.12 * d, 0.55 * d), S3.axisRotation(2, 1, 0.12));
+    this.velocity = [0, 0, 0];
+  }
+
+  benchmark(): void {
+    this.resetCamera();
+  }
+
+  onButton(key: string): void {
+    if (key === "reset") this.resetCamera();
+  }
+
+  update(dt: number, input: InputFrame, k: KnobValues): void {
+    this.k = k;
+    const key = GEOMETRY_KEYS.map((g) => String(k[g])).join("|");
+    if (key !== this.geometryKey) {
+      this.geometryKey = key;
+      this.rebuild(k);
+    }
+    this.time += dt;
+    const q = this.quotient!;
+    const space = q.space;
+    const unit = this.unit();
+    // Rotations of the camera's own axes are the same matrices in all three models.
+    let f = applyLook(this.camera as S3.S3Isometry, input.look) as Mat4;
+    const top = (k.speed as number) * (input.boost ? 4 : 1);
+    const target = input.move.map((m) => m * top);
+    this.sim.advance(dt, (h) => {
+      const a = 1 - Math.exp(-6 * h);
+      for (let i = 0; i < 3; i++) this.velocity[i] += (target[i] - this.velocity[i]) * a;
+      const [vr, vu, vf] = this.velocity;
+      if (vr || vu || vf) {
+        f = multiply(f, space.translation((vr * h) / unit, (vu * h) / unit, (-vf * h) / unit));
+        f = wrap(q, f).frame;
+      }
+    });
+    this.camera = space.reorthonormalize(f);
+  }
+
+  render(encoder: GPUCommandEncoder, target: RenderTarget): void {
+    const r = this.renderer;
+    const q = this.quotient;
+    if (!r || !q) return;
+    const k = this.k;
+    const space: Space = q.space;
+    const unit = this.unit();
+    const view = space.inverse(this.camera);
+    const fade = k.wallFade as number;
+    const [ex, ey, ez] = EYE_POINT;
+    const you = multiply(this.camera, space.translation(-ex / unit, -ey / unit, -ez / unit));
+
+    const n = this.copyList.length;
+    if (this.scratch.length < n * FLOATS_PER_INSTANCE)
+      this.scratch = new Float32Array(n * FLOATS_PER_INSTANCE);
+    const draw: DrawItem[] = [];
+    for (const item of this.items) {
+      if (item.lattice ? !k.lattice : !k.self) continue;
+      const model = item.model ?? you;
+      for (let i = 0; i < n; i++) {
+        const c = this.copyList[i];
+        const m = multiply(c.g, model);
+        const off = i * FLOATS_PER_INSTANCE;
+        this.scratch.set(m, off);
+        const dim = Math.pow(fade, c.walls);
+        this.scratch[off + 16] = item.colour[0] * dim;
+        this.scratch[off + 17] = item.colour[1] * dim;
+        this.scratch[off + 18] = item.colour[2] * dim;
+        this.scratch[off + 19] = item.material;
+      }
+      item.instances.write(this.scratch, n);
+      draw.push(item);
+    }
+
+    const reachM =
+      space.curvature === 0 ? ((k.reach as number) + 1) * (k.size as number) : 2 * Math.PI;
+    r.render(
+      encoder,
+      target,
+      {
+        view,
+        fovY: ((k.fov as number) * Math.PI) / 180,
+        radius: unit,
+        time: this.time,
+        fogColor: hexToRgb(k.fogColor as string),
+        fogDensity: k.fog as number,
+        headlight: 0.85,
+        ambient: 0.15,
+        // With −1 in the group the antipodal images are copies already.
+        antipodal: !q.containsAntipode,
+        curvature: space.curvature,
+        maxDistance: reachM,
+      },
+      draw,
+    );
+  }
+
+  dispose(): void {
+    this.renderer?.dispose();
+    for (const item of this.items) item.instances.destroy();
+  }
+}

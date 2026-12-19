@@ -2,7 +2,7 @@
 
 Reads gr_raytracer's character (resources/character/*.obj + textures, ~148k triangles, no
 rig), splits it into rigid parts (body, head, hair, left/right arm, left/right leg), decimates every
-(material, part) piece, and writes src/cases/s3-world/character.json:
+(material, part) piece, and writes src/character/character.json:
 
     uv run --with fast-simplification --with numpy --with pillow \
         scripts/character/build_character.py ../gr_raytracer/resources/character
@@ -127,4 +127,4 @@ def main(src: Path, out: Path) -> None:
 
 if __name__ == "__main__":
     src = Path(sys.argv[1] if len(sys.argv) > 1 else "../gr_raytracer/resources/character")
-    main(src, Path("src/cases/s3-world/character.json"))
+    main(src, Path("src/character/character.json"))

@@ -14,6 +14,12 @@ sphere and looks flat to the horizon; above it the wall is the outside of a plan
 πR − ρ around the antipode −c. A sun at c lights the whole wall. You walk as the gr_raytracer
 character among a computer-controlled crowd, and can take off (F) and fly.
 
+The third case is **Closed universes**: finite spaces with no edge, made by gluing the faces of
+one cell. The 3-torus, half-turn and mirror-flip spaces glue a cube in flat space; the
+quaternionic space S³/Q8, the Poincaré dodecahedral space S³/I* and the lens spaces L(p,1) are
+quotients of S³. Fly through a wall and you come back in through the glued one; every other
+figure you see is you.
+
 ## Run it
 
 ```sh
@@ -37,9 +43,11 @@ knob value is stored in the URL, so a link reproduces a view's settings.
 src/shell/          thin shared shell: WebGPU device, frame loop, case switcher, input,
                     knob panel (Tweakpane) + URL state, fps/GPU-time overlay, WGSL includes
 src/math/           pure, tested math: vec4/mat4/quaternions, S³ and H³ (points, tangents,
-                    isometries, exp/log, distance, Gram–Schmidt), gr_raytracer's chart
-src/render/curved/  projective rasterizer for constant-curvature spaces (direct + antipodal
-                    pass, geodesic depth, instancing) and mesh builders on S³
+                    isometries, exp/log, distance, Gram–Schmidt), gr_raytracer's chart, and
+                    `space.ts`, one interface over S³, E³ and H³
+src/render/curved/  projective rasterizer for S³, E³ and H³ (direct + antipodal pass in S³,
+                    geodesic depth, instancing) and mesh builders
+src/character/      the gr_raytracer character, decimated and split into rigid parts
 src/cases/<name>/   one folder per case: its own simulation, camera, scenes and knobs
 ```
 
@@ -76,6 +84,24 @@ and `dispose()`. Code is shared only where sharing costs nothing at runtime.
   into body, arms and legs by `scripts/character/build_character.py`; walking swings the limbs.
 - **Even daylight.** The sun at c lights every point of the wall from distance ρ; its power is
   scaled by sin²ρ so the brightness stays the same when ρ changes.
+
+## How the closed universes work
+
+- **Quotients.** A closed space is S³ or E³ divided by a group G of isometries. From inside it
+  looks like the whole cover filled with copies of one fundamental domain, one per element of G.
+  The case draws every object once per copy (instancing with the matrix g·model), dimmed a little
+  for each wall crossed to reach that copy.
+- **Dirichlet domains.** For the spherical spaces the domain is the set of points nearer the
+  origin than any of its images. Its faces bisect the origin and its nearest images g, and the
+  face towards g is glued by g⁻¹: a cube for Q8 (8 copies), a dodecahedron for I* (120 copies),
+  a lens for L(p,1) (p copies). The groups are gr_raytracer's, in the same orientation.
+- **Wrapping.** When the camera leaves the domain through a face, the face's pairing carries it
+  back in through the glued face, as gr_raytracer's `quotient.rs` does for rays.
+- **One renderer, three geometries.** The projective trick works in all three spaces: the Klein
+  model of H³ and the affine model of E³ also map geodesics to straight lines. The shader takes
+  the curvature K ∈ {+1, 0, −1} and switches the distance, the normals and the light falloff;
+  S³ alone gets the antipodal pass, and spaces whose group contains −1 skip it because the
+  antipodal images are copies anyway.
 
 ## Checking against gr_raytracer
 

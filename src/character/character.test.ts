@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import * as S3 from "../../math/s3";
+import * as S3 from "../math/s3";
 import { HairSpring, NECK, bob, partTransforms } from "./character";
 
 describe("character animation", () => {

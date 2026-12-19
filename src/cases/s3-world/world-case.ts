@@ -24,10 +24,11 @@ import {
   type CharacterPiece,
   type CharacterPose,
   HairSpring,
+  EYE_POINT,
   characterPieces,
   partTransforms,
   pieceMesh,
-} from "./character";
+} from "../../character/character";
 import { type Agent, seeded, spawnAgent, stepCrowd } from "./crowd";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "./props";
 import {
@@ -43,8 +44,6 @@ import {
 
 const CENTRE = vec4(0, 0, 0, 1);
 const EYE_HEIGHT = 1.6;
-/** gr_raytracer's camera point in the character frame (see build_character.py), metres. */
-const EYE_POINT = [0, 1.629, -0.12] as const;
 const JUMP_SPEED = 4.5;
 
 /** Vertical acceleration of the step bounce, d²/dt² of bob(), in m/s². */
