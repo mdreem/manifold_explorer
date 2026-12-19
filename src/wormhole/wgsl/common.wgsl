@@ -1,0 +1,45 @@
+// The wormhole of src/wormhole/geometry.ts. Every ray from the camera stays in the plane of
+// the centre, the camera and its direction, and where it ends depends only on the angle α it
+// starts at to the radial direction. So instead of tracing each pixel, `build` traces one ray
+// per entry of a lookup table over α (a compute pass each frame), and `fs` rotates each pixel's
+// table entry into place: the cost no longer depends on the resolution.
+
+struct Params {
+  cam: vec4f,    // n (direction of increasing ℓ in the picture), ℓ
+  e1: vec4f,     // right
+  e2: vec4f,     // up
+  e3: vec4f,     // back
+  proj: vec4f,   // fx, fy, pixel angle (rad), time
+  shape: vec4f,  // kind (0 Ellis, 1 Dneg), ρ, a, M
+  trace: vec4f,  // step scale, max steps, escape distance, table size
+  look: vec4f,   // sky (0 stars, 1 grid), exposure, 0, 0
+};
+
+@group(0) @binding(0) var<uniform> P: Params;
+
+const PI = 3.14159265;
+
+// r(ℓ) and dr/dℓ.
+fn radius(l: f32) -> vec2f {
+  let rho = P.shape.y;
+  if (P.shape.x < 0.5) {
+    let r = sqrt(rho * rho + l * l);
+    return vec2f(r, l / r);
+  }
+  let al = abs(l);
+  if (al <= P.shape.z) {
+    return vec2f(rho, 0.0);
+  }
+  let m = max(P.shape.w, 1e-4);
+  let x = 2.0 * (al - P.shape.z) / (PI * m);
+  let r = rho + m * (x * atan(x) - 0.5 * log(1.0 + x * x));
+  return vec2f(r, sign(l) * (2.0 / PI) * atan(x));
+}
+
+// (dℓ, dφ, dα)/ds.
+fn deriv(y: vec3f) -> vec3f {
+  let r = radius(y.x);
+  let sa = sin(y.z);
+  return vec3f(cos(y.z), sa / r.x, -r.y * sa / r.x);
+}
+
