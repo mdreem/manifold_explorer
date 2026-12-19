@@ -7,7 +7,7 @@ import data from "./character.json";
  * (scripts/character/build_character.py). Walking swings the limbs about hip and shoulder:
  * a cheap procedural gait instead of skinning, since the source has no rig.
  */
-export type PartName = "body" | "arm_l" | "arm_r" | "leg_l" | "leg_r";
+export type PartName = "body" | "head" | "hair" | "arm_l" | "arm_r" | "leg_l" | "leg_r";
 export type Material = "skin" | "shirt" | "trousers" | "shoes" | "hair" | "eyes";
 
 export interface CharacterPiece {
@@ -41,6 +41,8 @@ export const characterPieces: readonly CharacterPiece[] = data.pieces.map((p) =>
 
 export const HIP_HEIGHT = data.pivots.hip[1];
 export const SHOULDER_HEIGHT = data.pivots.shoulder[1];
+export const NECK = data.pivots.neck as [number, number, number];
+export const CROWN = data.pivots.crown as [number, number, number];
 export const CHARACTER_HEIGHT = data.height;
 
 /** The piece as a mesh on S³ around the origin, for a space of radius R (metres). */
@@ -49,27 +51,100 @@ export function pieceMesh(piece: CharacterPiece, R: number): MeshData {
   return fromEuclidean(pos, Array.from(piece.normals), Array.from(piece.indices));
 }
 
+/** Everything that animates a character this frame. Angles in radians, lengths in metres. */
+export interface CharacterPose {
+  /** Gait phase; one full cycle is two steps. */
+  phase: number;
+  /** 0 standing … 1 full stride. */
+  stride: number;
+  /** Head turn (positive to the right) and nod (positive down). */
+  headYaw: number;
+  headPitch: number;
+  /** Hair swing about the crown: backwards (positive) and to the right (positive). */
+  hairBack: number;
+  hairSide: number;
+}
+
+/** Vertical body bounce: up twice per gait cycle, once per step. */
+export function bob(phase: number, stride: number): number {
+  return 0.035 * stride * (0.5 - 0.5 * Math.cos(2 * phase));
+}
+
+const translate = (x: number, y: number, z: number, R: number): S3.S3Isometry =>
+  S3.translation(S3.tangentAtOrigin(x / R, y / R, z / R));
+
+/** Rotation `rot` about a pivot point (metres, character frame). */
+function about(pivot: readonly number[], rot: S3.S3Isometry, R: number): S3.S3Isometry {
+  const [x, y, z] = pivot;
+  return S3.compose(S3.compose(translate(x, y, z, R), rot), translate(-x, -y, -z, R));
+}
+
 /**
- * Pose of each part relative to the body frame for gait phase φ and stride amount s ∈ [0, 1]:
- * legs swing ±0.5 rad about the hip, arms in opposition about the shoulder.
+ * Pose of each part relative to the body frame: the whole figure bounces with the steps, legs
+ * swing ±0.5 rad about the hip, arms in opposition about the shoulder, the head turns and nods
+ * about the neck, and the hair swings about the crown, on top of the head's motion.
  */
-export function partTransforms(
-  phase: number,
-  stride: number,
-  R: number,
-): Record<PartName, S3.S3Isometry> {
-  const swing = Math.sin(phase) * 0.5 * stride;
-  const about = (height: number, angle: number): S3.S3Isometry => {
-    const up = S3.translation(S3.tangentAtOrigin(0, height / R, 0));
-    const down = S3.translation(S3.tangentAtOrigin(0, -height / R, 0));
-    // Rotation in the y–z plane: about the x axis through the pivot.
-    return S3.compose(S3.compose(up, S3.axisRotation(1, 2, angle)), down);
-  };
+export function partTransforms(p: CharacterPose, R: number): Record<PartName, S3.S3Isometry> {
+  const swing = Math.sin(p.phase) * 0.5 * p.stride;
+  const body = translate(0, bob(p.phase, p.stride), 0, R);
+  const on = (m: S3.S3Isometry): S3.S3Isometry => S3.compose(body, m);
+  // Rotations in the y–z plane turn about the x axis (swing, nod); x–z about y (head turn);
+  // x–y about z (sideways hair swing).
+  const limb = (pivotY: number, angle: number): S3.S3Isometry =>
+    on(about([0, pivotY, 0], S3.axisRotation(1, 2, angle), R));
+  const head = on(
+    about(
+      NECK,
+      S3.compose(S3.axisRotation(2, 0, -p.headYaw), S3.axisRotation(1, 2, -p.headPitch)),
+      R,
+    ),
+  );
+  const hair = S3.compose(
+    head,
+    about(
+      CROWN,
+      S3.compose(S3.axisRotation(1, 2, -p.hairBack), S3.axisRotation(0, 1, p.hairSide)),
+      R,
+    ),
+  );
   return {
-    body: S3.axisRotation(0, 1, 0),
-    leg_l: about(HIP_HEIGHT, swing),
-    leg_r: about(HIP_HEIGHT, -swing),
-    arm_l: about(SHOULDER_HEIGHT, -0.8 * swing),
-    arm_r: about(SHOULDER_HEIGHT, 0.8 * swing),
+    body,
+    head,
+    hair,
+    leg_l: limb(HIP_HEIGHT, swing),
+    leg_r: limb(HIP_HEIGHT, -swing),
+    arm_l: limb(SHOULDER_HEIGHT, -0.8 * swing),
+    arm_r: limb(SHOULDER_HEIGHT, 0.8 * swing),
   };
+}
+
+/**
+ * Hair as a damped spring hanging from the crown: forces from the body's acceleration make it
+ * lag behind when starting, flick forward when stopping, swing out in turns and bounce with
+ * the steps. Integrated in the fixed simulation step.
+ */
+export class HairSpring {
+  back = 0;
+  side = 0;
+  private vBack = 0;
+  private vSide = 0;
+
+  /**
+   * @param forwardAccel m/s² along the heading
+   * @param lateralAccel m/s² to the right (centripetal in a turn)
+   * @param verticalAccel m/s² upwards (step bounce, jumps)
+   */
+  step(h: number, forwardAccel: number, lateralAccel: number, verticalAccel: number): void {
+    const k = 70; // stiffness, 1/s²
+    const c = 7; // damping, 1/s
+    const g = 0.06; // rad per m/s² of forcing
+    const aBack =
+      -k * this.back - c * this.vBack + k * g * (forwardAccel + 0.5 * Math.abs(verticalAccel));
+    // A turn to the right pushes the hair out to the left.
+    const aSide = -k * this.side - c * this.vSide - k * g * lateralAccel;
+    this.vBack += aBack * h;
+    this.vSide += aSide * h;
+    this.back = Math.max(-0.35, Math.min(0.6, this.back + this.vBack * h));
+    this.side = Math.max(-0.4, Math.min(0.4, this.side + this.vSide * h));
+  }
 }

@@ -1,7 +1,7 @@
 """Build the low-poly, part-split character used by the S³ world case.
 
 Reads gr_raytracer's character (resources/character/*.obj + textures, ~148k triangles, no
-rig), splits it into rigid parts (body, left/right arm, left/right leg), decimates every
+rig), splits it into rigid parts (body, head, hair, left/right arm, left/right leg), decimates every
 (material, part) piece, and writes src/cases/s3-world/character.json:
 
     uv run --with fast-simplification --with numpy --with pillow \
@@ -25,7 +25,9 @@ BUDGET = {"skin": 1700, "shirt": 1000, "trousers": 900, "shoes": 400, "hair": 80
 FEET_Y = 1.629  # gr frame: y down, feet at y = 1.629, eyes at the origin
 CENTRE_Z = -0.12
 HIP_Y = 0.82  # gr frame
-PARTS = ["body", "arm_l", "arm_r", "leg_l", "leg_r"]
+PARTS = ["body", "head", "hair", "arm_l", "arm_r", "leg_l", "leg_r"]
+NECK = (0.16, -0.15)  # gr frame (y, z) of the head's pivot
+CROWN = (-0.11, -0.14)  # gr frame (y, z) where the hair hangs from
 
 
 def read_obj(path: Path):
@@ -43,6 +45,10 @@ def read_obj(path: Path):
 def part_of(material: str, c: np.ndarray) -> str:
     x, y = c[0], c[1]
     side = "l" if x > 0 else "r"
+    if material == "hair":
+        return "hair"
+    if material == "eyes" or (material == "skin" and y < 0.13 and abs(x) < 0.12):
+        return "head"
     if material in ("trousers", "shoes") and (y > HIP_Y or material == "shoes"):
         return f"leg_{side}"
     if material == "shirt" and abs(x) > 0.17:
@@ -112,6 +118,8 @@ def main(src: Path, out: Path) -> None:
     pivots = {
         "hip": [0.0, FEET_Y - HIP_Y, 0.0],
         "shoulder": [0.0, FEET_Y - 0.2, 0.0],
+        "neck": [0.0, FEET_Y - NECK[0], -(NECK[1] - CENTRE_Z)],
+        "crown": [0.0, FEET_Y - CROWN[0], -(CROWN[1] - CENTRE_Z)],
     }
     out.write_text(json.dumps({"pieces": pieces, "pivots": pivots, "height": FEET_Y + 0.13}))
     print(f"wrote {out} ({out.stat().st_size // 1024} KiB)")

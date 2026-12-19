@@ -20,7 +20,14 @@ import {
   MATERIAL_LIT,
   hsv,
 } from "../s3-flight/scenes";
-import { type CharacterPiece, characterPieces, partTransforms, pieceMesh } from "./character";
+import {
+  type CharacterPiece,
+  type CharacterPose,
+  HairSpring,
+  characterPieces,
+  partTransforms,
+  pieceMesh,
+} from "./character";
 import { type Agent, seeded, spawnAgent, stepCrowd } from "./crowd";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "./props";
 import {
@@ -39,6 +46,12 @@ const EYE_HEIGHT = 1.6;
 /** gr_raytracer's camera point in the character frame (see build_character.py), metres. */
 const EYE_POINT = [0, 1.629, -0.12] as const;
 const JUMP_SPEED = 4.5;
+
+/** Vertical acceleration of the step bounce, d²/dt² of bob(), in m/s². */
+function bobAcceleration(phase: number, stride: number, speed: number): number {
+  const w = speed / 0.7;
+  return 0.07 * stride * w * w * Math.cos(2 * phase);
+}
 
 function hexToRgb(hex: string): [number, number, number] {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
@@ -176,6 +189,10 @@ export class S3WorldCase implements Case {
   private vh = 0;
   private playerSpeed = 0;
   private playerPhase = 0;
+  private playerPrevSpeed = 0;
+  private time = 0;
+  private readonly playerHair = new HairSpring();
+  private readonly agentHair = new Map<Agent, HairSpring>();
   private flying = false;
   private flightFrame = identity() as S3.S3Isometry;
   private flightVel = [0, 0, 0];
@@ -294,6 +311,7 @@ export class S3WorldCase implements Case {
       this.meshKey = key;
     }
     this.syncCrowd(k.crowd as number, k.walkSpeed as number);
+    this.time += dt;
 
     if (input.pressed.has("KeyF")) {
       if (this.flying) {
@@ -318,6 +336,9 @@ export class S3WorldCase implements Case {
       this.sim.advance(dt, (h) => {
         f = flyStep(f, this.flightVel, target, R, h);
         stepCrowd(this.agents, [], this.crowdParams(R, rho), h, this.rnd);
+        this.stepAgentHair(h);
+        // Flying, the air stream blows the hair back.
+        this.playerHair.step(h, 0.6 * this.flightVel[2], 0.6 * this.flightVel[0], 0);
       });
       this.flightFrame = S3.reorthonormalize(f);
       // Touching the ground lands.
@@ -351,8 +372,63 @@ export class S3WorldCase implements Case {
       const moving = Math.hypot(mf, mr) * speed;
       this.playerSpeed = moving;
       this.playerPhase += (moving * h) / 0.7;
+      const airborne = this.heightM > 0;
+      const stride = airborne ? 0 : Math.min(1, moving / 1.4);
+      this.playerHair.step(
+        h,
+        (moving - this.playerPrevSpeed) / h,
+        (moving * yaw) / Math.max(dt, 1e-3),
+        airborne ? 0 : bobAcceleration(this.playerPhase, stride, moving),
+      );
+      this.playerPrevSpeed = moving;
       stepCrowd(this.agents, [this.player.u], this.crowdParams(R, rho), h, this.rnd);
+      this.stepAgentHair(h);
     });
+  }
+
+  private stepAgentHair(h: number): void {
+    for (const a of this.agents) {
+      let spring = this.agentHair.get(a);
+      if (!spring) {
+        spring = new HairSpring();
+        this.agentHair.set(a, spring);
+      }
+      const stride = Math.min(1, a.speed / 1.4);
+      spring.step(h, 0, a.speed * a.turnRate, bobAcceleration(a.phase, stride, a.speed));
+    }
+    if (this.agentHair.size > this.agents.length * 2) {
+      const live = new Set(this.agents);
+      for (const a of this.agentHair.keys()) if (!live.has(a)) this.agentHair.delete(a);
+    }
+  }
+
+  private playerPose(): CharacterPose {
+    const stride = this.flying || this.heightM > 0 ? 0 : Math.min(1, this.playerSpeed / 1.4);
+    return {
+      phase: this.playerPhase,
+      stride,
+      headYaw: 0,
+      headPitch: 0.04 * stride * Math.cos(2 * this.playerPhase),
+      hairBack: this.playerHair.back,
+      hairSide: this.playerHair.side,
+    };
+  }
+
+  private agentPose(a: Agent): CharacterPose {
+    const stride = Math.min(1, a.speed / 1.4);
+    const t = this.time;
+    const seed = a.hue * 100;
+    const hair = this.agentHair.get(a);
+    return {
+      phase: a.phase,
+      stride,
+      // Idle glances: slow, irregular head turns, different for everyone.
+      headYaw: 0.5 * Math.sin(0.31 * t + seed) * Math.sin(0.13 * t + 0.7 * seed),
+      headPitch:
+        0.05 + 0.04 * stride * Math.cos(2 * a.phase) + 0.08 * Math.sin(0.23 * t + 1.3 * seed),
+      hairBack: hair?.back ?? 0,
+      hairSide: hair?.side ?? 0,
+    };
   }
 
   private crowdParams(R: number, rho: number) {
@@ -371,8 +447,10 @@ export class S3WorldCase implements Case {
     const body = this.bodyFrame();
     if (this.k.view === "eye") {
       // At the character's eye, 1 cm in front of the face, as in gr_raytracer's self-portrait.
+      // The camera rides on the head, so steps bob it and the gait nods it.
       const [x, y, z] = EYE_POINT;
-      const eye = S3.compose(body, S3.translation(S3.tangentAtOrigin(x / R, y / R, z / R)));
+      const head = S3.compose(body, partTransforms(this.playerPose(), R).head);
+      const eye = S3.compose(head, S3.translation(S3.tangentAtOrigin(x / R, y / R, z / R)));
       return S3.compose(eye, S3.axisRotation(2, 1, this.camPitch - 0.35));
     }
     const pitch = this.flying ? 0.2 : this.camPitch;
@@ -400,20 +478,15 @@ export class S3WorldCase implements Case {
     const rho = (k.rho as number) * Math.PI;
 
     // Character instances: player first, then the crowd.
-    const bodies: { frame: S3.S3Isometry; phase: number; stride: number; agent?: Agent }[] = [
-      {
-        frame: this.bodyFrame(),
-        phase: this.playerPhase,
-        stride: this.flying || this.heightM > 0 ? 0 : Math.min(1, this.playerSpeed / 1.4),
-      },
+    const bodies: { frame: S3.S3Isometry; pose: CharacterPose; agent?: Agent }[] = [
+      { frame: this.bodyFrame(), pose: this.playerPose() },
       ...this.agents.map((a) => ({
         frame: wallFrame(a.pose, rho),
-        phase: a.phase,
-        stride: Math.min(1, a.speed / 1.4),
+        pose: this.agentPose(a),
         agent: a,
       })),
     ];
-    const poses = bodies.map((b) => partTransforms(b.phase, b.stride, R));
+    const poses = bodies.map((b) => partTransforms(b.pose, R));
     for (const p of this.pieces) {
       bodies.forEach((b, i) => {
         const m = S3.compose(b.frame, poses[i][p.piece.part]);
