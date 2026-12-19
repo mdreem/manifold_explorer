@@ -122,6 +122,7 @@ export class S3WorldCase implements Case {
     {
       kind: "number",
       key: "camDistance",
+      visible: (v) => v.view !== "eye",
       label: "Camera distance (m)",
       min: 1.5,
       max: 20,
@@ -139,8 +140,9 @@ export class S3WorldCase implements Case {
     {
       kind: "number",
       key: "fog",
+      visible: (v) => v.view !== "eye",
       folder: "Look",
-      label: "Haze, third person (per m)",
+      label: "Haze (per m)",
       min: 0,
       max: 0.1,
       step: 0.001,
@@ -149,8 +151,9 @@ export class S3WorldCase implements Case {
     {
       kind: "number",
       key: "fogEye",
+      visible: (v) => v.view === "eye",
       folder: "Look",
-      label: "Haze, first person (per m)",
+      label: "Haze (per m)",
       min: 0,
       max: 0.1,
       step: 0.001,

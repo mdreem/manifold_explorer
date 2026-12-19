@@ -133,12 +133,27 @@ function polytopeScene(id: keyof typeof polytopes, p: SceneParams): Scene {
       { mesh: arcTube(arc, p.rodRadius, segments, 10), instances: rods.build() },
       { mesh: sphere(p.rodRadius * 2.2, 10, 16), instances: balls.build() },
     ],
-    start: S3.lookAt(
-      poly.cellCentre as S3.S3Point,
-      poly.faceCentre as S3.S3Point,
-      vec4(0, 1, 0, 0),
-    ),
+    start: polytopeStart(id, poly),
   };
+}
+
+/**
+ * Start at a cell's centre. The 600-cell looks at a face centre (the view checked against
+ * gr_raytracer); the small polytopes look between a face centre and a vertex instead, since
+ * straight at a face their few edges lie outside the view.
+ */
+function polytopeStart(
+  id: keyof typeof polytopes,
+  poly: ReturnType<(typeof polytopes)["600-cell"]>,
+) {
+  const c = poly.cellCentre as S3.S3Point;
+  let target = poly.faceCentre;
+  if (id === "8-cell" || id === "16-cell" || id === "24-cell") {
+    const f = poly.faceCentre;
+    const v = poly.vertices.reduce((best, x) => (dot(x, f) > dot(best, f) ? x : best));
+    target = normalize(vec4(f[0] + v[0], f[1] + v[1], f[2] + v[2], f[3] + v[3]));
+  }
+  return S3.lookAt(c, target as S3.S3Point, vec4(0, 1, 0, 0));
 }
 
 function hopfScene(p: SceneParams): Scene {
