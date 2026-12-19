@@ -79,3 +79,36 @@ describe("closed spaces", () => {
     }
   });
 });
+
+describe("hyperbolic closed spaces", () => {
+  it.each(["seifert-weber", "right-angled"] as SpaceId[])(
+    "%s: pairings of glued faces are inverse, and the copies tile a ball around the domain",
+    (id) => {
+      const q = buildQuotient(id, OPTS);
+      expect(q.faces.length).toBe(12);
+      for (const f of q.faces) {
+        // The pairing maps points just outside this face inside the domain.
+        const g = f.pairing;
+        const back = q.faces.find((h) => {
+          const p = multiply(h.pairing, g);
+          return p.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-9);
+        });
+        expect(back).toBeDefined();
+        expect(determinant(g) > 0).toBe(id === "seifert-weber");
+      }
+      const all = copies(q, 4.2, 50000);
+      const inv = all.map((c) => q.space.inverse(c.g));
+      const coord = fc.double({ min: -1, max: 1, noNaN: true });
+      fc.assert(
+        fc.property(coord, coord, coord, (a, b, c) => {
+          const x = q.space.exp(a, b, c);
+          // Exactly one copy contains a random point: the copies cover without overlapping.
+          const inside = inv.filter((m) => outside(q, transformVec(m, x)) <= 1e-9).length;
+          return inside === 1;
+        }),
+        { numRuns: 200 },
+      );
+    },
+    60_000,
+  );
+});

@@ -39,7 +39,7 @@ const FLAG_COLOUR: [number, number, number] = [0.98, 0.9, 0.35];
 /** gr_raytracer's flag direction (0.62, 0.48, 0.62), in our axes (x, −y, −z). */
 const FLAG_DIRECTION = [0.62, -0.48, -0.62];
 
-const GEOMETRY_KEYS = ["space", "R", "size", "p", "thickness", "reach"];
+const GEOMETRY_KEYS = ["space", "R", "RH", "size", "p", "thickness", "reach", "hReach"];
 
 function hexToRgb(hex: string): [number, number, number] {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
@@ -67,7 +67,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "R",
-      label: "Radius R (m, spherical)",
+      label: "Radius R (m, S³)",
       min: 3,
       max: 40,
       step: 0.5,
@@ -81,6 +81,15 @@ export class ClosedCase implements Case {
       max: 20,
       step: 0.5,
       default: 4,
+    },
+    {
+      kind: "number",
+      key: "RH",
+      label: "Curvature radius (m, H³)",
+      min: 1,
+      max: 20,
+      step: 0.5,
+      default: 3,
     },
     { kind: "number", key: "p", label: "Lens p", min: 2, max: 12, step: 1, default: 5 },
     { kind: "boolean", key: "self", label: "Show yourself", default: true },
@@ -103,6 +112,16 @@ export class ClosedCase implements Case {
       max: 8,
       step: 0.5,
       default: 4,
+    },
+    {
+      kind: "number",
+      key: "hReach",
+      folder: "Scene details",
+      label: "Copies out to (R, hyperbolic)",
+      min: 1.5,
+      max: 5,
+      step: 0.1,
+      default: 3.5,
     },
     {
       kind: "number",
@@ -180,9 +199,18 @@ export class ClosedCase implements Case {
     this.renderer = new CurvedRenderer(gpu);
   }
 
-  /** Metres per model unit: R on the unit S³, 1 in E³. */
+  /** Metres per model unit: the curvature radius R in S³ and H³, 1 in E³. */
   private unit(): number {
-    return this.quotient?.space.curvature === 1 ? (this.k.R as number) : 1;
+    const c = this.quotient?.space.curvature;
+    return c === 0 ? 1 : c === 1 ? (this.k.R as number) : (this.k.RH as number);
+  }
+
+  /** How far out copies are drawn, in model units; everything for a finite group. */
+  private reach(): number {
+    const k = this.k;
+    const c = this.quotient!.space.curvature;
+    if (c === 1) return Infinity;
+    return c === 0 ? (k.reach as number) * (k.size as number) : (k.hReach as number);
   }
 
   private rebuild(k: KnobValues): void {
@@ -197,8 +225,7 @@ export class ClosedCase implements Case {
     this.quotient = q;
     const space = q.space;
     const unit = this.unit();
-    const reach = space.curvature === 0 ? (k.reach as number) * (k.size as number) : Infinity;
-    this.copyList = copies(q, reach);
+    this.copyList = copies(q, this.reach());
 
     const add = (
       mesh: MeshData,
@@ -306,6 +333,7 @@ export class ClosedCase implements Case {
     const you = multiply(this.camera, space.translation(-ex / unit, -ey / unit, -ez / unit));
 
     const n = this.copyList.length;
+    const viewCopies = this.copyList.map((c) => multiply(view, c.g));
     if (this.scratch.length < n * FLOATS_PER_INSTANCE)
       this.scratch = new Float32Array(n * FLOATS_PER_INSTANCE);
     const draw: DrawItem[] = [];
@@ -314,7 +342,9 @@ export class ClosedCase implements Case {
       const model = item.model ?? you;
       for (let i = 0; i < n; i++) {
         const c = this.copyList[i];
-        const m = multiply(c.g, model);
+        // view · g · model composed here in f64: in H³ the entries of g grow like cosh(d), and
+        // an f32 product on the GPU would lose the copies far out.
+        const m = multiply(viewCopies[i], model);
         const off = i * FLOATS_PER_INSTANCE;
         this.scratch.set(m, off);
         const dim = Math.pow(fade, c.walls);
@@ -327,24 +357,30 @@ export class ClosedCase implements Case {
       draw.push(item);
     }
 
-    const reachM =
-      space.curvature === 0 ? ((k.reach as number) + 1) * (k.size as number) : 2 * Math.PI;
+    // Depth spans out to the farthest copy (two domain diameters past the reach is plenty).
+    const reach = this.reach();
+    const maxDistance = Number.isFinite(reach) ? reach + 4 * this.inradius : 2 * Math.PI;
+    // Where the copies stop (flat, hyperbolic), fog hides the edge.
+    const fogDensity = Number.isFinite(reach)
+      ? Math.max(k.fog as number, 1.2 / (reach * unit))
+      : (k.fog as number);
     r.render(
       encoder,
       target,
       {
-        view,
+        // Instances already carry the view (composed in f64 above).
+        view: identity(),
         fovY: ((k.fov as number) * Math.PI) / 180,
         radius: unit,
         time: this.time,
         fogColor: hexToRgb(k.fogColor as string),
-        fogDensity: k.fog as number,
+        fogDensity,
         headlight: 0.85,
         ambient: 0.15,
         // With −1 in the group the antipodal images are copies already.
         antipodal: !q.containsAntipode,
         curvature: space.curvature,
-        maxDistance: reachM,
+        maxDistance,
       },
       draw,
     );
