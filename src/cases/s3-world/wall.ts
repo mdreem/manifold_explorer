@@ -36,9 +36,9 @@ export interface WallPose {
   h: number;
 }
 
-/** Right-hand side direction on S² at u for heading t. */
+/** Right-hand side direction on S² at u for heading t: the frame's right column (wallFrame). */
 export function sideOf(p: WallPose): Vec3 {
-  return cross(p.t, p.u);
+  return cross(p.u, p.t);
 }
 
 /**

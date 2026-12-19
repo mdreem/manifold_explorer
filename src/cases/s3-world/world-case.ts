@@ -36,6 +36,8 @@ import {
 
 const CENTRE = vec4(0, 0, 0, 1);
 const EYE_HEIGHT = 1.6;
+/** gr_raytracer's camera point in the character frame (see build_character.py), metres. */
+const EYE_POINT = [0, 1.629, -0.12] as const;
 const JUMP_SPEED = 4.5;
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -76,13 +78,13 @@ function agentColour(piece: CharacterPiece, a: Agent | undefined): readonly numb
  */
 export class S3WorldCase implements Case {
   readonly knobs: readonly KnobDef[] = [
-    { kind: "number", key: "R", label: "Radius R (m)", min: 5, max: 60, step: 0.5, default: 15 },
+    { kind: "number", key: "R", label: "Radius R (m)", min: 5, max: 200, step: 0.5, default: 15 },
     {
       kind: "number",
       key: "rho",
       label: "Sphere radius ρ (× πR)",
       min: 0.08,
-      max: 0.95,
+      max: 0.98,
       step: 0.01,
       default: 0.62,
     },
@@ -113,6 +115,13 @@ export class S3WorldCase implements Case {
       max: 20,
       step: 0.5,
       default: 5,
+    },
+    {
+      kind: "select",
+      key: "view",
+      label: "View",
+      options: { "Third person": "third", "First person (eye)": "eye" },
+      default: "third",
     },
     { kind: "boolean", key: "antipodal", label: "Antipodal pass", default: true },
     {
@@ -360,6 +369,12 @@ export class S3WorldCase implements Case {
     const R = this.k.R as number;
     const rho = (this.k.rho as number) * Math.PI;
     const body = this.bodyFrame();
+    if (this.k.view === "eye") {
+      // At the character's eye, 1 cm in front of the face, as in gr_raytracer's self-portrait.
+      const [x, y, z] = EYE_POINT;
+      const eye = S3.compose(body, S3.translation(S3.tangentAtOrigin(x / R, y / R, z / R)));
+      return S3.compose(eye, S3.axisRotation(2, 1, this.camPitch - 0.35));
+    }
     const pitch = this.flying ? 0.2 : this.camPitch;
     let dist = this.k.camDistance as number;
     for (let i = 0; i < 12; i++) {
