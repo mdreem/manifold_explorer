@@ -12,6 +12,7 @@ import {
   type InstanceSet,
 } from "../../render/curved/renderer";
 import { exportForGrRaytracer } from "./export";
+import { applyLook, flyStep } from "./flight-step";
 import {
   MATERIAL_EMISSIVE,
   MATERIAL_LIT,
@@ -259,25 +260,11 @@ export class S3FlightCase implements Case {
     const R = k.R as number;
 
     // Rotation straight from this frame's input (mouse deltas are per frame, not per step).
-    const [yaw, pitch, roll] = input.look;
-    let f = this.ship;
-    if (yaw) f = S3.compose(f, S3.axisRotation(2, 0, -yaw));
-    if (pitch) f = S3.compose(f, S3.axisRotation(2, 1, -pitch));
-    if (roll) f = S3.compose(f, S3.axisRotation(1, 0, roll));
-
+    let f = applyLook(this.ship, input.look);
     const top = (k.speed as number) * (input.boost ? 4 : 1);
     const target = input.move.map((m) => m * top);
     this.sim.advance(dt, (h) => {
-      const a = 1 - Math.exp(-6 * h);
-      for (let i = 0; i < 3; i++) this.velocity[i] += (target[i] - this.velocity[i]) * a;
-      const [vr, vu, vf] = this.velocity;
-      if (vr || vu || vf) {
-        // Local tangent (right, up, back); forward is −back. Lengths divided by R.
-        f = S3.compose(
-          f,
-          S3.translation(S3.tangentAtOrigin((vr * h) / R, (vu * h) / R, (-vf * h) / R)),
-        );
-      }
+      f = flyStep(f, this.velocity, target, R, h);
     });
     this.ship = S3.reorthonormalize(f);
     if (k.trail) this.dropCrumbs(R);

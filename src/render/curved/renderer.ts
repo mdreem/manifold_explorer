@@ -85,6 +85,8 @@ export interface FrameParams {
   readonly fogDensity: number;
   /** Lamp position in camera coordinates and its colour·power, or undefined. */
   readonly lamp?: { position: ArrayLike<number>; color: readonly [number, number, number] };
+  /** Lower bound for sin²(d) in the lamp falloff, so light near the lamp stays finite. */
+  readonly lampFloor?: number;
   readonly headlight: number;
   readonly ambient: number;
   readonly antipodal: boolean;
@@ -210,7 +212,7 @@ export class CurvedRenderer {
     } else {
       f.fill(0, 24, 32);
     }
-    f.set([frame.headlight, frame.ambient, 0.002, 0], 32);
+    f.set([frame.headlight, frame.ambient, frame.lampFloor ?? 0.002, 0], 32);
     this.gpu.device.queue.writeBuffer(this.frameBuffer, 0, f);
 
     const [r, g, b] = frame.fogColor;

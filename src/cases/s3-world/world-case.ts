@@ -1,0 +1,444 @@
+import { identity, transformVec } from "../../math/mat4";
+import * as S3 from "../../math/s3";
+import { vec4 } from "../../math/vec4";
+import { type MeshData, rock, sphere } from "../../render/curved/mesh-data";
+import {
+  CurvedRenderer,
+  type DrawItem,
+  FLOATS_PER_INSTANCE,
+  type GpuMesh,
+  type InstanceSet,
+} from "../../render/curved/renderer";
+import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import { FixedStep } from "../../shell/fixed-step";
+import type { InputFrame } from "../../shell/input";
+import { applyLook, flyStep } from "../s3-flight/flight-step";
+import {
+  InstanceWriter,
+  MATERIAL_EMISSIVE,
+  MATERIAL_GRID,
+  MATERIAL_LIT,
+  hsv,
+} from "../s3-flight/scenes";
+import { type CharacterPiece, characterPieces, partTransforms, pieceMesh } from "./character";
+import { type Agent, seeded, spawnAgent, stepCrowd } from "./crowd";
+import { houseRoof, houseWalls, treeCrown, treeTrunk } from "./props";
+import {
+  type Vec3,
+  type WallPose,
+  cross,
+  norm3,
+  poseFromFrame,
+  turn,
+  walk,
+  wallFrame,
+} from "./wall";
+
+const CENTRE = vec4(0, 0, 0, 1);
+const EYE_HEIGHT = 1.6;
+const JUMP_SPEED = 4.5;
+
+function hexToRgb(hex: string): [number, number, number] {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+}
+
+interface PieceDraw {
+  piece: CharacterPiece;
+  mesh: GpuMesh;
+  instances: InstanceSet;
+  data: Float32Array;
+}
+
+/** Agent-specific colours, so the crowd is not a crowd of clones. */
+function agentColour(piece: CharacterPiece, a: Agent | undefined): readonly number[] {
+  if (!a) return piece.colour;
+  switch (piece.material) {
+    case "shirt":
+      return hsv(a.hue, 0.55, 0.85);
+    case "trousers":
+      return hsv((a.hue * 7.3) % 1, 0.35, 0.25 + 0.3 * ((a.hue * 13.1) % 1));
+    case "hair":
+      return hsv(0.05 + 0.08 * ((a.hue * 5.7) % 1), 0.6, 0.15 + 0.6 * ((a.hue * 3.3) % 1));
+    case "skin": {
+      const k = 0.55 + 0.45 * ((a.hue * 11.9) % 1);
+      return [piece.colour[0] * k, piece.colour[1] * k, piece.colour[2] * k];
+    }
+    default:
+      return piece.colour;
+  }
+}
+
+/**
+ * M3: people on the inner wall of a geodesic sphere of radius ρ in S³, like on Earth.
+ * Gravity points away from the centre c, walking is a rotation about c, and the radius knob
+ * morphs the world from a bowl (ρ < πR/2) through a flat-looking great sphere (ρ = πR/2)
+ * to a planet (ρ > πR/2).
+ */
+export class S3WorldCase implements Case {
+  readonly knobs: readonly KnobDef[] = [
+    { kind: "number", key: "R", label: "Radius R (m)", min: 5, max: 60, step: 0.5, default: 15 },
+    {
+      kind: "number",
+      key: "rho",
+      label: "Sphere radius ρ (× πR)",
+      min: 0.08,
+      max: 0.95,
+      step: 0.01,
+      default: 0.62,
+    },
+    {
+      kind: "number",
+      key: "g",
+      label: "Gravity g (m/s²)",
+      min: 0,
+      max: 30,
+      step: 0.1,
+      default: 9.8,
+    },
+    { kind: "number", key: "crowd", label: "Crowd size", min: 0, max: 200, step: 1, default: 40 },
+    {
+      kind: "number",
+      key: "walkSpeed",
+      label: "Walk speed (m/s)",
+      min: 0.3,
+      max: 5,
+      step: 0.1,
+      default: 1.4,
+    },
+    {
+      kind: "number",
+      key: "camDistance",
+      label: "Camera distance (m)",
+      min: 1.5,
+      max: 20,
+      step: 0.5,
+      default: 5,
+    },
+    { kind: "boolean", key: "antipodal", label: "Antipodal pass", default: true },
+    {
+      kind: "number",
+      key: "fog",
+      folder: "Look",
+      label: "Haze (per m)",
+      min: 0,
+      max: 0.1,
+      step: 0.001,
+      default: 0.006,
+    },
+    { kind: "color", key: "fogColor", folder: "Look", label: "Sky colour", default: "#9cc4e8" },
+    {
+      kind: "number",
+      key: "fov",
+      folder: "Look",
+      label: "Field of view (°)",
+      min: 40,
+      max: 120,
+      step: 1,
+      default: 70,
+    },
+    {
+      kind: "number",
+      key: "renderScale",
+      folder: "Look",
+      label: "Render scale",
+      min: 0.25,
+      max: 1,
+      step: 0.05,
+      default: 1,
+    },
+    { kind: "button", key: "reset", label: "Back to start" },
+  ];
+  readonly help =
+    "Click to capture the mouse, Esc to release.\n" +
+    "W/S/A/D walk · mouse turns · Space jump · Shift run\n" +
+    "F take off / drop to the ground · in flight: W/S/A/D, Space/C, Q/E\n" +
+    "Change ρ to morph the world: bowl, flat, planet.";
+
+  private renderer?: CurvedRenderer;
+  private world: DrawItem[] = [];
+  private pieces: PieceDraw[] = [];
+  private meshKey = "";
+  private k: KnobValues = {};
+  private readonly sim = new FixedStep(1 / 60);
+  private readonly rnd = seeded(42);
+  private agents: Agent[] = [];
+  private player: WallPose = { u: [0, 0, 1], t: [1, 0, 0], h: 0 };
+  private heightM = 0;
+  private vh = 0;
+  private playerSpeed = 0;
+  private playerPhase = 0;
+  private flying = false;
+  private flightFrame = identity() as S3.S3Isometry;
+  private flightVel = [0, 0, 0];
+  private camPitch = 0.35;
+
+  init(gpu: Gpu): void {
+    this.renderer = new CurvedRenderer(gpu);
+  }
+
+  private rebuild(R: number, rho: number): void {
+    const r = this.renderer!;
+    for (const d of this.world) {
+      r.destroyMesh(d.mesh);
+      d.instances.destroy();
+    }
+    for (const p of this.pieces) {
+      r.destroyMesh(p.mesh);
+      p.instances.destroy();
+    }
+    const add = (mesh: MeshData, w: InstanceWriter): void => {
+      const instances = r.createInstances(w.count);
+      instances.write(w.build());
+      this.world.push({ mesh: r.createMesh(mesh), instances });
+    };
+    this.world = [];
+
+    const ground = new InstanceWriter();
+    ground.push(identity(), [0.33, 0.55, 0.3], MATERIAL_GRID);
+    add(sphere(rho, 128, 256), ground);
+
+    // Sun at the centre: it lights the whole wall equally, day everywhere.
+    if (rho * R > 4) {
+      const sun = new InstanceWriter();
+      sun.push(identity(), [1, 0.92, 0.7], MATERIAL_EMISSIVE);
+      add(sphere(Math.min(1.5, 0.3 * rho * R) / R, 12, 18), sun);
+    }
+
+    // Landmarks, spread by area: about one tree per 25 m² of wall, capped.
+    const area = 4 * Math.PI * (R * Math.sin(rho)) ** 2;
+    const rnd = seeded(9);
+    // Keep a clearing of 8 m around the start point (0, 0, 1).
+    const clearing = Math.cos(Math.min(Math.PI / 4, 8 / (R * Math.sin(rho))));
+    const place = (): S3.S3Isometry => {
+      let z = 2 * rnd() - 1;
+      while (z > clearing) z = 2 * rnd() - 1;
+      const a = 2 * Math.PI * rnd();
+      const s = Math.sqrt(1 - z * z);
+      const u: Vec3 = [s * Math.cos(a), s * Math.sin(a), z];
+      const pose: WallPose = { u, t: norm3(cross(u, [0.3, 0.7, 0.2])), h: 0 };
+      turn(pose, 2 * Math.PI * rnd());
+      return wallFrame(pose, rho);
+    };
+    const trunks = new InstanceWriter();
+    const crowns = new InstanceWriter();
+    for (let i = 0; i < Math.min(300, area / 25); i++) {
+      const f = place();
+      trunks.push(f, [0.4, 0.28, 0.18], MATERIAL_LIT);
+      crowns.push(f, hsv(0.25 + 0.1 * rnd(), 0.6, 0.35 + 0.25 * rnd()), MATERIAL_LIT);
+    }
+    add(treeTrunk(5, R), trunks);
+    add(treeCrown(5, R), crowns);
+    const walls = new InstanceWriter();
+    const roofs = new InstanceWriter();
+    for (let i = 0; i < Math.min(40, area / 250); i++) {
+      const f = place();
+      walls.push(f, hsv(0.08 + 0.05 * rnd(), 0.25, 0.85), MATERIAL_LIT);
+      roofs.push(f, hsv(0.02 * rnd(), 0.6, 0.55), MATERIAL_LIT);
+    }
+    add(houseWalls(4, 5, 2.6, R), walls);
+    add(houseRoof(4, 5, 2.6, R), roofs);
+    const rocks = new InstanceWriter();
+    for (let i = 0; i < Math.min(150, area / 60); i++)
+      rocks.push(place(), [0.55, 0.53, 0.5], MATERIAL_LIT);
+    add(rock(0.5 / R, seeded(3)), rocks);
+
+    this.pieces = characterPieces.map((piece) => ({
+      piece,
+      mesh: r.createMesh(pieceMesh(piece, R)),
+      instances: r.createInstances(201),
+      data: new Float32Array(201 * FLOATS_PER_INSTANCE),
+    }));
+  }
+
+  private syncCrowd(n: number, walkSpeed: number): void {
+    while (this.agents.length < n) this.agents.push(spawnAgent(this.rnd, walkSpeed));
+    if (this.agents.length > n) this.agents.length = n;
+  }
+
+  private resetPlayer(): void {
+    this.player = { u: [0, 0, 1], t: [1, 0, 0], h: 0 };
+    this.heightM = 0;
+    this.vh = 0;
+    this.flying = false;
+    this.camPitch = 0.35;
+  }
+
+  benchmark(): void {
+    this.resetPlayer();
+    this.agents = [];
+    const rnd = seeded(1234);
+    const n = this.k.crowd as number;
+    for (let i = 0; i < n; i++) this.agents.push(spawnAgent(rnd, this.k.walkSpeed as number));
+  }
+
+  onButton(key: string): void {
+    if (key === "reset") this.resetPlayer();
+  }
+
+  update(dt: number, input: InputFrame, k: KnobValues): void {
+    this.k = k;
+    const R = k.R as number;
+    const rho = (k.rho as number) * Math.PI;
+    const key = `${R}|${rho}`;
+    if (key !== this.meshKey) {
+      this.rebuild(R, rho);
+      this.meshKey = key;
+    }
+    this.syncCrowd(k.crowd as number, k.walkSpeed as number);
+
+    if (input.pressed.has("KeyF")) {
+      if (this.flying) {
+        // Drop: become a walker above the ground under us, and fall.
+        this.player = poseFromFrame(this.flightFrame, rho);
+        this.heightM = Math.max(0, this.player.h * R);
+        this.vh = 0;
+        this.flying = false;
+      } else {
+        this.flightFrame = wallFrame(this.player, rho);
+        this.flightVel = [0, 4, 0];
+        this.flying = true;
+      }
+    }
+
+    const run = input.boost ? 3 : 1;
+    const g = k.g as number;
+    if (this.flying) {
+      let f = applyLook(this.flightFrame, input.look);
+      const top = 6 * run;
+      const target = input.move.map((m) => m * top);
+      this.sim.advance(dt, (h) => {
+        f = flyStep(f, this.flightVel, target, R, h);
+        stepCrowd(this.agents, [], this.crowdParams(R, rho), h, this.rnd);
+      });
+      this.flightFrame = S3.reorthonormalize(f);
+      // Touching the ground lands.
+      const height =
+        (rho - S3.distance(S3.framePosition(this.flightFrame), CENTRE as S3.S3Point)) * R;
+      if (height <= 0) {
+        this.player = poseFromFrame(this.flightFrame, rho);
+        this.player.h = 0;
+        this.heightM = 0;
+        this.vh = 0;
+        this.flying = false;
+      }
+      return;
+    }
+
+    const [yaw, pitch] = input.look;
+    turn(this.player, yaw);
+    this.camPitch = Math.max(-0.5, Math.min(1.3, this.camPitch - pitch));
+    const speed = (k.walkSpeed as number) * run;
+    const [mr, mu, mf] = input.move;
+    if (mu > 0 && this.heightM <= 0 && g > 0) this.vh = JUMP_SPEED;
+    this.sim.advance(dt, (h) => {
+      walk(this.player, (mf * speed * h) / R, (mr * speed * h) / R, rho);
+      this.heightM += this.vh * h;
+      this.vh -= g * h;
+      if (this.heightM <= 0) {
+        this.heightM = 0;
+        this.vh = 0;
+      }
+      this.player.h = this.heightM / R;
+      const moving = Math.hypot(mf, mr) * speed;
+      this.playerSpeed = moving;
+      this.playerPhase += (moving * h) / 0.7;
+      stepCrowd(this.agents, [this.player.u], this.crowdParams(R, rho), h, this.rnd);
+    });
+  }
+
+  private crowdParams(R: number, rho: number) {
+    return { R, rho, walkSpeed: this.k.walkSpeed as number, personal: 1.2 };
+  }
+
+  private bodyFrame(): S3.S3Isometry {
+    const rho = (this.k.rho as number) * Math.PI;
+    return this.flying ? this.flightFrame : wallFrame(this.player, rho);
+  }
+
+  /** Third-person camera behind and above the player, pulled in so it never enters the ground. */
+  private cameraFrame(): S3.S3Isometry {
+    const R = this.k.R as number;
+    const rho = (this.k.rho as number) * Math.PI;
+    const body = this.bodyFrame();
+    const pitch = this.flying ? 0.2 : this.camPitch;
+    let dist = this.k.camDistance as number;
+    for (let i = 0; i < 12; i++) {
+      const cam = S3.compose(
+        S3.compose(
+          S3.compose(body, S3.translation(S3.tangentAtOrigin(0, EYE_HEIGHT / R, 0))),
+          S3.axisRotation(2, 1, pitch),
+        ),
+        S3.translation(S3.tangentAtOrigin(0, 0, dist / R)),
+      );
+      const height = (rho - S3.distance(S3.framePosition(cam), CENTRE as S3.S3Point)) * R;
+      if (height > 0.4 || dist < 0.6) return cam;
+      dist *= 0.8;
+    }
+    return body;
+  }
+
+  render(encoder: GPUCommandEncoder, target: RenderTarget): void {
+    const r = this.renderer;
+    if (!r || this.pieces.length === 0) return;
+    const k = this.k;
+    const R = k.R as number;
+    const rho = (k.rho as number) * Math.PI;
+
+    // Character instances: player first, then the crowd.
+    const bodies: { frame: S3.S3Isometry; phase: number; stride: number; agent?: Agent }[] = [
+      {
+        frame: this.bodyFrame(),
+        phase: this.playerPhase,
+        stride: this.flying || this.heightM > 0 ? 0 : Math.min(1, this.playerSpeed / 1.4),
+      },
+      ...this.agents.map((a) => ({
+        frame: wallFrame(a.pose, rho),
+        phase: a.phase,
+        stride: Math.min(1, a.speed / 1.4),
+        agent: a,
+      })),
+    ];
+    const poses = bodies.map((b) => partTransforms(b.phase, b.stride, R));
+    for (const p of this.pieces) {
+      bodies.forEach((b, i) => {
+        const m = S3.compose(b.frame, poses[i][p.piece.part]);
+        const off = i * FLOATS_PER_INSTANCE;
+        p.data.set(m, off);
+        const c = agentColour(p.piece, b.agent);
+        p.data.set([c[0], c[1], c[2], MATERIAL_LIT], off + 16);
+      });
+      p.instances.write(p.data, bodies.length);
+    }
+
+    const view = S3.inverse(this.cameraFrame());
+    const s = Math.sin(rho);
+    r.render(
+      encoder,
+      target,
+      {
+        view,
+        fovY: ((k.fov as number) * Math.PI) / 180,
+        radius: R,
+        time: 0,
+        fogColor: hexToRgb(k.fogColor as string),
+        fogDensity: k.fog as number,
+        // Scaled by sin²ρ so the ground is equally bright for every ρ.
+        lamp: {
+          position: transformVec(view, CENTRE),
+          color: [0.95 * s * s, 0.9 * s * s, 0.8 * s * s],
+        },
+        lampFloor: 0.6 * s * s,
+        headlight: 0.15,
+        ambient: 0.22,
+        antipodal: k.antipodal as boolean,
+      },
+      [...this.world, ...this.pieces.map((p) => ({ mesh: p.mesh, instances: p.instances }))],
+    );
+  }
+
+  dispose(): void {
+    this.renderer?.dispose();
+    for (const d of this.world) d.instances.destroy();
+    for (const p of this.pieces) p.instances.destroy();
+  }
+}
