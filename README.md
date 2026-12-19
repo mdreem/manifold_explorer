@@ -68,4 +68,4 @@ rods are slightly wider because it antialiases and has no fog falloff at rod edg
 ## Deploy
 
 `.github/workflows/deploy.yml` builds and publishes `dist/` to GitHub Pages on every push to
-`main`. One-time setup: Settings → Pages → Build and deployment → Source: **GitHub Actions**.
+`master`. One-time setup: Settings → Pages → Build and deployment → Source: **GitHub Actions**.
