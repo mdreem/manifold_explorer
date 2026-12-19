@@ -48,11 +48,30 @@ const GEOMETRY_KEYS = [
  */
 export class S3FlightCase implements Case {
   readonly knobs: readonly KnobDef[] = [
-    { kind: "select", key: "scene", label: "Scene", options: SCENES, default: "600-cell" },
+    {
+      kind: "select",
+      key: "scene",
+      label: "Scene",
+      options: SCENES,
+      default: "600-cell",
+      // Small polytopes need a small sphere to fill the view; big ones a bigger one.
+      presets: {
+        "8-cell": { R: 4, thickness: 0.06, fog: 0.03 },
+        "16-cell": { R: 4, thickness: 0.06, fog: 0.03 },
+        "24-cell": { R: 5, thickness: 0.08, fog: 0.025 },
+        "120-cell": { R: 12, thickness: 0.1, fog: 0.02 },
+        "600-cell": { R: 10, thickness: 0.12, fog: 0.02 },
+        hopf: { R: 8, thickness: 0.06, fog: 0.015 },
+        clifford: { R: 6, thickness: 0.12, fog: 0.01 },
+        dust: { R: 12, fog: 0.02 },
+        lamp: { R: 12, fog: 0 },
+      },
+    },
     { kind: "number", key: "R", label: "Radius R (m)", min: 2, max: 60, step: 0.5, default: 10 },
     {
       kind: "number",
       key: "thickness",
+      visible: (v) => v.scene !== "dust" && v.scene !== "lamp",
       label: "Rod thickness (m)",
       min: 0.02,
       max: 1,
@@ -80,6 +99,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "fog",
+      visible: (v) => v.scene !== "lamp",
       folder: "Look",
       label: "Fog (per m)",
       min: 0,
@@ -111,6 +131,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "knotP",
+      visible: (v) => v.scene === "clifford",
       folder: "Scene details",
       label: "Knot p (Clifford torus)",
       min: 1,
@@ -121,6 +142,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "knotQ",
+      visible: (v) => v.scene === "clifford",
       folder: "Scene details",
       label: "Knot q (Clifford torus)",
       min: 1,
@@ -131,6 +153,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "hopfRings",
+      visible: (v) => v.scene === "hopf",
       folder: "Scene details",
       label: "Hopf rings",
       min: 1,
@@ -141,6 +164,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "hopfFibres",
+      visible: (v) => v.scene === "hopf",
       folder: "Scene details",
       label: "Fibres per ring",
       min: 4,
@@ -151,6 +175,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "dust",
+      visible: (v) => v.scene === "dust" || v.scene === "lamp",
       folder: "Scene details",
       label: "Rocks (dust field)",
       min: 50,

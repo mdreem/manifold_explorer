@@ -1,3 +1,4 @@
+import type { BladeApi } from "@tweakpane/core";
 import { type FolderApi, Pane } from "tweakpane";
 import type { KnobDef, KnobValues } from "./case";
 
@@ -7,6 +8,8 @@ import type { KnobDef, KnobValues } from "./case";
  */
 export class KnobPanel {
   private pane: Pane;
+  private readonly controls: { def: KnobDef; api: BladeApi }[] = [];
+  private readonly folders = new Map<string, FolderApi>();
 
   constructor(
     container: HTMLElement,
@@ -32,37 +35,66 @@ export class KnobPanel {
     }
     this.pane.addBlade({ view: "separator" });
 
-    const folders = new Map<string, FolderApi>();
+    const changed = (d: KnobDef) => () => {
+      if (d.kind === "select" && d.presets && !this.applying) {
+        const preset = d.presets[values[d.key] as string];
+        if (preset) {
+          Object.assign(values, preset);
+          // Show the new values without re-firing every binding's change handler.
+          this.applying = true;
+          this.pane.refresh();
+          this.applying = false;
+        }
+      }
+      this.updateVisibility();
+      handlers.onChange();
+    };
     for (const d of defs) {
       let parent: FolderApi | Pane = this.pane;
       if (d.folder) {
-        let f = folders.get(d.folder);
+        let f = this.folders.get(d.folder);
         if (!f) {
           f = this.pane.addFolder({ title: d.folder, expanded: false });
-          folders.set(d.folder, f);
+          this.folders.set(d.folder, f);
         }
         parent = f;
       }
+      let api: BladeApi;
       switch (d.kind) {
         case "number":
-          parent
+          api = parent
             .addBinding(values, d.key, { label: d.label, min: d.min, max: d.max, step: d.step })
-            .on("change", handlers.onChange);
+            .on("change", changed(d));
           break;
         case "boolean":
         case "color":
-          parent.addBinding(values, d.key, { label: d.label }).on("change", handlers.onChange);
+          api = parent.addBinding(values, d.key, { label: d.label }).on("change", changed(d));
           break;
         case "select":
-          parent
+          api = parent
             .addBinding(values, d.key, { label: d.label, options: d.options })
-            .on("change", handlers.onChange);
+            .on("change", changed(d));
           break;
         case "button":
-          parent.addButton({ title: d.label }).on("click", () => handlers.onButton(d.key));
+          api = parent.addButton({ title: d.label }).on("click", () => handlers.onButton(d.key));
           break;
       }
+      this.controls.push({ def: d, api });
     }
+    this.updateVisibility();
+  }
+
+  private applying = false;
+
+  /** Hides knobs that do not apply to the current values, and folders left empty. */
+  private updateVisibility(): void {
+    const shown = new Map<string, boolean>();
+    for (const { def, api } of this.controls) {
+      const visible = def.visible ? def.visible(this.values) : true;
+      api.hidden = !visible;
+      if (def.folder) shown.set(def.folder, (shown.get(def.folder) ?? false) || visible);
+    }
+    for (const [name, folder] of this.folders) folder.hidden = !shown.get(name);
   }
 
   dispose(): void {

@@ -6,6 +6,8 @@ export type KnobDef = KnobBase & KnobKind;
 interface KnobBase {
   /** Optional collapsed folder in the panel, e.g. "Scene details". */
   readonly folder?: string;
+  /** Shown only when this returns true for the current values (e.g. only for one scene). */
+  readonly visible?: (values: KnobValues) => boolean;
 }
 
 type KnobKind =
@@ -26,6 +28,11 @@ type KnobKind =
       /** Display label -> stored value. */
       options: Record<string, string>;
       default: string;
+      /**
+       * Knob values that suit each option, applied when the user picks it in the panel (not
+       * when a link sets it), so every scene starts from useful settings.
+       */
+      presets?: Record<string, KnobValues>;
     }
   | { kind: "color"; key: string; label: string; default: string }
   | { kind: "button"; key: string; label: string };

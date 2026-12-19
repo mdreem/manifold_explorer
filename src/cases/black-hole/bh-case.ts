@@ -59,6 +59,7 @@ export class BlackHoleCase implements Case {
       max: 0.998,
       step: 0.001,
       default: 0,
+      visible: (v) => v.body !== "star",
     },
     {
       kind: "select",
@@ -70,6 +71,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "starRadius",
+      visible: (v) => v.body === "star",
       label: "Star radius (M, ≥ 2.25 Buchdahl)",
       min: 2.25,
       max: 12,
@@ -87,6 +89,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "discIn",
+      visible: (v) => v.disc === true,
       folder: "Disc",
       label: "Inner edge (× ISCO)",
       min: 1,
@@ -97,6 +100,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "discOut",
+      visible: (v) => v.disc === true,
       folder: "Disc",
       label: "Outer edge (M)",
       min: 8,
@@ -107,6 +111,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "discT",
+      visible: (v) => v.disc === true,
       folder: "Disc",
       label: "Peak temperature (K)",
       min: 2000,
@@ -117,13 +122,14 @@ export class BlackHoleCase implements Case {
     {
       kind: "boolean",
       key: "shift",
-      folder: "Disc",
       label: "Doppler + gravitational shift",
+      visible: (v) => v.disc === true || v.body === "star",
       default: true,
     },
     {
       kind: "number",
       key: "discGain",
+      visible: (v) => v.disc === true,
       folder: "Disc",
       label: "Disc brightness",
       min: 0.05,
@@ -150,6 +156,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "timeScale",
+      visible: (v) => v.motion === "fall",
       label: "Proper time (M per second)",
       min: 0.5,
       max: 40,

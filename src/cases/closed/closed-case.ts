@@ -63,10 +63,28 @@ interface Item {
  */
 export class ClosedCase implements Case {
   readonly knobs: readonly KnobDef[] = [
-    { kind: "select", key: "space", label: "Space", options: SPACES, default: "poincare" },
+    {
+      kind: "select",
+      key: "space",
+      label: "Space",
+      options: SPACES,
+      default: "poincare",
+      // Sizes that make each domain a few metres across, so you see yourself in the next copy.
+      presets: {
+        "three-torus": { size: 4, thickness: 0.06, speed: 2 },
+        "half-turn": { size: 4, thickness: 0.06, speed: 2 },
+        "mirror-flip": { size: 4, thickness: 0.06, speed: 2 },
+        quaternionic: { R: 5, thickness: 0.06, speed: 2 },
+        poincare: { R: 10, thickness: 0.08, speed: 2 },
+        lens: { R: 6, p: 5, thickness: 0.06, speed: 2 },
+        "seifert-weber": { RH: 3, thickness: 0.06, speed: 2 },
+        "right-angled": { RH: 3, thickness: 0.06, speed: 2 },
+      },
+    },
     {
       kind: "number",
       key: "R",
+      visible: (v) => ["quaternionic", "poincare", "lens"].includes(v.space as string),
       label: "Radius R (m, S³)",
       min: 3,
       max: 40,
@@ -76,6 +94,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "size",
+      visible: (v) => ["three-torus", "half-turn", "mirror-flip"].includes(v.space as string),
       label: "Cube side (m, flat)",
       min: 2,
       max: 20,
@@ -85,13 +104,23 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "RH",
+      visible: (v) => ["seifert-weber", "right-angled"].includes(v.space as string),
       label: "Curvature radius (m, H³)",
       min: 1,
       max: 20,
       step: 0.5,
       default: 3,
     },
-    { kind: "number", key: "p", label: "Lens p", min: 2, max: 12, step: 1, default: 5 },
+    {
+      kind: "number",
+      key: "p",
+      label: "Lens p",
+      min: 2,
+      max: 12,
+      step: 1,
+      default: 5,
+      visible: (v) => v.space === "lens",
+    },
     { kind: "boolean", key: "self", label: "Show yourself", default: true },
     { kind: "boolean", key: "lattice", label: "Show domain lattice", default: true },
     {
@@ -106,6 +135,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "reach",
+      visible: (v) => ["three-torus", "half-turn", "mirror-flip"].includes(v.space as string),
       folder: "Scene details",
       label: "Copies out to (cube sides, flat)",
       min: 1,
@@ -116,6 +146,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "hReach",
+      visible: (v) => ["seifert-weber", "right-angled"].includes(v.space as string),
       folder: "Scene details",
       label: "Copies out to (R, hyperbolic)",
       min: 1.5,
