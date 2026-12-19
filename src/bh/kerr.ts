@@ -1,0 +1,252 @@
+/**
+ * Kerr spacetime in Kerr–Schild Cartesian coordinates (t, x, y, z), in units of the mass
+ * (M = 1, G = c = 1), after gr_raytracer's geometry/spacetimes/kerr.rs:
+ *
+ *   g_μν = η_μν + f·l_μ·l_ν,   f = 2r³ / (r⁴ + a²z²),
+ *   l_μ = (1, (rx + ay)/(r² + a²), (ry − ax)/(r² + a²), z/r),
+ *
+ * with r the Boyer–Lindquist radius, x² + y² + z² = r² + a²(1 − z²/r²). l is null for both η
+ * and g, so g^μν = η^μν − f·l^μ·l^ν with l^μ = (−1, l_x, l_y, l_z). The coordinates are regular
+ * across the horizon, and a = 0 is Schwarzschild. The spin points along +z.
+ *
+ * Geodesics follow Hamilton's equations for H = ½ g^μν p_μ p_ν, with the derivatives of f and
+ * l worked out by hand (the shader uses the same formulas in f32).
+ */
+
+export type State = Float64Array<ArrayBuffer>; // [t, x, y, z, p_t, p_x, p_y, p_z]
+
+export interface Field {
+  r: number;
+  f: number;
+  /** l_x, l_y, l_z (l_t = 1). */
+  l: [number, number, number];
+}
+
+export function radius(a: number, x: number, y: number, z: number): number {
+  const rho2 = x * x + y * y + z * z;
+  const b = rho2 - a * a;
+  return Math.sqrt(0.5 * (b + Math.sqrt(b * b + 4 * a * a * z * z)));
+}
+
+export function field(a: number, x: number, y: number, z: number): Field {
+  const r = radius(a, x, y, z);
+  const r2a2 = r * r + a * a;
+  return {
+    r,
+    f: (2 * r * r * r) / (r * r * r * r + a * a * z * z),
+    l: [(r * x + a * y) / r2a2, (r * y - a * x) / r2a2, z / r],
+  };
+}
+
+/** g_μν at (x, y, z), row-major 4×4. */
+export function metric(a: number, x: number, y: number, z: number): Float64Array {
+  const { f, l } = field(a, x, y, z);
+  const lc = [1, l[0], l[1], l[2]];
+  const eta = [-1, 1, 1, 1];
+  const g = new Float64Array(16);
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 4; j++) g[4 * i + j] = (i === j ? eta[i] : 0) + f * lc[i] * lc[j];
+  return g;
+}
+
+export function dot(g: Float64Array, u: ArrayLike<number>, v: ArrayLike<number>): number {
+  let s = 0;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) s += g[4 * i + j] * u[i] * v[j];
+  return s;
+}
+
+export function lower(g: Float64Array, v: ArrayLike<number>): Float64Array {
+  const out = new Float64Array(4);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) out[i] += g[4 * i + j] * v[j];
+  return out;
+}
+
+/** ∂r/∂x_i, ∂f/∂x_i and ∂l_j/∂x_i (i, j spatial), from the implicit equation for r. */
+export function fieldGradient(
+  a: number,
+  x: number,
+  y: number,
+  z: number,
+): { field: Field; dr: number[]; df: number[]; dl: number[][] } {
+  const fl = field(a, x, y, z);
+  const { r, f } = fl;
+  const rho2 = x * x + y * y + z * z;
+  const a2 = a * a;
+  const r2 = r * r;
+  const den = r * (2 * r2 - rho2 + a2);
+  const dr = [(x * r2) / den, (y * r2) / den, (z * r2 + a2 * z) / den];
+  const q = r2 * r2 + a2 * z * z;
+  const df = [0, 1, 2].map(
+    (i) => f * ((3 * dr[i]) / r - (4 * r * r2 * dr[i] + (i === 2 ? 2 * a2 * z : 0)) / q),
+  );
+  const s = r2 + a2;
+  const s2 = s * s;
+  const nx = r * x + a * y;
+  const ny = r * y - a * x;
+  // dl[i][j] = ∂l_j / ∂x_i
+  const dl = [0, 1, 2].map((i) => {
+    const dnx = dr[i] * x + (i === 0 ? r : 0) + (i === 1 ? a : 0);
+    const dny = dr[i] * y + (i === 1 ? r : 0) - (i === 0 ? a : 0);
+    const ds = 2 * r * dr[i];
+    return [
+      (dnx * s - nx * ds) / s2,
+      (dny * s - ny * ds) / s2,
+      (i === 2 ? 1 / r : 0) - (z * dr[i]) / r2,
+    ];
+  });
+  return { field: fl, dr, df, dl };
+}
+
+/** d/dλ of [x^μ, p_μ] for H = ½ g^μν p_μ p_ν. */
+export function derivatives(a: number, s: ArrayLike<number>, out: Float64Array): void {
+  const { field: fl, df, dl } = fieldGradient(a, s[1], s[2], s[3]);
+  const { f, l } = fl;
+  const [pt, px, py, pz] = [s[4], s[5], s[6], s[7]];
+  const L = -pt + l[0] * px + l[1] * py + l[2] * pz;
+  out[0] = -pt + f * L;
+  out[1] = px - f * L * l[0];
+  out[2] = py - f * L * l[1];
+  out[3] = pz - f * L * l[2];
+  out[4] = 0;
+  for (let i = 0; i < 3; i++) {
+    const dL = px * dl[i][0] + py * dl[i][1] + pz * dl[i][2];
+    out[5 + i] = 0.5 * L * L * df[i] + f * L * dL;
+  }
+}
+
+/** H = ½ g^μν p_μ p_ν: 0 for light, −½ for a massive particle with unit-normalised p. */
+export function hamiltonian(a: number, s: ArrayLike<number>): number {
+  const { f, l } = field(a, s[1], s[2], s[3]);
+  const [pt, px, py, pz] = [s[4], s[5], s[6], s[7]];
+  const L = -pt + l[0] * px + l[1] * py + l[2] * pz;
+  return 0.5 * (-pt * pt + px * px + py * py + pz * pz - f * L * L);
+}
+
+const k1 = new Float64Array(8),
+  k2 = new Float64Array(8),
+  k3 = new Float64Array(8),
+  k4 = new Float64Array(8),
+  tmp = new Float64Array(8);
+
+/** One classical Runge–Kutta step of size h in the affine parameter (or proper time). */
+export function rk4(
+  a: number,
+  s: State,
+  h: number,
+  accel?: (s: State, out: Float64Array) => void,
+): State {
+  const d = (src: ArrayLike<number>, out: Float64Array) => {
+    derivatives(a, src, out);
+    if (accel) accel(src as State, out);
+  };
+  d(s, k1);
+  for (let i = 0; i < 8; i++) tmp[i] = s[i] + 0.5 * h * k1[i];
+  d(tmp, k2);
+  for (let i = 0; i < 8; i++) tmp[i] = s[i] + 0.5 * h * k2[i];
+  d(tmp, k3);
+  for (let i = 0; i < 8; i++) tmp[i] = s[i] + h * k3[i];
+  d(tmp, k4);
+  const out = new Float64Array(8);
+  for (let i = 0; i < 8; i++) out[i] = s[i] + (h / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+  return out;
+}
+
+/** The contravariant velocity dx^μ/dλ = g^μν p_ν. */
+export function velocity(a: number, s: ArrayLike<number>): Float64Array {
+  const out = new Float64Array(8);
+  derivatives(a, s, out);
+  return out.slice(0, 4);
+}
+
+/** Outer horizon r₊ = M + √(M² − a²). */
+export function horizon(a: number): number {
+  return 1 + Math.sqrt(Math.max(0, 1 - a * a));
+}
+
+/** Innermost stable circular orbit (Bardeen, Press & Teukolsky 1972); prograde for a > 0. */
+export function isco(a: number): number {
+  const z1 = 1 + Math.cbrt(1 - a * a) * (Math.cbrt(1 + a) + Math.cbrt(1 - a));
+  const z2 = Math.sqrt(3 * a * a + z1 * z1);
+  return 3 + z2 - Math.sign(a) * Math.sqrt((3 - z1) * (3 + z1 + 2 * z2));
+}
+
+/** Prograde photon orbit radius in the equatorial plane. */
+export function photonOrbit(a: number): number {
+  return 2 * (1 + Math.cos((2 / 3) * Math.acos(-a)));
+}
+
+/** Angular velocity dφ/dt of a prograde circular equatorial orbit at radius r. */
+export function keplerOmega(a: number, r: number): number {
+  return 1 / (Math.pow(r, 1.5) + a);
+}
+
+/**
+ * 4-velocity of a circular equatorial orbit through (x, y, 0) with angular velocity Ω about
+ * +z: u = u^t (1, −Ω y, Ω x, 0), normalised to g(u, u) = −1. At fixed r the Kerr–Schild φ
+ * advances like Boyer–Lindquist φ, and x + iy = (r + ia)·e^{iφ} turns rigidly, so the BL Ω
+ * carries over. Note the BL radius there is √(x² + y² − a²). Defaults to the Kepler orbit.
+ */
+export function circularVelocity(
+  a: number,
+  x: number,
+  y: number,
+  omega = keplerOmega(a, radius(a, x, y, 0)),
+): Float64Array {
+  const g = metric(a, x, y, 0);
+  const v = Float64Array.of(1, -omega * y, omega * x, 0);
+  const n = dot(g, v, v);
+  const ut = 1 / Math.sqrt(-n);
+  return v.map((c) => c * ut);
+}
+
+/** 4-velocity of the observer at rest in the coordinates (along ∂_t); needs f < 1. */
+export function staticVelocity(a: number, x: number, y: number, z: number): Float64Array {
+  const g = metric(a, x, y, z);
+  return Float64Array.of(1 / Math.sqrt(-g[0]), 0, 0, 0);
+}
+
+/**
+ * Orthonormal tetrad for the observer u: e₀ = u, then the three spatial hints (coordinate
+ * vectors, right, up, back) Gram–Schmidt'ed against u and each other with the metric.
+ */
+export function tetrad(
+  a: number,
+  pos: ArrayLike<number>,
+  u: ArrayLike<number>,
+  hints: readonly ArrayLike<number>[],
+): Float64Array[] {
+  const g = metric(a, pos[1], pos[2], pos[3]);
+  const basis: Float64Array[] = [Float64Array.from(u)];
+  for (const h of hints) {
+    let v = Float64Array.of(0, h[0], h[1], h[2]);
+    for (let k = 0; k < basis.length; k++) {
+      const e = basis[k];
+      const sign = k === 0 ? -1 : 1; // g(e₀, e₀) = −1
+      const c = dot(g, v, e) / sign;
+      v = v.map((vi, i) => vi - c * e[i]);
+    }
+    const n = Math.sqrt(dot(g, v, v));
+    basis.push(v.map((vi) => vi / n));
+  }
+  return basis;
+}
+
+/**
+ * Page–Thorne flux of a thin disc (M = 1), up to a constant: zero at the ISCO, peaking a few
+ * radii out. Page & Thorne (1974), eq. 15n, in the form of Agol & Krolik.
+ */
+export function pageThorneFlux(a: number, r: number): number {
+  const r0 = isco(a);
+  if (r <= r0) return 0;
+  const x = Math.sqrt(r);
+  const x0 = Math.sqrt(r0);
+  const th = Math.acos(a);
+  const x1 = 2 * Math.cos((th - Math.PI) / 3);
+  const x2 = 2 * Math.cos((th + Math.PI) / 3);
+  const x3 = -2 * Math.cos(th / 3);
+  const term = (xi: number, xj: number, xk: number) =>
+    ((3 * (xi - a) * (xi - a)) / (xi * (xi - xj) * (xi - xk))) * Math.log((x - xi) / (x0 - xi));
+  const bracket =
+    x - x0 - 1.5 * a * Math.log(x / x0) - term(x1, x2, x3) - term(x2, x1, x3) - term(x3, x1, x2);
+  return (1.5 / (x * x * x * x * (x * x * x - 3 * x + 2 * a))) * bracket;
+}

@@ -86,6 +86,27 @@ and `dispose()`. Code is shared only where sharing costs nothing at runtime.
 - **Even daylight.** The sun at c lights every point of the wall from distance ρ; its power is
   scaled by sin²ρ so the brightness stays the same when ρ changes.
 
+The fourth case is **Black hole / compact star**: a ship near a Schwarzschild or Kerr black
+hole, or a compact star, with a thin accretion disc and a starry sky, all bent by gravity.
+
+## How the black hole is drawn
+
+- **Kerr–Schild coordinates** (`src/bh/kerr.ts`). g = η + f·l⊗l is regular across the horizon,
+  is Schwarzschild at a = 0, and has a simple inverse, so Hamilton's equations for light fit in
+  a few lines. The forces are derived by hand and checked against finite differences.
+- **One geodesic per pixel** (`src/bh/wgsl/kerr.wgsl`). A full-screen fragment shader traces
+  each pixel's ray back from the ship in f32 with RK4, steps growing with r. A ray ends at the
+  horizon (black), on a star's surface, on the disc, or far out on the sky.
+- **Disc.** Thin, in the equatorial plane, on prograde Kepler orbits, with the Page–Thorne
+  temperature profile. The light's frequency shift g = 1/(p·u) combines gravitational redshift
+  and Doppler; black-body light of temperature T arrives as black-body light of g·T, so one
+  colour table covers every shift, and beaming (g⁴) comes with it.
+- **Ship.** Its worldline is integrated on the CPU in f64 with the same equations: hovering as
+  a static observer, or in free fall with thrusters. The camera is its orthonormal tetrad, so
+  aberration from its motion is included.
+- **Checks.** The tests find the Schwarzschild shadow edge at impact parameter √27 M, the
+  asymmetric Kerr shadow, the ISCO radii, and a circular orbit that stays circular.
+
 ## How the closed universes work
 
 - **Quotients.** A closed space is S³ or E³ divided by a group G of isometries. From inside it
