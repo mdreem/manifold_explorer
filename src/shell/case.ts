@@ -59,6 +59,13 @@ export interface RenderTarget {
   readonly timestampWrites?: GPURenderPassTimestampWrites;
 }
 
+/** A Canvas2D inset in CSS pixels; the context is already scaled by the device pixel ratio. */
+export interface DiagramContext {
+  readonly ctx: CanvasRenderingContext2D;
+  readonly width: number;
+  readonly height: number;
+}
+
 /**
  * A case is a self-contained realtime world (a vertical slice): its own simulation,
  * camera model, shaders and knobs. The shell calls exactly these methods, once per frame.
@@ -75,6 +82,11 @@ export interface Case {
   benchmark?(): void;
   /** A button knob was pressed. */
   onButton?(key: string): void;
+  /**
+   * Draws the optional diagram inset (toggled with M): what is going on, with geodesics as
+   * circles and lines, from the case's current state. Called at about 30 Hz; must be cheap.
+   */
+  diagram?(d: DiagramContext): void;
   dispose(): void;
 }
 

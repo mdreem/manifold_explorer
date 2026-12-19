@@ -1,4 +1,4 @@
-import { identity, transformVec } from "../../math/mat4";
+import { column, identity, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import { vec4 } from "../../math/vec4";
 import { type MeshData, rock, sphere } from "../../render/curved/mesh-data";
@@ -9,7 +9,14 @@ import {
   type GpuMesh,
   type InstanceSet,
 } from "../../render/curved/renderer";
-import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import type {
+  Case,
+  DiagramContext,
+  Gpu,
+  KnobDef,
+  KnobValues,
+  RenderTarget,
+} from "../../shell/case";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
 import { applyLook, flyStep } from "../s3-flight/flight-step";
@@ -30,6 +37,7 @@ import {
   pieceMesh,
 } from "../../character/character";
 import { type Agent, seeded, spawnAgent, stepCrowd } from "./crowd";
+import { drawWorldDiagram } from "./diagram";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "./props";
 import {
   type Vec3,
@@ -481,6 +489,19 @@ export class S3WorldCase implements Case {
       dist *= 0.8;
     }
     return body;
+  }
+
+  diagram(d: DiagramContext): void {
+    const rho = (this.k.rho as number) * Math.PI;
+    drawWorldDiagram(d, {
+      body: this.bodyFrame(),
+      camera: this.cameraFrame(),
+      player: this.player,
+      agents: this.agents,
+      agentPositions: this.agents.map((a) => column(wallFrame(a.pose, rho), 3)),
+      rho,
+      fovY: ((this.k.fov as number) * Math.PI) / 180,
+    });
   }
 
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {

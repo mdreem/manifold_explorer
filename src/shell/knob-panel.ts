@@ -23,6 +23,7 @@ export class KnobPanel {
       onChange: () => void;
       onButton: (key: string) => void;
       onBenchmark?: () => void;
+      onDiagram?: () => void;
     },
   ) {
     this.pane = new Pane({ container, title });
@@ -32,6 +33,9 @@ export class KnobPanel {
       .on("change", (e) => handlers.onCase(e.value));
     if (handlers.onBenchmark) {
       this.pane.addButton({ title: "Benchmark view (B)" }).on("click", handlers.onBenchmark);
+    }
+    if (handlers.onDiagram) {
+      this.pane.addButton({ title: "Diagram (M)" }).on("click", handlers.onDiagram);
     }
     this.pane.addBlade({ view: "separator" });
 
