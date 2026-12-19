@@ -17,7 +17,8 @@ character among a computer-controlled crowd, and can take off (F) and fly.
 The third case is **Closed universes**: finite spaces with no edge, made by gluing the faces of
 one cell. The 3-torus, half-turn and mirror-flip spaces glue a cube in flat space; the
 quaternionic space S³/Q8, the Poincaré dodecahedral space S³/I* and the lens spaces L(p,1) are
-quotients of S³. Fly through a wall and you come back in through the glued one; every other
+quotients of S³. In hyperbolic space H³ there are the Seifert–Weber space and the room of
+right-angled dodecahedra with mirror walls (the {5,3,4} honeycomb). Fly through a wall and you come back in through the glued one; every other
 figure you see is you.
 
 ## Run it
@@ -95,6 +96,11 @@ and `dispose()`. Code is shared only where sharing costs nothing at runtime.
   origin than any of its images. Its faces bisect the origin and its nearest images g, and the
   face towards g is glued by g⁻¹: a cube for Q8 (8 copies), a dodecahedron for I* (120 copies),
   a lens for L(p,1) (p copies). The groups are gr_raytracer's, in the same orientation.
+- **Hyperbolic spaces.** The Seifert–Weber space glues opposite faces of a dodecahedron with
+  72° dihedral angles after a 3/10 turn; the mirror room reflects in every face of one with
+  90° angles. Their groups are infinite and grow exponentially (465 copies within 4R), so the
+  copies stop at a reach knob and fog hides the edge. View × copy × model is composed in f64 on
+  the CPU, since the entries of an H³ isometry grow like cosh d.
 - **Wrapping.** When the camera leaves the domain through a face, the face's pairing carries it
   back in through the glued face, as gr_raytracer's `quotient.rs` does for rays.
 - **One renderer, three geometries.** The projective trick works in all three spaces: the Klein

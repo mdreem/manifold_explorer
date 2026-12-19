@@ -1,6 +1,6 @@
 import { type Mat4, identity, multiply, transformVec, transpose } from "../../math/mat4";
 import { leftMultiplication } from "../../math/quat";
-import { FLAT, SPHERICAL, type Space } from "../../math/space";
+import { FLAT, HYPERBOLIC, SPHERICAL, type Space } from "../../math/space";
 import { type Vec4, normalize, sub, vec4 } from "../../math/vec4";
 
 /**
@@ -42,6 +42,8 @@ export const SPACES = {
   "Quaternionic S³/Q8": "quaternionic",
   "Poincaré dodecahedral S³/I*": "poincare",
   "Lens space L(p,1)": "lens",
+  "Seifert–Weber space (H³)": "seifert-weber",
+  "Right-angled dodecahedra (H³ mirror room)": "right-angled",
 } as const;
 export type SpaceId = (typeof SPACES)[keyof typeof SPACES];
 
@@ -182,6 +184,97 @@ function cubeQuotient(kind: "three-torus" | "half-turn" | "mirror-flip", size: n
   return { space: FLAT, faces, containsAntipode: false };
 }
 
+/**
+ * The 12 face axes of a dodecahedron, turned as gr_raytracer's hyperbolic_quotient.rs turns
+ * them (one face towards +z there), in our axes (x, −y, −z).
+ */
+export function dodecahedronAxes(): number[][] {
+  const axes: number[][] = [];
+  for (const [a, b] of [
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ])
+    axes.push([0, a, b / PHI], [a / PHI, 0, b], [a, b / PHI, 0]);
+  const towards = [0, 1, 1 / PHI];
+  const angle = Math.acos(towards[2] / Math.hypot(...towards));
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  return axes.map((v) => {
+    const n = Math.hypot(...v);
+    const [x, y, z] = [v[0] / n, v[1] / n, v[2] / n];
+    // Rotation about x by `angle`, then gr's axes into ours.
+    return [x, -(c * y - s * z), -(s * y + c * z)];
+  });
+}
+
+/** Inradius of the regular dodecahedron in H³ (unit curvature radius) with this dihedral angle. */
+export function dodecahedronInradius(dihedral: number): number {
+  const cosTheta = 1 / Math.sqrt(5);
+  return Math.acosh(Math.sqrt((1 + Math.cos(dihedral)) / (1 - cosTheta)));
+}
+
+/** Rotation of R⁴ about the 3-axis a (fixing w) by angle t, right-handed. */
+function axisRotation3(a: readonly number[], t: number): Mat4 {
+  const c = Math.cos(t),
+    s = Math.sin(t),
+    C = 1 - c;
+  const [x, y, z] = a;
+  const m = identity();
+  // Columns are the images of e_x, e_y, e_z (Rodrigues).
+  m.set([c + x * x * C, y * x * C + z * s, z * x * C - y * s, 0], 0);
+  m.set([x * y * C - z * s, c + y * y * C, z * y * C + x * s, 0], 4);
+  m.set([x * z * C + y * s, y * z * C - x * s, c + z * z * C, 0], 8);
+  return m;
+}
+
+/**
+ * Dodecahedra in H³. A face with axis a at distance r is the hyperplane ⟨X, m⟩ = 0 for the
+ * spacelike unit m = (cosh r·a, sinh r) (Minkowski product, w timelike); inside, ⟨X, m⟩ ≤ 0,
+ * which as a Euclidean dot is (cosh r·a, −sinh r)·X ≤ 0.
+ *  - Seifert–Weber: dihedral angle 72°, opposite faces glued after a 3/10 turn.
+ *  - Right-angled: dihedral angle 90°, every face a mirror; the copies tile H³ as the {5,3,4}
+ *    honeycomb (an orbifold, not a manifold).
+ */
+function hyperbolicQuotient(kind: "seifert-weber" | "right-angled"): Quotient {
+  const axes = dodecahedronAxes();
+  const r = dodecahedronInradius(kind === "seifert-weber" ? (2 * Math.PI) / 5 : Math.PI / 2);
+  const ch = Math.cosh(r),
+    sh = Math.sinh(r);
+  const pairs: number[] = [];
+  const faces = axes.map((a, i) => {
+    const opposite = axes.findIndex(
+      (b) => Math.hypot(a[0] + b[0], a[1] + b[1], a[2] + b[2]) < 1e-9,
+    );
+    const pair = Math.min(i, opposite);
+    if (!pairs.includes(pair)) pairs.push(pair);
+    const normal = vec4(ch * a[0], ch * a[1], ch * a[2], -sh);
+    let pairing: Mat4;
+    if (kind === "seifert-weber") {
+      pairing = multiply(
+        HYPERBOLIC.translation(-2 * r * a[0], -2 * r * a[1], -2 * r * a[2]),
+        axisRotation3(a, (3 * Math.PI) / 5),
+      );
+    } else {
+      // Reflection X ↦ X − 2⟨X, m⟩·m in the face's hyperplane.
+      const m = [ch * a[0], ch * a[1], ch * a[2], sh];
+      const eta = [1, 1, 1, -1];
+      pairing = identity();
+      for (let col = 0; col < 4; col++)
+        for (let row = 0; row < 4; row++) pairing[4 * col + row] -= 2 * m[row] * eta[col] * m[col];
+    }
+    return { normal, pairing, pair };
+  });
+  // One colour per opposite pair (Seifert–Weber) or per face pair class (mirror room).
+  const index = new Map(pairs.map((p, i) => [p, i]));
+  return {
+    space: HYPERBOLIC,
+    faces: faces.map((f) => ({ ...f, pair: index.get(f.pair)! })),
+    containsAntipode: false,
+  };
+}
+
 export function buildQuotient(id: SpaceId, opts: { size: number; p: number }): Quotient {
   switch (id) {
     case "three-torus":
@@ -194,6 +287,9 @@ export function buildQuotient(id: SpaceId, opts: { size: number; p: number }): Q
       return sphericalQuotient(poincare());
     case "lens":
       return sphericalQuotient(lens(Math.max(2, Math.round(opts.p))));
+    case "seifert-weber":
+    case "right-angled":
+      return hyperbolicQuotient(id);
   }
 }
 
