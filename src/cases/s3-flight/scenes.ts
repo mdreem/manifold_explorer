@@ -26,6 +26,9 @@ export interface Scene {
   readonly objects: SceneObject[];
   /** Where the ship starts: a frame (right, up, back, position). */
   readonly start: S3.S3Isometry;
+  /** For the diagram: curves (sampled on S³) and loose points that outline the scene. */
+  readonly lines?: { points: Vec4[]; colour: string }[];
+  readonly points?: Vec4[];
   /** World position of a point lamp, if the scene has one. */
   readonly lamp?: Vec4;
 }
@@ -119,12 +122,15 @@ function polytopeScene(id: keyof typeof polytopes, p: SceneParams): Scene {
   const arc = Math.acos(dot(poly.vertices[poly.edges[0][0]], poly.vertices[poly.edges[0][1]]));
   const segments = Math.max(6, Math.ceil(arc / 0.035));
   const rods = new InstanceWriter();
+  const lines: { points: Vec4[]; colour: string }[] = [];
   for (const [i, j] of poly.edges) {
     const a = poly.vertices[i];
     const b = poly.vertices[j];
     const mid = normalize(vec4(a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]));
     const hue = (Math.atan2(mid[1], mid[0]) / (2 * Math.PI) + 1) % 1;
-    rods.push(arcFrame(a, b), hsv(hue, 0.45, 0.95), MATERIAL_LIT);
+    const colour = hsv(hue, 0.45, 0.95);
+    rods.push(arcFrame(a, b), colour, MATERIAL_LIT);
+    lines.push({ points: arcPoints(a, b, 8), colour: css(colour) });
   }
   const balls = new InstanceWriter();
   for (const v of poly.vertices) balls.push(frameAt(v), [0.95, 0.95, 1.0], MATERIAL_LIT);
@@ -134,7 +140,26 @@ function polytopeScene(id: keyof typeof polytopes, p: SceneParams): Scene {
       { mesh: sphere(p.rodRadius * 2.2, 10, 16), instances: balls.build() },
     ],
     start: polytopeStart(id, poly),
+    lines,
   };
+}
+
+/** n + 1 points along the short great-circle arc from a to b. */
+function arcPoints(a: Vec4, b: Vec4, n: number): Vec4[] {
+  const theta = Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
+  const s = Math.sin(theta) || 1;
+  return Array.from({ length: n + 1 }, (_, k) => {
+    const t = (theta * k) / n;
+    const wa = Math.sin(theta - t) / s,
+      wb = Math.sin(t) / s;
+    return vec4(
+      ...([0, 1, 2, 3].map((i) => wa * a[i] + wb * b[i]) as [number, number, number, number]),
+    );
+  });
+}
+
+function css(c: readonly number[]): string {
+  return `rgb(${c.map((x) => Math.round(255 * Math.min(1, x))).join(",")})`;
 }
 
 /**
@@ -161,6 +186,7 @@ function hopfScene(p: SceneParams): Scene {
   // i, j, k turns p into an orthonormal frame (p, ip, jp, kp), which maps the canonical
   // full circle e_w → e_x onto the fibre.
   const fibres = new InstanceWriter();
+  const lines: { points: Vec4[]; colour: string }[] = [];
   for (let r = 0; r < p.hopfRings; r++) {
     const lat = -Math.PI / 2 + (Math.PI * (r + 0.5)) / p.hopfRings;
     for (let k = 0; k < p.hopfFibres; k++) {
@@ -169,7 +195,23 @@ function hopfScene(p: SceneParams): Scene {
       const q = rotationBetween([1, 0, 0], b);
       const pt = qconj(q);
       const m = fromColumns(qmul(QI, pt), qmul(QJ, pt), qmul(QK, pt), pt);
-      fibres.push(m, hsv(k / p.hopfFibres, 0.55 + 0.4 * (r / p.hopfRings), 1), MATERIAL_LIT);
+      const colour = hsv(k / p.hopfFibres, 0.55 + 0.4 * (r / p.hopfRings), 1);
+      fibres.push(m, colour, MATERIAL_LIT);
+      const ip = qmul(QI, pt);
+      lines.push({
+        points: Array.from({ length: 49 }, (_, i) => {
+          const t = (2 * Math.PI * i) / 48;
+          return vec4(
+            ...([0, 1, 2, 3].map((c) => Math.cos(t) * pt[c] + Math.sin(t) * ip[c]) as [
+              number,
+              number,
+              number,
+              number,
+            ]),
+          );
+        }),
+        colour: css(colour),
+      });
     }
   }
   const start = S3.lookAt(
@@ -180,6 +222,7 @@ function hopfScene(p: SceneParams): Scene {
   return {
     objects: [{ mesh: arcTube(2 * Math.PI, p.rodRadius, 256, 8), instances: fibres.build() }],
     start,
+    lines,
   };
 }
 
@@ -209,6 +252,22 @@ function cliffordScene(p: SceneParams): Scene {
     ],
     // On the core circle {x = y = 0}, at distance π/4 from the torus everywhere.
     start: S3.lookAt(S3.ORIGIN, S3.point(vec4(1, 0, 0, 1)), vec4(0, 1, 0, 0)),
+    lines: [
+      { points: [...samples.filter((_, i) => i % 3 === 0), samples[0]], colour: "rgb(255,140,40)" },
+      // The two core circles the torus winds around.
+      {
+        points: Array.from({ length: 65 }, (_, i) =>
+          vec4(Math.cos((i * Math.PI) / 32), Math.sin((i * Math.PI) / 32), 0, 0),
+        ),
+        colour: "rgb(90,140,160)",
+      },
+      {
+        points: Array.from({ length: 65 }, (_, i) =>
+          vec4(0, 0, Math.cos((i * Math.PI) / 32), Math.sin((i * Math.PI) / 32)),
+        ),
+        colour: "rgb(90,140,160)",
+      },
+    ],
   };
 }
 
@@ -216,23 +275,26 @@ function dustScene(p: SceneParams, lamp: boolean): Scene {
   const rnd = seeded(7);
   const variants = 4;
   const writers = Array.from({ length: variants }, () => new InstanceWriter());
+  const points: Vec4[] = [];
   for (let i = 0; i < p.dustCount; i++) {
     const shade = 0.45 + 0.35 * rnd();
     const tint = lamp ? [shade, shade, shade] : hsv(0.07 + 0.06 * rnd(), 0.35, shade + 0.2);
-    writers[i % variants].push(randomFrame(rnd), tint, MATERIAL_LIT);
+    const f = randomFrame(rnd);
+    writers[i % variants].push(f, tint, MATERIAL_LIT);
+    if (points.length < 600) points.push(vec4(f[12], f[13], f[14], f[15]));
   }
   const objects: SceneObject[] = writers.map((w, k) => ({
     mesh: rock(p.dustSize, seeded(100 + k)),
     instances: w.build(),
   }));
   const start = S3.lookAt(S3.ORIGIN, S3.point(vec4(0, 0, -1, 1)), vec4(0, 1, 0, 0));
-  if (!lamp) return { objects, start };
+  if (!lamp) return { objects, start, points };
   // The lamp sits at the antipode of the start point: every direction leads to it.
   const lampPos = vec4(0, 0, 0, -1);
   const bulb = new InstanceWriter();
   bulb.push(frameAt(lampPos), [1, 0.85, 0.55], MATERIAL_EMISSIVE);
   objects.push({ mesh: sphere(p.dustSize * 3, 12, 16), instances: bulb.build() });
-  return { objects, start, lamp: lampPos };
+  return { objects, start, lamp: lampPos, points };
 }
 
 export function buildScene(id: SceneId, params: SceneParams): Scene {

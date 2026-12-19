@@ -35,7 +35,9 @@ Needs a browser with WebGPU: current Chrome or Edge, Safari 26+, Firefox 141+ on
 **Controls:** click the view to capture the mouse (Esc releases it). W/S forward and back, A/D
 strafe, Space/C up and down, Q/E roll, mouse or arrow keys to look, Shift to boost, B for the
 benchmark view. In S³ world: W/S/A/D walk, mouse turns, Space jumps, F takes off and drops
-you back to the ground. A gamepad works too (sticks, bumpers roll, triggers up/down, A boosts). Every
+you back to the ground. M toggles a diagram inset that shows what is going on (a map of the slice
+through you, the projection of S³ into R³, the unfolded copies of a closed universe, or the
+orbital plane around the hole). A gamepad works too (sticks, bumpers roll, triggers up/down, A boosts). Every
 knob value is stored in the URL, so a link reproduces a view's settings.
 
 ## Layout

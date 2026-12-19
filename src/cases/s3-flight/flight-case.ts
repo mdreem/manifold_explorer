@@ -1,6 +1,14 @@
 import { type Mat4, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
-import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import type {
+  Case,
+  DiagramContext,
+  Gpu,
+  KnobDef,
+  KnobValues,
+  RenderTarget,
+} from "../../shell/case";
+import { drawFlightDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
 import { sphere, ship } from "../../render/curved/mesh-data";
@@ -315,7 +323,16 @@ export class S3FlightCase implements Case {
     return S3.compose(this.ship, S3.translation(S3.tangentAtOrigin(0, 0.7 / R, 3 / R)));
   }
 
+  private aspect = 16 / 9;
+
+  diagram(d: DiagramContext): void {
+    if (!this.scene) return;
+    const fovY = ((this.knobs_.fov as number) * Math.PI) / 180;
+    drawFlightDiagram(d, this.scene, S3.inverse(this.cameraFrame()), fovY, this.aspect, this.time);
+  }
+
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {
+    this.aspect = target.width / target.height;
     const r = this.renderer;
     if (!r || !this.scene) return;
     const k = this.knobs_;

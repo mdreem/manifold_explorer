@@ -20,6 +20,7 @@ async function main(): Promise<void> {
       panel: byId("panel"),
       fps: byId("fps"),
       help: byId("help"),
+      diagram: byId("diagram") as HTMLCanvasElement,
     }).start();
   } catch (e) {
     showError(e instanceof Error ? e.message : String(e));

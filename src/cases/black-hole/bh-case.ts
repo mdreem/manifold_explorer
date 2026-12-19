@@ -14,7 +14,15 @@ import {
   velocity,
 } from "../../bh/kerr";
 import { kerrShader } from "../../bh/shaders";
-import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import type {
+  Case,
+  DiagramContext,
+  Gpu,
+  KnobDef,
+  KnobValues,
+  RenderTarget,
+} from "../../shell/case";
+import { drawBhDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
 
@@ -320,6 +328,7 @@ export class BlackHoleCase implements Case {
     const right = cross(up, back);
     this.axes = [right, up, back];
     this.setVelocity(pos, staticVelocity(a, ...pos));
+    this.trail = [];
   }
 
   private setVelocity(pos: Vec3, u: Float64Array): void {
@@ -381,6 +390,12 @@ export class BlackHoleCase implements Case {
       this.writeDisc();
     }
     this.time += dt;
+    this.trailClock += dt;
+    if (this.trailClock > 0.1 && this.state) {
+      this.trailClock = 0;
+      this.trail.push(this.position());
+      if (this.trail.length > 400) this.trail.shift();
+    }
     // Look: rotate the axes about each other.
     const [yaw, pitch, roll] = input.look;
     let [r, u, b] = this.axes;
@@ -422,6 +437,25 @@ export class BlackHoleCase implements Case {
       if (fl.f < 0.92 && fl.r > rh * 1.05) this.setVelocity(pos, staticVelocity(a, ...pos));
       else this.setVelocity(this.position(), staticVelocity(a, ...this.position()));
     }
+  }
+
+  private trail: Vec3[] = [];
+  private trailClock = 0;
+
+  diagram(d: DiagramContext): void {
+    if (!this.state) return;
+    const [rin, rout] = this.discRadii();
+    drawBhDiagram(d, {
+      a: this.spin(),
+      state: this.state,
+      forward: this.axes[2].map((c) => -c) as Vec3,
+      falling: this.k.motion === "fall" || this.falling,
+      trail: this.trail,
+      disc: this.k.disc as boolean,
+      discIn: rin,
+      discOut: rout,
+      star: this.k.body === "star" ? (this.k.starRadius as number) : 0,
+    });
   }
 
   /** Orthonormal tetrad of the ship: 4-velocity, right, up, back. */

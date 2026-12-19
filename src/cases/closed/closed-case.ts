@@ -11,7 +11,15 @@ import {
   type GpuMesh,
   type InstanceSet,
 } from "../../render/curved/renderer";
-import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import type {
+  Case,
+  DiagramContext,
+  Gpu,
+  KnobDef,
+  KnobValues,
+  RenderTarget,
+} from "../../shell/case";
+import { drawClosedDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
 import { applyLook } from "../s3-flight/flight-step";
@@ -349,6 +357,18 @@ export class ClosedCase implements Case {
       }
     });
     this.camera = space.reorthonormalize(f);
+  }
+
+  diagram(d: DiagramContext): void {
+    if (!this.quotient) return;
+    const flat = this.quotient.space.curvature === 0;
+    drawClosedDiagram(
+      d,
+      this.quotient,
+      this.camera,
+      this.copyList,
+      flat ? 2.5 * (this.k.size as number) : 1,
+    );
   }
 
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {
