@@ -141,11 +141,22 @@ export class S3WorldCase implements Case {
       kind: "number",
       key: "fog",
       folder: "Look",
-      label: "Haze (per m)",
+      label: "Haze, third person (per m)",
       min: 0,
       max: 0.1,
       step: 0.001,
       default: 0.006,
+    },
+    {
+      kind: "number",
+      key: "fogEye",
+      folder: "Look",
+      label: "Haze, first person (per m)",
+      min: 0,
+      max: 0.1,
+      step: 0.001,
+      // Off by default: from the eye you should see all the way round to your own back.
+      default: 0,
     },
     { kind: "color", key: "fogColor", folder: "Look", label: "Sky colour", default: "#9cc4e8" },
     {
@@ -509,7 +520,7 @@ export class S3WorldCase implements Case {
         radius: R,
         time: 0,
         fogColor: hexToRgb(k.fogColor as string),
-        fogDensity: k.fog as number,
+        fogDensity: (k.view === "eye" ? k.fogEye : k.fog) as number,
         // Scaled by sin²ρ so the ground is equally bright for every ρ.
         lamp: {
           position: transformVec(view, CENTRE),
