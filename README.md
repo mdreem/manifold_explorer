@@ -25,6 +25,11 @@ The fourth case is **Black hole / compact star**, and the fifth is **Wormhole**:
 throat joining two universes, each with its own sky (cool and blue on one side, warm with a red
 nebula on the other). Fly through it and look back at the universe you came from.
 
+The sixth case is **Nil and Sol**, two of Thurston's eight geometries, which are not isotropic:
+the space looks different along different directions. Each is shown as a closed manifold (a
+box glued by a lattice), with one ball and three coloured arms that you see again and again
+along different geodesics.
+
 ## Run it
 
 ```sh
@@ -57,6 +62,7 @@ src/render/curved/  projective rasterizer for S³, E³ and H³ (direct + antipod
 src/character/      the gr_raytracer character, decimated and split into rigid parts
 src/bh/             Kerr–Schild geodesics (CPU f64 and WGSL), black-body colours
 src/wormhole/       wormhole geometry, ship transport, and the ray-table shaders
+src/thurston/       Nil and Sol as Lie groups: geodesic flow, parallel transport, lattices
 src/cases/<name>/   one folder per case: its own simulation, camera, scenes and knobs
 ```
 
@@ -132,6 +138,25 @@ hole, or a compact star, with a thin accretion disc and a starry sky, all bent b
 - **Checks.** The tests verify r′ against finite differences, the conserved impact parameter
   b = r sin α, that the Ellis throat lets through exactly the rays with b < ρ, the weak-field
   bending πρ²/4b², and that the ship's transport keeps b.
+
+## How Nil and Sol are drawn
+
+- **Lie groups** (`src/thurston/geometry.ts`). Both are 3D Lie groups with left-invariant
+  metrics. Directions are stored by their components in the left-invariant orthonormal frame;
+  left translations are isometries that leave those components alone.
+- **Geodesic flow.** The direction's components obey T′ = −Γ(T, T), with Γ from the Koszul
+  formula. In closed form that is T′ = (−T₂T₃, T₁T₃, 0) in Nil (the direction precesses about
+  e3) and T′ = (−T₁T₃, T₂T₃, T₁² − T₂²) in Sol. The tests check this against Christoffel symbols
+  taken numerically from the coordinate metric.
+- **Ray marching** (`src/thurston/wgsl/march.wgsl`). No model makes these geodesics straight, so
+  the projective rasterizer cannot help: each pixel's ray is integrated with RK4, stepping by
+  half the scene's coordinate distance.
+- **Closed manifolds and teleporting.** Nil is divided by the Heisenberg lattice, and Sol by a
+  lattice built from the hyperbolic matrix A = (3 1 / 2 1) (a torus bundle over the circle).
+  When a ray leaves the box, a lattice translation brings it back. Only its position changes,
+  because the translation is a left multiplication. This is the method of Coulon, Matsumoto,
+  Segerman and Trettel, "Ray-marching Thurston geometries" (2020).
+- **Ship.** It moves along geodesics and carries its frame by parallel transport.
 
 ## How the closed universes work
 
