@@ -1,5 +1,7 @@
 import { type Vec4, combine, length, normalize, orthogonalize, vec4 } from "../../math/vec4";
 import { cross3 } from "../../math/vec4";
+import { transformVec } from "../../math/mat4";
+import type { Space } from "../../math/space";
 
 /**
  * Meshes that live on S³: every vertex is a unit 4-vector, with a unit tangent normal and a
@@ -285,4 +287,72 @@ export function ship(size: number): MeshData {
     }
   }
   return fromEuclidean(pos, nor, idx);
+}
+
+/**
+ * `fromEuclidean` for any of the three spaces: each vertex x goes to exp(x) at the origin, so
+ * distances from the origin and angles there are kept. Fine for objects much smaller than the
+ * curvature radius.
+ */
+export function fromEuclideanIn(
+  space: Space,
+  positions: ArrayLike<number>,
+  normals: ArrayLike<number>,
+  indices: ArrayLike<number>,
+): MeshData {
+  const b = new MeshBuilder();
+  for (let k = 0; k < positions.length / 3; k++) {
+    const p = space.exp(positions[3 * k], positions[3 * k + 1], positions[3 * k + 2]);
+    const n = vec4(normals[3 * k], normals[3 * k + 1], normals[3 * k + 2], 0);
+    b.vertex(p, space.normalAt(p, n));
+  }
+  for (let k = 0; k < indices.length; k += 3)
+    b.triangle(indices[k], indices[k + 1], indices[k + 2]);
+  return b.build();
+}
+
+/**
+ * The tube of radius r around the geodesic segment from the origin along +x, of length `len`,
+ * in any of the three spaces: the ring of points at distance r from the origin in the (y, z)
+ * plane, slid along the geodesic by the translation T_x(t). Exact, because T_x is an isometry
+ * that keeps the geodesic and moves the ring to the points at distance r from γ(t).
+ */
+export function geodesicTube(
+  space: Space,
+  len: number,
+  radius: number,
+  segments: number,
+  sides: number,
+): MeshData {
+  const b = new MeshBuilder();
+  for (let s = 0; s <= segments; s++) {
+    const T = space.translation((len * s) / segments, 0, 0);
+    for (let k = 0; k <= sides; k++) {
+      const phi = (2 * Math.PI * k) / sides;
+      const dy = Math.cos(phi),
+        dz = Math.sin(phi);
+      const p0 = space.exp(0, radius * dy, radius * dz);
+      const p = transformVec(T, p0);
+      const n = transformVec(T, space.normalAt(p0, vec4(0, dy, dz, 0)));
+      b.vertex(p, n, s / segments, k / sides);
+    }
+  }
+  b.grid(0, segments, sides);
+  return b.build();
+}
+
+/** Geodesic sphere of radius r around the origin, in any of the three spaces. */
+export function ball(space: Space, radius: number, rings: number, segments: number): MeshData {
+  const b = new MeshBuilder();
+  for (let i = 0; i <= rings; i++) {
+    const th = (Math.PI * i) / rings;
+    for (let j = 0; j <= segments; j++) {
+      const ph = (2 * Math.PI * j) / segments;
+      const d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
+      const p = space.exp(radius * d[0], radius * d[1], radius * d[2]);
+      b.vertex(p, space.normalAt(p, vec4(d[0], d[1], d[2], 0)), j / segments, i / rings);
+    }
+  }
+  b.grid(0, rings, segments);
+  return b.build();
 }

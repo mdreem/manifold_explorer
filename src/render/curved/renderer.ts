@@ -90,11 +90,15 @@ export interface FrameParams {
   readonly headlight: number;
   readonly ambient: number;
   readonly antipodal: boolean;
+  /** Sectional curvature sign of the space: +1 for S³ (default), 0 for E³, −1 for H³. */
+  readonly curvature?: 1 | 0 | -1;
+  /** Geodesic distance (in units of the radius) that maps to the far plane; 2π for S³. */
+  readonly maxDistance?: number;
 }
 
 /**
- * Rasterizer for S³ in the projective model (shared by every constant-curvature case).
- * Draws each item twice into one depth buffer: the direct pass and the antipodal pass.
+ * Rasterizer for the constant-curvature spaces S³, E³ and H³ in their projective models.
+ * In S³ it draws each item twice into one depth buffer: the direct pass and the antipodal pass.
  */
 export class CurvedRenderer {
   private readonly pipeline: GPURenderPipeline;
@@ -102,7 +106,7 @@ export class CurvedRenderer {
   private readonly passBuffers: GPUBuffer[];
   private readonly frameBindGroups: GPUBindGroup[];
   readonly instanceLayout: GPUBindGroupLayout;
-  private readonly frameData = new Float32Array(16 + 4 * 5);
+  private readonly frameData = new Float32Array(16 + 4 * 6);
   private readonly meshes = new Set<GpuMesh>();
 
   constructor(private readonly gpu: Gpu) {
@@ -213,6 +217,8 @@ export class CurvedRenderer {
       f.fill(0, 24, 32);
     }
     f.set([frame.headlight, frame.ambient, frame.lampFloor ?? 0.002, 0], 32);
+    const curvature = frame.curvature ?? 1;
+    f.set([curvature, 1 / (frame.maxDistance ?? 2 * Math.PI), 0, 0], 36);
     this.gpu.device.queue.writeBuffer(this.frameBuffer, 0, f);
 
     const [r, g, b] = frame.fogColor;
@@ -235,7 +241,8 @@ export class CurvedRenderer {
       timestampWrites: target.timestampWrites,
     });
     pass.setPipeline(this.pipeline);
-    const passes = frame.antipodal ? 2 : 1;
+    // Only S³ has a second, antipodal image of every point.
+    const passes = frame.antipodal && (frame.curvature ?? 1) === 1 ? 2 : 1;
     for (let k = 0; k < passes; k++) {
       pass.setBindGroup(0, this.frameBindGroups[k]);
       for (const item of items) {
