@@ -1,0 +1,487 @@
+import { blackbodyRgb, blackbodyTable } from "../../bh/blackbody";
+import {
+  type State,
+  circularVelocity,
+  field,
+  horizon,
+  isco,
+  lower,
+  metric,
+  pageThorneFlux,
+  rk4,
+  staticVelocity,
+  tetrad,
+  velocity,
+} from "../../bh/kerr";
+import { kerrShader } from "../../bh/shaders";
+import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import { FixedStep } from "../../shell/fixed-step";
+import type { InputFrame } from "../../shell/input";
+
+const DISC_SAMPLES = 256;
+
+type Vec3 = [number, number, number];
+
+const cross = (u: Vec3, v: Vec3): Vec3 => [
+  u[1] * v[2] - u[2] * v[1],
+  u[2] * v[0] - u[0] * v[2],
+  u[0] * v[1] - u[1] * v[0],
+];
+const norm = (u: Vec3): Vec3 => {
+  const l = Math.hypot(...u);
+  return [u[0] / l, u[1] / l, u[2] / l];
+};
+const rotate = (u: Vec3, v: Vec3, t: number): [Vec3, Vec3] => {
+  const c = Math.cos(t),
+    s = Math.sin(t);
+  return [
+    [c * u[0] + s * v[0], c * u[1] + s * v[1], c * u[2] + s * v[2]],
+    [c * v[0] - s * u[0], c * v[1] - s * u[1], c * v[2] - s * u[2]],
+  ];
+};
+
+function luminance(c: readonly number[]): number {
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+/**
+ * M4/M5: a ship near a Schwarzschild or Kerr black hole, or a compact star. Every pixel traces
+ * its null geodesic back through Kerr–Schild coordinates on the GPU (src/bh/wgsl/kerr.wgsl);
+ * the ship's worldline is integrated on the CPU in f64 with the same equations.
+ */
+export class BlackHoleCase implements Case {
+  readonly knobs: readonly KnobDef[] = [
+    {
+      kind: "number",
+      key: "spin",
+      label: "Spin a (M)",
+      min: 0,
+      max: 0.998,
+      step: 0.001,
+      default: 0,
+    },
+    {
+      kind: "select",
+      key: "body",
+      label: "Centre",
+      options: { "Black hole": "hole", "Compact star": "star" },
+      default: "hole",
+    },
+    {
+      kind: "number",
+      key: "starRadius",
+      label: "Star radius (M, ≥ 2.25 Buchdahl)",
+      min: 2.25,
+      max: 12,
+      step: 0.05,
+      default: 3,
+    },
+    {
+      kind: "select",
+      key: "motion",
+      label: "Ship",
+      options: { "Hover (static observer)": "hover", "Free fall + thrust": "fall" },
+      default: "hover",
+    },
+    { kind: "boolean", key: "disc", label: "Accretion disc", default: true },
+    {
+      kind: "number",
+      key: "discIn",
+      folder: "Disc",
+      label: "Inner edge (× ISCO)",
+      min: 1,
+      max: 4,
+      step: 0.05,
+      default: 1,
+    },
+    {
+      kind: "number",
+      key: "discOut",
+      folder: "Disc",
+      label: "Outer edge (M)",
+      min: 8,
+      max: 60,
+      step: 1,
+      default: 20,
+    },
+    {
+      kind: "number",
+      key: "discT",
+      folder: "Disc",
+      label: "Peak temperature (K)",
+      min: 2000,
+      max: 30000,
+      step: 100,
+      default: 9000,
+    },
+    {
+      kind: "boolean",
+      key: "shift",
+      folder: "Disc",
+      label: "Doppler + gravitational shift",
+      default: true,
+    },
+    {
+      kind: "number",
+      key: "discGain",
+      folder: "Disc",
+      label: "Disc brightness",
+      min: 0.05,
+      max: 5,
+      step: 0.05,
+      default: 0.5,
+    },
+    {
+      kind: "select",
+      key: "sky",
+      label: "Sky",
+      options: { Stars: "stars", "Checker grid": "grid" },
+      default: "stars",
+    },
+    {
+      kind: "number",
+      key: "speed",
+      label: "Hover speed / thrust",
+      min: 0.1,
+      max: 10,
+      step: 0.1,
+      default: 1,
+    },
+    {
+      kind: "number",
+      key: "timeScale",
+      label: "Proper time (M per second)",
+      min: 0.5,
+      max: 40,
+      step: 0.5,
+      default: 6,
+    },
+    {
+      kind: "number",
+      key: "steps",
+      folder: "Quality",
+      label: "Step budget",
+      min: 50,
+      max: 2000,
+      step: 10,
+      default: 500,
+    },
+    {
+      kind: "number",
+      key: "stepScale",
+      folder: "Quality",
+      label: "Step size (× r)",
+      min: 0.01,
+      max: 0.3,
+      step: 0.005,
+      default: 0.06,
+    },
+    {
+      kind: "number",
+      key: "renderScale",
+      folder: "Quality",
+      label: "Render scale",
+      min: 0.25,
+      max: 1,
+      step: 0.05,
+      default: 0.5,
+    },
+    {
+      kind: "number",
+      key: "fov",
+      folder: "Quality",
+      label: "Field of view (°)",
+      min: 30,
+      max: 120,
+      step: 1,
+      default: 70,
+    },
+    {
+      kind: "number",
+      key: "exposure",
+      folder: "Quality",
+      label: "Exposure",
+      min: 0.2,
+      max: 8,
+      step: 0.1,
+      default: 1,
+    },
+    { kind: "button", key: "reset", label: "Back to start" },
+    { kind: "button", key: "orbit", label: "Circular orbit here" },
+  ];
+  readonly help =
+    "Click to capture the mouse, Esc to release.\n" +
+    "Hover: W/S/A/D/Space/C move the observer · Free fall: they fire thrusters\n" +
+    "Mouse or arrow keys look · Q/E roll · Shift boost · B benchmark view\n" +
+    "Shadow edge of a Schwarzschild hole: impact parameter √27 M ≈ 5.2 M.";
+
+  private gpu?: Gpu;
+  private pipeline?: GPURenderPipeline;
+  private uniforms?: GPUBuffer;
+  private discBuffer?: GPUBuffer;
+  private lutBuffer?: GPUBuffer;
+  private bindGroup?: GPUBindGroup;
+  private readonly data = new Float32Array(40);
+  private k: KnobValues = {};
+  private state!: State;
+  /** Ship axes as coordinate 3-vectors (right, up, back), Gram–Schmidt'ed each frame. */
+  private axes: [Vec3, Vec3, Vec3] = [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ];
+  private readonly sim = new FixedStep(1 / 120);
+  private discKey = "";
+  private time = 0;
+  private started = false;
+  /** Set by the orbit button: free fall regardless of the Ship knob, until that knob changes. */
+  private falling = false;
+
+  init(gpu: Gpu): void {
+    this.gpu = gpu;
+    const device = gpu.device;
+    const module = device.createShaderModule({ label: "kerr", code: kerrShader });
+    this.pipeline = device.createRenderPipeline({
+      label: "kerr",
+      layout: "auto",
+      vertex: { module, entryPoint: "vs" },
+      fragment: { module, entryPoint: "fs", targets: [{ format: gpu.format }] },
+      primitive: { topology: "triangle-list" },
+      multisample: { count: gpu.sampleCount },
+    });
+    this.uniforms = device.createBuffer({
+      size: this.data.byteLength,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    const lut = blackbodyTable();
+    this.lutBuffer = device.createBuffer({
+      size: lut.byteLength,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(this.lutBuffer, 0, lut);
+    this.discBuffer = device.createBuffer({
+      size: DISC_SAMPLES * 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    this.bindGroup = device.createBindGroup({
+      layout: this.pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.uniforms } },
+        { binding: 1, resource: { buffer: this.lutBuffer } },
+        { binding: 2, resource: { buffer: this.discBuffer } },
+      ],
+    });
+  }
+
+  private spin(): number {
+    return this.k.body === "star" ? 0 : (this.k.spin as number);
+  }
+
+  /** Inner and outer disc radii (M). */
+  private discRadii(): [number, number] {
+    const a = this.spin();
+    const rin = isco(a) * (this.k.discIn as number);
+    let rin2 = rin;
+    if (this.k.body === "star") rin2 = Math.max(rin, (this.k.starRadius as number) + 0.01);
+    return [rin2, Math.max(rin2 + 0.5, this.k.discOut as number)];
+  }
+
+  /** Disc temperature table: Page–Thorne T ∝ F^¼, scaled so its peak is the knob's value. */
+  private writeDisc(): void {
+    const a = this.spin();
+    const [rin, rout] = this.discRadii();
+    let peak = 0;
+    for (let r = isco(a) * 1.0001; r < isco(a) * 6; r += 0.01)
+      peak = Math.max(peak, pageThorneFlux(a, r));
+    const t = new Float32Array(DISC_SAMPLES);
+    for (let i = 0; i < DISC_SAMPLES; i++) {
+      const r = rin + ((rout - rin) * i) / (DISC_SAMPLES - 1);
+      const f = pageThorneFlux(a, r) / peak;
+      t[i] = (this.k.discT as number) * Math.pow(Math.max(f, 0), 0.25);
+    }
+    this.gpu!.device.queue.writeBuffer(this.discBuffer!, 0, t);
+  }
+
+  /** Start 30 M out, 8° above the disc plane, at rest, looking at the hole. */
+  private reset(): void {
+    const a = this.spin();
+    const r0 = 30;
+    const incl = (82 * Math.PI) / 180;
+    const pos: Vec3 = [-r0 * Math.sin(incl), 0, r0 * Math.cos(incl)];
+    const back = norm(pos);
+    const up = norm(cross(back, cross([0, 0, 1], back)));
+    const right = cross(up, back);
+    this.axes = [right, up, back];
+    this.setVelocity(pos, staticVelocity(a, ...pos));
+  }
+
+  private setVelocity(pos: Vec3, u: Float64Array): void {
+    const a = this.spin();
+    const p = lower(metric(a, ...pos), u);
+    this.state = Float64Array.of(0, pos[0], pos[1], pos[2], p[0], p[1], p[2], p[3]);
+  }
+
+  private position(): Vec3 {
+    return [this.state[1], this.state[2], this.state[3]];
+  }
+
+  /** A circular orbit through the current position, about the axis normal to it and `right`. */
+  private orbitHere(): void {
+    const a = this.spin();
+    const pos = this.position();
+    // Rotate the problem so the orbit plane is the equator: build the circular velocity there.
+    const n = norm(pos);
+    const axis = norm(cross(n, this.axes[1]));
+    const r = Math.hypot(...pos);
+    const u0 = circularVelocity(a, r, 0);
+    // u0 = (u^t, 0, v, 0) at (r, 0, 0): carry v along the tangent t = axis × n.
+    const t = cross(axis, n);
+    const v = u0[2];
+    const u = Float64Array.of(u0[0], v * t[0], v * t[1], v * t[2]);
+    // Renormalise in the true metric here (exact only in the equatorial plane of a spinning hole).
+    const g = metric(a, ...pos);
+    let s = 0;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) s += g[4 * i + j] * u[i] * u[j];
+    this.setVelocity(
+      pos,
+      u.map((c) => c / Math.sqrt(-s)),
+    );
+    this.falling = true;
+  }
+
+  benchmark(): void {
+    this.reset();
+  }
+
+  onButton(key: string): void {
+    if (key === "reset") this.reset();
+    if (key === "orbit") this.orbitHere();
+  }
+
+  update(dt: number, input: InputFrame, k: KnobValues): void {
+    const spinChanged = this.started && (k.spin !== this.k.spin || k.body !== this.k.body);
+    if (k.motion !== this.k.motion) this.falling = false;
+    this.k = k;
+    if (!this.started || spinChanged) {
+      this.started = true;
+      this.reset();
+    }
+    const key = ["spin", "body", "starRadius", "discIn", "discOut", "discT"]
+      .map((x) => k[x])
+      .join("|");
+    if (key !== this.discKey) {
+      this.discKey = key;
+      this.writeDisc();
+    }
+    this.time += dt;
+    // Look: rotate the axes about each other.
+    const [yaw, pitch, roll] = input.look;
+    let [r, u, b] = this.axes;
+    if (yaw) [b, r] = rotate(b, r, yaw);
+    if (pitch) [b, u] = rotate(b, u, -pitch);
+    if (roll) [u, r] = rotate(u, r, roll);
+    this.axes = [norm(r), norm(u), norm(b)];
+
+    const a = this.spin();
+    const boost = input.boost ? 4 : 1;
+    const speed = (k.speed as number) * boost;
+    const [mr, mu, mf] = input.move;
+    const rh = k.body === "star" ? (k.starRadius as number) : horizon(a);
+    if (k.motion === "fall" || this.falling) {
+      const tau = k.timeScale as number;
+      this.sim.advance(dt, (h) => {
+        const e = this.frame();
+        // Thrust: proper acceleration along the ship's axes (0.02 M⁻¹ per unit of the knob).
+        const acc = [0, 1, 2, 3].map(
+          (i) => 0.02 * speed * (mr * e[1][i] + mu * e[2][i] - mf * e[3][i]),
+        );
+        const g = metric(a, this.state[1], this.state[2], this.state[3]);
+        const accLow = lower(g, acc);
+        this.state = rk4(a, this.state, h * tau, (_s, out) => {
+          for (let i = 0; i < 4; i++) out[4 + i] += accLow[i];
+        });
+      });
+      if (field(a, ...this.position()).r < rh * 1.02) this.reset();
+    } else {
+      // Hover: move the static observer directly (slowly, ignoring the motion's own aberration).
+      const e = this.axes;
+      const step = 0.5 * speed * dt;
+      let pos = this.position();
+      pos = [0, 1, 2].map(
+        (i) => pos[i] + step * (mr * e[0][i] + mu * e[1][i] - mf * e[2][i]),
+      ) as Vec3;
+      // The static observer exists only outside the ergosphere (f < 1); keep a margin.
+      const fl = field(a, ...pos);
+      if (fl.f < 0.92 && fl.r > rh * 1.05) this.setVelocity(pos, staticVelocity(a, ...pos));
+      else this.setVelocity(this.position(), staticVelocity(a, ...this.position()));
+    }
+  }
+
+  /** Orthonormal tetrad of the ship: 4-velocity, right, up, back. */
+  private frame(): Float64Array[] {
+    const a = this.spin();
+    const u = velocity(a, this.state);
+    // velocity() returns dx/dλ for p with H = −½: the 4-velocity.
+    return tetrad(a, this.state.slice(0, 4), u, this.axes);
+  }
+
+  render(encoder: GPUCommandEncoder, target: RenderTarget): void {
+    if (!this.pipeline || !this.state) return;
+    const k = this.k;
+    const a = this.spin();
+    const e = this.frame();
+    const d = this.data;
+    const fy = 1 / Math.tan(((k.fov as number) * Math.PI) / 360);
+    const fx = (fy * target.height) / target.width;
+    const [rin, rout] = this.discRadii();
+    const discT = k.discT as number;
+    d.set([this.state[1], this.state[2], this.state[3], a], 0);
+    for (let i = 0; i < 4; i++) d.set(Array.from(e[i]), 4 + 4 * i);
+    d.set([fx, fy, 2 / (fy * target.height), this.time], 20);
+    d.set([rin, rout, k.disc ? 1 : 0, DISC_SAMPLES], 24);
+    const star = k.body === "star";
+    d.set([horizon(a), star ? (k.starRadius as number) : 0, 6500, k.exposure as number], 28);
+    const rCam = Math.hypot(this.state[1], this.state[2], this.state[3]);
+    d.set(
+      [
+        k.steps as number,
+        k.stepScale as number,
+        Math.max(60, 1.5 * rCam),
+        k.sky === "grid" ? 1 : 0,
+      ],
+      32,
+    );
+    d.set(
+      [
+        k.shift ? 1 : 0,
+        (k.discGain as number) / luminance(blackbodyRgb(discT)),
+        0.8 / luminance(blackbodyRgb(6500)),
+        1,
+      ],
+      36,
+    );
+    this.gpu!.device.queue.writeBuffer(this.uniforms!, 0, d);
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [
+        {
+          view: target.colorView,
+          resolveTarget: target.resolveView,
+          clearValue: { r: 0, g: 0, b: 0, a: 1 },
+          loadOp: "clear",
+          storeOp: "discard",
+        },
+      ],
+      timestampWrites: target.timestampWrites,
+    });
+    pass.setPipeline(this.pipeline);
+    pass.setBindGroup(0, this.bindGroup!);
+    pass.draw(3);
+    pass.end();
+  }
+
+  dispose(): void {
+    this.uniforms?.destroy();
+    this.discBuffer?.destroy();
+    this.lutBuffer?.destroy();
+  }
+}

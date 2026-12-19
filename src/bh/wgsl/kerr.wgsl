@@ -1,0 +1,270 @@
+// Per-pixel null geodesics in Kerr–Schild coordinates (M = 1), traced backwards from the
+// camera: the same Hamiltonian and hand-derived forces as src/bh/kerr.ts, in f32, with RK4 and
+// a step that grows with r. A ray ends at the horizon (or a star's surface), on the thin disc
+// in the equatorial plane, or far out, where it picks up the sky.
+
+struct Params {
+  pos: vec4f,    // camera x, y, z; spin a
+  e0: vec4f,     // tetrad, contravariant (t, x, y, z): e0 = 4-velocity
+  e1: vec4f,     // right
+  e2: vec4f,     // up
+  e3: vec4f,     // back
+  proj: vec4f,   // fx, fy, pixel angle (rad), time
+  disc: vec4f,   // r_in, r_out, on (1/0), T(r) table count
+  body: vec4f,   // horizon r+, surface radius (0: black hole), surface T (K), exposure
+  steps: vec4f,  // max steps, step scale, escape radius, sky (0 stars, 1 grid)
+  shift: vec4f,  // redshift on (1/0), disc brightness, star brightness, sky brightness
+};
+
+@group(0) @binding(0) var<uniform> P: Params;
+// Linear sRGB of black-body light, 256 entries evenly in log T from 500 K to 100 000 K.
+@group(0) @binding(1) var<storage, read> blackbody: array<vec4f>;
+// Disc temperature (K) at radii evenly spaced from r_in to r_out.
+@group(0) @binding(2) var<storage, read> disc_t: array<f32>;
+
+struct VsOut {
+  @builtin(position) clip: vec4f,
+  @location(0) ndc: vec2f,
+};
+
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> VsOut {
+  // One triangle covering the screen.
+  let xy = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
+  var o: VsOut;
+  o.clip = vec4f(xy, 0.0, 1.0);
+  o.ndc = xy;
+  return o;
+}
+
+fn bl_radius(x: vec3f, a: f32) -> f32 {
+  let rho2 = dot(x, x);
+  let b = rho2 - a * a;
+  return sqrt(0.5 * (b + sqrt(b * b + 4.0 * a * a * x.z * x.z)));
+}
+
+struct Field {
+  r: f32,
+  f: f32,
+  l: vec3f,
+};
+
+fn kerr_field(x: vec3f, a: f32) -> Field {
+  let r = bl_radius(x, a);
+  let s = r * r + a * a;
+  var o: Field;
+  o.r = r;
+  o.f = 2.0 * r * r * r / (r * r * r * r + a * a * x.z * x.z);
+  o.l = vec3f((r * x.x + a * x.y) / s, (r * x.y - a * x.x) / s, x.z / r);
+  return o;
+}
+
+// p_μ = g_μν v^ν for g = η + f l l, l_μ = (1, l).
+fn lower(v: vec4f, fl: Field) -> vec4f {
+  let lv = v.x + dot(fl.l, v.yzw);
+  return vec4f(-v.x, v.yzw) + fl.f * lv * vec4f(1.0, fl.l);
+}
+
+struct Deriv {
+  dx: vec3f,  // dx^i/dλ
+  dp: vec3f,  // dp_i/dλ (p_t is conserved)
+};
+
+// Hamilton's equations for H = ½(η^μν p_μ p_ν − f L²), L = −p_t + l·p.
+fn deriv(x: vec3f, p: vec4f, a: f32) -> Deriv {
+  let fl = kerr_field(x, a);
+  let r = fl.r;
+  let f = fl.f;
+  let a2 = a * a;
+  let r2 = r * r;
+  let den = r * (2.0 * r2 - dot(x, x) + a2);
+  let dr = vec3f(x.x * r2, x.y * r2, x.z * r2 + a2 * x.z) / den;
+  let q = r2 * r2 + a2 * x.z * x.z;
+  let df = f * (3.0 * dr / r - (4.0 * r * r2 * dr + vec3f(0.0, 0.0, 2.0 * a2 * x.z)) / q);
+  let s = r2 + a2;
+  let nx = r * x.x + a * x.y;
+  let ny = r * x.y - a * x.x;
+  let ds = 2.0 * r * dr;
+  // ∂l_j/∂x_i as columns per i: dlx[i] = ∂l_x/∂x_i, etc.
+  let dnx = dr * x.x + vec3f(r, a, 0.0);
+  let dny = dr * x.y + vec3f(-a, r, 0.0);
+  let dlx = (dnx * s - nx * ds) / (s * s);
+  let dly = (dny * s - ny * ds) / (s * s);
+  let dlz = vec3f(0.0, 0.0, 1.0 / r) - x.z * dr / r2;
+  let L = -p.x + dot(fl.l, p.yzw);
+  var o: Deriv;
+  o.dx = p.yzw - f * L * fl.l;
+  let dL = p.y * dlx + p.z * dly + p.w * dlz;
+  o.dp = 0.5 * L * L * df + f * L * dL;
+  return o;
+}
+
+fn bb(t: f32) -> vec3f {
+  let u = clamp((log(t) - log(500.0)) / (log(100000.0) - log(500.0)), 0.0, 1.0) * 255.0;
+  let i = u32(floor(u));
+  let j = min(i + 1u, 255u);
+  return mix(blackbody[i].rgb, blackbody[j].rgb, u - f32(i));
+}
+
+fn disc_temperature(r: f32) -> f32 {
+  let n = u32(P.disc.w);
+  let u = clamp((r - P.disc.x) / (P.disc.y - P.disc.x), 0.0, 1.0) * f32(n - 1u);
+  let i = u32(floor(u));
+  let j = min(i + 1u, n - 1u);
+  return mix(disc_t[i], disc_t[j], u - f32(i));
+}
+
+fn hash3(p: vec3f) -> vec3f {
+  var q = fract(p * vec3f(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yxz + 33.33);
+  return fract((q.xxy + q.yxx) * q.zyx);
+}
+
+// Stars on a cube-map grid: each cell may hold one star, jittered, with a power-law brightness
+// and a black-body colour; drawn as a Gaussian about a pixel wide.
+fn stars(d: vec3f) -> vec3f {
+  let ad = abs(d);
+  var face: f32;
+  var uv: vec2f;
+  if (ad.x >= ad.y && ad.x >= ad.z) {
+    face = select(1.0, 0.0, d.x > 0.0);
+    uv = d.yz / ad.x;
+  } else if (ad.y >= ad.z) {
+    face = select(3.0, 2.0, d.y > 0.0);
+    uv = d.xz / ad.y;
+  } else {
+    face = select(5.0, 4.0, d.z > 0.0);
+    uv = d.xy / ad.z;
+  }
+  let n = 520.0;
+  let g = (uv * 0.5 + 0.5) * n;
+  let cell = floor(g);
+  var col = vec3f(0.0);
+  let px = max(P.proj.z * n * 0.45, 0.3); // pixel size in cells
+  for (var dy = -1; dy <= 1; dy++) {
+    for (var dx = -1; dx <= 1; dx++) {
+      let c = cell + vec2f(f32(dx), f32(dy));
+      let h = hash3(vec3f(c, face * 17.0 + 3.0));
+      if (h.z > 0.12) {
+        continue;
+      }
+      let centre = c + 0.2 + 0.6 * h.xy;
+      let dist = length(g - centre);
+      let m = pow(h.z / 0.12, 6.0) * 3.0;
+      let w = exp(-0.5 * dist * dist / (px * px)) / (px * px);
+      let temp = 2800.0 + 12000.0 * fract(h.x * 7.13 + h.y * 3.7);
+      let tint = bb(temp);
+      col += tint / max(tint.g, 1e-6) * (0.04 * m * w);
+    }
+  }
+  // A faint band, like the Milky Way, along a tilted great circle.
+  let band = exp(-pow(dot(d, normalize(vec3f(0.3, 1.0, 0.4))) / 0.18, 2.0));
+  let grain = hash3(floor(d * 300.0)).x;
+  col += vec3f(0.55, 0.5, 0.45) * band * (0.012 + 0.012 * grain);
+  return col;
+}
+
+fn grid(d: vec3f) -> vec3f {
+  let theta = acos(clamp(d.z, -1.0, 1.0));
+  let phi = atan2(d.y, d.x);
+  let cu = floor(phi / (3.14159265 / 12.0));
+  let cv = floor(theta / (3.14159265 / 12.0));
+  let checker = (i32(cu) + i32(cv)) & 1;
+  let base = select(vec3f(0.08, 0.1, 0.16), vec3f(0.25, 0.3, 0.42), checker == 1);
+  // Mark the +x direction (away from the hole on the start axis) and the poles.
+  var c = base;
+  if (d.z > 0.985) { c = vec3f(0.6, 0.2, 0.2); }
+  if (d.z < -0.985) { c = vec3f(0.2, 0.6, 0.2); }
+  return c;
+}
+
+fn sky(d: vec3f) -> vec3f {
+  if (P.steps.w > 0.5) {
+    return grid(d) * P.shift.w;
+  }
+  return stars(d) * P.shift.w;
+}
+
+fn shade(c: vec3f) -> vec4f {
+  let mapped = vec3f(1.0) - exp(-c * P.body.w);
+  return vec4f(pow(mapped, vec3f(1.0 / 2.2)), 1.0);
+}
+
+@fragment
+fn fs(in: VsOut) -> @location(0) vec4f {
+  let a = P.pos.w;
+  let dir = normalize(vec3f(in.ndc.x / P.proj.x, in.ndc.y / P.proj.y, -1.0));
+  // Backwards in time along the view direction: k = −e0 + n^i e_i, so the photon reaching the
+  // camera has energy −p·u = 1 for the camera.
+  let k = -P.e0 + dir.x * P.e1 + dir.y * P.e2 + dir.z * P.e3;
+  var x = P.pos.xyz;
+  var p = lower(k, kerr_field(x, a));
+  let rh = P.body.x;
+  let surface = P.body.y;
+  let max_steps = i32(P.steps.x);
+  for (var i = 0; i < max_steps; i++) {
+    let r = bl_radius(x, a);
+    if (surface > 0.0 && r < surface) {
+      // A static star's surface: light leaves it with energy p_t·u^t, u = ∂_t / √(1 − f).
+      let fl = kerr_field(x, a);
+      let e_em = p.x / sqrt(max(1.0 - fl.f, 1e-4));
+      let g = select(1.0, 1.0 / max(e_em, 1e-3), P.shift.x > 0.5);
+      let lat = floor(atan2(x.z, length(x.xy)) / 0.3);
+      let lon = floor(atan2(x.y, x.x) / 0.3);
+      let shade_k = select(0.55, 1.0, ((i32(lat) + i32(lon)) & 1) == 0);
+      return shade(bb(g * P.body.z) * P.shift.z * shade_k);
+    }
+    if (r < rh * 1.01) {
+      return shade(vec3f(0.0));
+    }
+    let d1 = deriv(x, p, a);
+    if (r > P.steps.z && dot(x, d1.dx) > 0.0) {
+      return shade(sky(normalize(d1.dx)));
+    }
+    // Step grows with r and shrinks near the horizon where rays wind. It is a coordinate length:
+    // traced backwards, rays falling in move ever faster in these coordinates near r₊.
+    let h = P.steps.y * r * clamp((r - rh) * 0.5, 0.15, 1.0) / max(length(d1.dx), 1.0);
+    let d2 = deriv(x + 0.5 * h * d1.dx, p + vec4f(0.0, 0.5 * h * d1.dp), a);
+    let d3 = deriv(x + 0.5 * h * d2.dx, p + vec4f(0.0, 0.5 * h * d2.dp), a);
+    let d4 = deriv(x + h * d3.dx, p + vec4f(0.0, h * d3.dp), a);
+    let xn = x + (h / 6.0) * (d1.dx + 2.0 * d2.dx + 2.0 * d3.dx + d4.dx);
+    let pn = p + vec4f(0.0, (h / 6.0) * (d1.dp + 2.0 * d2.dp + 2.0 * d3.dp + d4.dp));
+    if (P.disc.z > 0.5 && x.z * xn.z <= 0.0 && x.z != xn.z) {
+      // Crossed the equatorial plane: interpolate to it and test the disc's radii.
+      let s = x.z / (x.z - xn.z);
+      let xc = mix(x, xn, s);
+      let rc = bl_radius(vec3f(xc.xy, 0.0), a);
+      if (rc >= P.disc.x && rc <= P.disc.y) {
+        let pc = mix(p, pn, s);
+        // Emitter on a prograde Kepler orbit: u = u^t (1, −Ω y, Ω x, 0).
+        let omega = 1.0 / (pow(rc, 1.5) + a);
+        let v = vec4f(1.0, -omega * xc.y, omega * xc.x, 0.0);
+        let fl = kerr_field(vec3f(xc.xy, 0.0), a);
+        let vl = lower(v, fl);
+        let norm = -dot(vl, v);
+        var g = 1.0;
+        if (P.shift.x > 0.5 && norm > 0.0) {
+          let u = v / sqrt(norm);
+          g = 1.0 / max(dot(pc, u), 1e-3);
+        }
+        let t = disc_temperature(rc);
+        if (t > 1.0) {
+          return shade(bb(g * t) * P.shift.y);
+        }
+      }
+    }
+    if (any(xn != xn) || any(pn != pn)) {
+      return shade(vec3f(0.0));
+    }
+    x = xn;
+    p = pn;
+  }
+  // Out of steps. Traced backwards in ingoing Kerr–Schild coordinates, a ray falling in only
+  // approaches the horizon (it would cross the past horizon, which these coordinates do not
+  // reach), and rays near the photon orbit wind many times: both end here. Close in, call it
+  // captured; further out, take the direction the ray had.
+  if (bl_radius(x, a) < 2.0 * rh) {
+    return shade(vec3f(0.0));
+  }
+  return shade(sky(normalize(deriv(x, p, a).dx)));
+}
