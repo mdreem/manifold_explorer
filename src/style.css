@@ -478,7 +478,25 @@ kbd {
 }
 .tour-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+.tour-progress {
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: rgba(120, 140, 190, 0.25);
+  overflow: hidden;
+}
+.tour-progress div {
+  height: 100%;
+  width: 0;
+  background: #6f8fd0;
+  transition: width 0.1s linear;
+}
+.tour-turn {
+  font-weight: 600;
+  color: #f0d78a;
 }
 .tour-buttons button {
   font: inherit;
@@ -490,7 +508,7 @@ kbd {
   color: inherit;
   cursor: pointer;
 }
-.tour-buttons button:first-child {
+.tour-buttons button.primary {
   background: #3a6fd8;
   border-color: #3a6fd8;
   color: white;

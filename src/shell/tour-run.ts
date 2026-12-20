@@ -1,0 +1,116 @@
+import type { KnobValue, KnobValues, Tour, TourStep } from "./case";
+import type { InputFrame } from "./input";
+
+type Autopilot = Pick<InputFrame, "move" | "look" | "boost">;
+
+const IDLE: Autopilot = { move: [0, 0, 0], look: [0, 0, 0], boost: false };
+/** Time limit for a step that waits for a milestone and gives none. */
+const UNTIL_LIMIT = 40;
+const DEFAULT_TWEEN = 2;
+
+/** Seconds to read a caption: a short pause plus about 200 words a minute. */
+export function readingTime(caption: string): number {
+  const words = caption.trim().split(/\s+/).length;
+  return 2 + words / 3.3;
+}
+
+interface Glide {
+  key: string;
+  from: number;
+  to: number;
+}
+
+/**
+ * The clock and logic of a running tour, without any DOM (unit-tested): which step is on,
+ * when it ends (a milestone, or reading time), the autopilot's input, and knob glides.
+ */
+export class TourRun {
+  step = 0;
+  /** Seconds into the current step. */
+  t = 0;
+  private reached = false;
+  private glides: Glide[] = [];
+  private tween = DEFAULT_TWEEN;
+
+  constructor(
+    readonly tour: Tour,
+    /** The world's current knob values (to glide from). */
+    private readonly current: (key: string) => KnobValue | undefined,
+  ) {}
+
+  get stepDef(): TourStep {
+    return this.tour.steps[this.step];
+  }
+
+  get isLast(): boolean {
+    return this.step === this.tour.steps.length - 1;
+  }
+
+  /** How long this step lasts if nothing happens earlier. */
+  get duration(): number {
+    const s = this.stepDef;
+    if (s.until) return s.seconds ?? UNTIL_LIMIT;
+    return Math.max(s.seconds ?? 0, readingTime(s.caption));
+  }
+
+  /** 0..1 through the current step, for the progress bar. */
+  get progress(): number {
+    return this.reached ? 1 : Math.min(1, this.t / this.duration);
+  }
+
+  /** Enters step `i`; returns the knob values to set at once (non-numbers, or no glide). */
+  enter(i: number): KnobValues {
+    this.step = Math.max(0, Math.min(this.tour.steps.length - 1, i));
+    this.t = 0;
+    this.reached = false;
+    this.glides = [];
+    const s = this.stepDef;
+    this.tween = s.tween ?? DEFAULT_TWEEN;
+    const now: KnobValues = {};
+    for (const [key, to] of Object.entries(s.knobs ?? {})) {
+      const from = this.current(key);
+      if (typeof to === "number" && typeof from === "number" && this.tween > 0 && from !== to) {
+        this.glides.push({ key, from, to });
+      } else now[key] = to;
+    }
+    return now;
+  }
+
+  /** Milestones the world reported this frame. */
+  observe(ids: readonly string[]): void {
+    const u = this.stepDef.until;
+    if (u && ids.includes(u)) this.reached = true;
+  }
+
+  /**
+   * Advances the clock. Returns the autopilot input, glided knob values to set this frame,
+   * and whether the step is over (the caller then enters the next one; the last step waits).
+   */
+  tick(dt: number): { autopilot: Autopilot; knobs?: KnobValues; done: boolean } {
+    this.t += dt;
+    const s = this.stepDef;
+    let knobs: KnobValues | undefined;
+    if (this.glides.length) {
+      const a = Math.min(1, this.t / this.tween);
+      // Smoothstep: the morph starts and ends gently.
+      const e = a * a * (3 - 2 * a);
+      knobs = Object.fromEntries(this.glides.map((g) => [g.key, g.from + (g.to - g.from) * e]));
+      if (a >= 1) this.glides = [];
+    }
+    // The autopilot drives until the milestone (or the time limit), else for `seconds`.
+    const driving = s.until ? !this.reached && this.t < this.duration : this.t < (s.seconds ?? 0);
+    const look = s.look ?? [0, 0, 0];
+    const autopilot: Autopilot = driving
+      ? {
+          move: s.move ?? [0, 0, 0],
+          look: [look[0] * dt, look[1] * dt, look[2] * dt],
+          boost: s.boost ?? false,
+        }
+      : IDLE;
+    // A milestone ends the step once its caption has been on screen a moment.
+    const done = s.until
+      ? (this.reached && this.t > 2) || this.t >= this.duration
+      : this.t >= this.duration;
+    return { autopilot, knobs, done: done && !this.isLast };
+  }
+}
