@@ -163,6 +163,36 @@ export function horizon(a: number): number {
   return 1 + Math.sqrt(Math.max(0, 1 - a * a));
 }
 
+/** Inner (Cauchy) horizon r₋ = M − √(M² − a²): 0 for Schwarzschild. */
+export function innerHorizon(a: number): number {
+  return 1 - Math.sqrt(Math.max(0, 1 - a * a));
+}
+
+/**
+ * How fast the observer u moves, as a fraction of c, against a local reference observer:
+ * the static one (at rest in the coordinates) where it exists, outside the ergosphere (f < 1);
+ * elsewhere, down to and inside the horizon, the observer at rest in the Kerr–Schild time
+ * slices (4-velocity normal to t = const, n_μ = −(1 + f)^(−½) ∂_μ t, since g^tt = −(1 + f)).
+ * From γ = −g(u, u_ref): β = √(1 − 1/γ²).
+ */
+export function observerSpeed(
+  a: number,
+  pos: ArrayLike<number>,
+  u: ArrayLike<number>,
+): { beta: number; reference: "static" | "slice" } {
+  const fl = field(a, pos[1], pos[2], pos[3]);
+  let gamma: number;
+  let reference: "static" | "slice";
+  if (fl.f < 1) {
+    gamma = -dot(metric(a, pos[1], pos[2], pos[3]), u, staticVelocity(a, pos[1], pos[2], pos[3]));
+    reference = "static";
+  } else {
+    gamma = u[0] / Math.sqrt(1 + fl.f);
+    reference = "slice";
+  }
+  return { beta: Math.sqrt(Math.max(0, 1 - 1 / (gamma * gamma))), reference };
+}
+
 /** Innermost stable circular orbit (Bardeen, Press & Teukolsky 1972); prograde for a > 0. */
 export function isco(a: number): number {
   const z1 = 1 + Math.cbrt(1 - a * a) * (Math.cbrt(1 + a) + Math.cbrt(1 - a));

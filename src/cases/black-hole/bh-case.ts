@@ -13,6 +13,8 @@ import {
   pageThorneFlux,
   rk4,
   staticVelocity,
+  innerHorizon,
+  observerSpeed,
   tetrad,
   velocity,
 } from "../../bh/kerr";
@@ -28,7 +30,7 @@ import type {
 } from "../../shell/case";
 import { drawBhDiagram } from "./diagram";
 import { boostFrame } from "../../math/boost";
-import { boostKnobs, boostStatus } from "../observer-boost";
+import { boostKnobs } from "../observer-boost";
 import { FixedStep } from "../../shell/fixed-step";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import type { InputFrame } from "../../shell/input";
@@ -255,6 +257,7 @@ export class BlackHoleCase implements Case {
       "Turn up Spin a and watch the shadow flatten on one side.",
       "Switch the centre to a compact star: light still bends, but there is no horizon.",
       "Open the map (M) to see your orbit from above.",
+      "Fly at the hole until hovering gives out, then fall through the horizon and look down: a black disc ringed with blue light; above you the sky dims to red.",
       "Under Observer boost, dive towards the centre at 0.9 c: the shadow shrinks to a quarter of its size and the sky ahead turns blue. At −0.9 c it swells and everything reddens and fades.",
     ],
   };
@@ -397,6 +400,11 @@ export class BlackHoleCase implements Case {
     return [this.state[1], this.state[2], this.state[3]];
   }
 
+  /** Free fall stops here: just outside the inner horizon, or near r = 0 without spin. */
+  private innerLimit(): number {
+    return Math.max(innerHorizon(this.spin()) * 1.05, 0.15);
+  }
+
   /** A circular orbit through the current position, about the axis normal to it and `right`. */
   private orbitHere(): void {
     const a = this.spin();
@@ -433,7 +441,13 @@ export class BlackHoleCase implements Case {
     const a = this.spin();
     const r = field(a, ...this.position()).r;
     const moving = this.k.motion === "fall" || this.falling ? "free fall" : "hovering";
-    return `r = ${r.toFixed(1)} M · ${moving}${boostStatus(this.k)}`;
+    const inside = this.k.body !== "star" && r < horizon(a) ? " · inside the horizon" : "";
+    // Your speed as seen by a local observer: the ship's own motion and the boost together.
+    const s = observerSpeed(a, this.state, this.cameraFrame()[0]);
+    const ref = s.reference === "static" ? "hover frame" : "Kerr–Schild frame";
+    const b = (this.k.beta as number) ?? 0;
+    const v = `${s.beta.toFixed(2)} c vs ${ref}${b ? ` (boost ${b.toFixed(2)})` : ""}`;
+    return `r = ${r.toFixed(2)} M · ${moving}${inside} · ${v}`;
   }
 
   private readonly reached: string[] = [];
@@ -466,10 +480,13 @@ export class BlackHoleCase implements Case {
     // Right follows from up and back.
     const axes = orthonormalAxes(xs.slice(11, 14) as Vec3, xs.slice(14, 17) as Vec3);
     if (!axes.flat().every(Number.isFinite)) return false;
-    // A pose at or inside the horizon (or the star) cannot be flown from.
+    // Inside a star, at the inner horizon or (hovering) at the horizon, a pose cannot be flown
+    // from; free fall may start inside the horizon.
     const a = this.spin();
-    const rh = this.k.body === "star" ? (this.k.starRadius as number) : horizon(a);
-    if (!(field(a, xs[1], xs[2], xs[3]).r > rh * 1.05)) return false;
+    const r = field(a, xs[1], xs[2], xs[3]).r;
+    if (this.k.body === "star") {
+      if (!(r > (this.k.starRadius as number) * 1.05)) return false;
+    } else if (!(r > this.innerLimit()) || (xs[17] !== 1 && !(r > horizon(a) * 1.05))) return false;
     this.state = Float64Array.from(xs.slice(0, 8));
     this.axes = axes;
     this.falling = xs[17] === 1;
@@ -514,7 +531,10 @@ export class BlackHoleCase implements Case {
     const [mr, mu, mf] = input.move;
     const rh = k.body === "star" ? (k.starRadius as number) : horizon(a);
     if (k.motion === "fall" || this.falling) {
-      const tau = k.timeScale as number;
+      const wasInside = k.body !== "star" && field(a, ...this.position()).r < rh;
+      // Inside the horizon the fall to the centre takes at most π M of proper time: slow the
+      // clock (to 0.15 M per second at most) so there is time to look around.
+      const tau = wasInside ? Math.min(k.timeScale as number, 0.15) : (k.timeScale as number);
       this.sim.advance(dt, (h) => {
         const e = this.frame();
         // Thrust: proper acceleration along the ship's axes (0.02 M⁻¹ per unit of the knob).
@@ -527,12 +547,22 @@ export class BlackHoleCase implements Case {
           for (let i = 0; i < 4; i++) out[4 + i] += accLow[i];
         });
       });
-      if (field(a, ...this.position()).r < rh * 1.02) {
-        if (k.body !== "star") this.reached.push("horizon");
+      const rNow = field(a, ...this.position()).r;
+      if (k.body === "star") {
+        if (rNow < rh * 1.02) {
+          this.news.push("You hit the star's surface. Back to the start.");
+          this.reset();
+        }
+      } else if (!wasInside && rNow < rh) {
+        this.reached.push("horizon");
         this.news.push(
-          k.body === "star"
-            ? "You hit the star's surface. Back to the start."
-            : "You reached the horizon, where nothing gets back out. Back to the start.",
+          "You crossed the horizon. Nothing gets back out, but light from outside still falls in after you: look around. Your clock now runs slower so the last moments last.",
+        );
+      } else if (!(rNow > this.innerLimit()) || !this.state.every(Number.isFinite)) {
+        this.news.push(
+          a > 0.01
+            ? "You reached the inner horizon, where the classical picture stops being predictable. Back to the start."
+            : "You reached the singularity at r = 0. Back to the start.",
         );
         this.reset();
       }
@@ -544,10 +574,18 @@ export class BlackHoleCase implements Case {
       pos = [0, 1, 2].map(
         (i) => pos[i] + step * (mr * e[0][i] + mu * e[1][i] - mf * e[2][i]),
       ) as Vec3;
-      // The static observer exists only outside the ergosphere (f < 1); keep a margin.
+      // Moving here only shifts the hovering point: the ship stays at rest, so the view gets no
+      // aberration from it (use free fall + thrust, or the boost, for that). The static
+      // observer exists only outside the ergosphere (f < 1); keep a margin, and past it let go.
       const fl = field(a, ...pos);
       if (fl.f < 0.92 && fl.r > rh * 1.05) this.setVelocity(pos, staticVelocity(a, ...pos));
-      else this.setVelocity(this.position(), staticVelocity(a, ...this.position()));
+      else if (k.body !== "star") {
+        this.setVelocity(this.position(), staticVelocity(a, ...this.position()));
+        this.falling = true;
+        this.news.push(
+          "No rocket can hover any closer: you are falling freely now. Keep going to cross the horizon.",
+        );
+      }
     }
   }
 
