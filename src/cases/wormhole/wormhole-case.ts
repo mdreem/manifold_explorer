@@ -284,10 +284,13 @@ export class WormholeCase implements Case {
 
   private shape(): Shape {
     const k = this.k;
+    const ellis = k.shape === "ellis";
     return {
-      kind: k.shape === "ellis" ? "ellis" : "dneg",
+      kind: ellis ? "ellis" : "dneg",
       rho: k.rho as number,
-      a: k.length as number,
+      // Ellis has no cylinder: a hidden half-length left over from the Interstellar shape must
+      // not move the planet, the start or the speed cap.
+      a: ellis ? 0 : (k.length as number),
       m: k.mass as number,
     };
   }
@@ -314,7 +317,7 @@ export class WormholeCase implements Case {
     const n: Vec3 = [1, 0, 0];
     const back: Vec3 = [1, 0, 0];
     const up: Vec3 = [0, 0, 1];
-    this.ship = { l: 6 * rho + (this.k.length as number), n, axes: [cross(up, back), up, back] };
+    this.ship = { l: 6 * rho + this.shape().a, n, axes: [cross(up, back), up, back] };
     this.side = 1;
     this.nearFrom = undefined;
     this.velocity = [0, 0, 0];
