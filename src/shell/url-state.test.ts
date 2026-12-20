@@ -95,6 +95,28 @@ describe("hashFor", () => {
     expect(decodeKnobs(p, defs)).toEqual({ scene: "b", R: 10 });
     expect(decodePose(p.get("at")!, 1)).toBe("1_2");
   });
+  it("nests the second world of a comparison as its own hash", () => {
+    const second = hashFor({
+      caseId: "d",
+      defs,
+      values: { scene: "b", R: 3 },
+      mapOn: false,
+      mapOnStart: false,
+      pose: encodePose(2, "4_5"),
+    });
+    const h = hashFor({
+      caseId: "c",
+      defs,
+      values: { scene: "a", R: 10 },
+      mapOn: false,
+      mapOnStart: false,
+      vs: second.slice(1),
+    });
+    const inner = readHash(readHash(h).get("vs")!);
+    expect(inner.get("case")).toBe("d");
+    expect(decodeKnobs(inner, defs)).toEqual({ scene: "b", R: 3 });
+    expect(decodePose(inner.get("at")!, 2)).toBe("4_5");
+  });
   it("applies a link's presets, then its own values", () => {
     expect(decodeKnobsWithPresets(new URLSearchParams("scene=b"), defs)).toEqual({
       scene: "b",

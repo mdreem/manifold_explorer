@@ -129,4 +129,26 @@ describe("CaseHost", () => {
     );
     expect(bad.kind === "ready" && bad.poseOk).toBe(false);
   });
+
+  it("unloads: disposes the case and cancels a load in flight", async () => {
+    const h = host();
+    const a = new Fake();
+    await h.load(
+      entry("a", () => a),
+      () => ({}),
+    );
+    let release!: () => void;
+    const slow = new Fake(new Promise<void>((r) => (release = r)));
+    const pending = h.load(
+      entry("b", () => slow),
+      () => ({}),
+    );
+    h.unload();
+    expect(a.disposed).toBe(true);
+    expect(h.running).toBeUndefined();
+    expect(h.state.kind).toBe("idle");
+    release();
+    expect((await pending).kind).toBe("superseded");
+    expect(slow.disposed).toBe(true);
+  });
 });

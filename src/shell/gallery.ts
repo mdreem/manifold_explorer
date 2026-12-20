@@ -68,8 +68,17 @@ export class Gallery {
     return !this.root.hidden;
   }
 
-  /** `welcome`: a first visit, so the "Start here" button takes the focus. */
-  open(currentId: string, dev: boolean, welcome = false): void {
+  /**
+   * `welcome`: a first visit, so the "Start here" button takes the focus. `pick`: the gallery
+   * chooses a world for something else (the second pane of a comparison): no tours, and a
+   * tile goes to `pick.onPick` instead of opening the world.
+   */
+  open(
+    currentId: string,
+    dev: boolean,
+    welcome = false,
+    pick?: { title: string; onPick: (caseId: string, params: Record<string, string>) => void },
+  ): void {
     // The gallery needs the mouse.
     if (document.pointerLockElement) document.exitPointerLock();
     const tiles: Tile[] = [];
@@ -83,9 +92,10 @@ export class Gallery {
     const box = el("div", "gallery-box");
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-modal", "true");
-    box.setAttribute("aria-label", "Choose a world");
+    const heading = pick?.title ?? "Choose a world";
+    box.setAttribute("aria-label", heading);
     const head = el("div", "gallery-head");
-    head.append(el("h2", undefined, "Choose a world"));
+    head.append(el("h2", undefined, heading));
     const close = el("button", "gallery-close", "×");
     close.setAttribute("aria-label", "Close");
     close.addEventListener("click", () => this.close());
@@ -110,7 +120,7 @@ export class Gallery {
       b.append(el("span", "tile-blurb", blurb));
       return b;
     };
-    if (this.tours.length) {
+    if (this.tours.length && !pick) {
       // What this is, and one recommended place to start.
       const start = this.tours[0];
       const hero = el("div", "gallery-hero");
@@ -167,9 +177,14 @@ export class Gallery {
           ticks.setAttribute("aria-label", ticks.title);
           b.append(ticks);
         }
-        if (t.caseId === currentId && !t.highlight) b.classList.add("current");
+        if (t.caseId === currentId && !t.highlight && !pick) b.classList.add("current");
         if (t.highlight) b.classList.add("highlight");
         b.addEventListener("click", () => {
+          if (pick) {
+            this.close(true);
+            pick.onPick(t.caseId, t.params);
+            return;
+          }
           this.close(t.caseId !== currentId || t.highlight);
           this.onPick(t.caseId, t.params);
         });
