@@ -23,6 +23,7 @@ import type {
   KnobDef,
   KnobValues,
   RenderTarget,
+  CaseContext,
 } from "../../shell/case";
 import { drawBhDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
@@ -234,7 +235,6 @@ export class BlackHoleCase implements Case {
       step: 0.1,
       default: 1,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
     { kind: "button", key: "orbit", label: "Circular orbit here" },
   ];
   readonly about: About = {
@@ -283,7 +283,8 @@ export class BlackHoleCase implements Case {
   /** Set by the orbit button: free fall regardless of the Ship knob, until that knob changes. */
   private falling = false;
 
-  async init(gpu: Gpu): Promise<void> {
+  async init(ctx: CaseContext): Promise<void> {
+    const gpu = ctx.gpu;
     this.gpu = gpu;
     const device = gpu.device;
     const module = device.createShaderModule({ label: "kerr", code: kerrShader });
@@ -349,7 +350,7 @@ export class BlackHoleCase implements Case {
   }
 
   /** Start 30 M out, 8° above the disc plane, at rest, looking at the hole. */
-  private reset(): void {
+  reset(): void {
     const a = this.spin();
     const r0 = 30;
     const incl = (82 * Math.PI) / 180;
@@ -419,6 +420,8 @@ export class BlackHoleCase implements Case {
     return this.news.splice(0);
   }
 
+  readonly poseVersion = 1;
+
   getPose(): string {
     return encodeNumbers([...this.state, ...this.axes.flat(), this.falling ? 1 : 0]);
   }
@@ -440,7 +443,6 @@ export class BlackHoleCase implements Case {
   }
 
   onButton(key: string): void {
-    if (key === "reset") this.reset();
     if (key === "orbit") this.orbitHere();
   }
 

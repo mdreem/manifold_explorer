@@ -25,6 +25,8 @@ export class KnobPanel {
       onCase: (id: string) => void;
       onChange: () => void;
       onButton: (key: string) => void;
+      /** The case can go back to its start: adds "Back to start (R)". */
+      onReset?: () => void;
       onAbout: () => void;
       onCopyLink: () => void;
       onGallery: () => void;
@@ -53,6 +55,9 @@ export class KnobPanel {
       this.pane.addButton({ title: "Map (M)" }).on("click", handlers.onDiagram);
     }
     this.pane.addButton({ title: "Copy link to this view (L)" }).on("click", handlers.onCopyLink);
+    if (handlers.onReset) {
+      this.pane.addButton({ title: "Back to start (R)" }).on("click", handlers.onReset);
+    }
     this.pane.addBlade({ view: "separator" });
 
     const changed = (d: KnobDef) => () => {
@@ -97,8 +102,7 @@ export class KnobPanel {
             .on("change", changed(d));
           break;
         case "button": {
-          const title = d.key === "reset" ? `${d.label} (R)` : d.label;
-          api = parent.addButton({ title }).on("click", () => handlers.onButton(d.key));
+          api = parent.addButton({ title: d.label }).on("click", () => handlers.onButton(d.key));
           break;
         }
       }

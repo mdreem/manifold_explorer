@@ -1,4 +1,3 @@
-import { settings } from "../../shell/settings";
 import { FLY_SPEED_KNOB, RUN_BOOST, easeVelocity, flyTarget } from "../../shell/motion";
 import { applyLook } from "../s3-flight/flight-step";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
@@ -29,10 +28,10 @@ import {
 import type {
   Case,
   DiagramContext,
-  Gpu,
   KnobDef,
   KnobValues,
   RenderTarget,
+  CaseContext,
 } from "../../shell/case";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
@@ -180,7 +179,6 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
       step: 0.05,
       default: 1,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
   ];
 }
 
@@ -253,6 +251,7 @@ export abstract class GroundWalkCase implements Case {
   protected abstract setup(k: KnobValues): WorldSetup;
 
   protected k: KnobValues = {};
+  private ctx?: CaseContext;
   private renderer?: CurvedRenderer;
   private world?: WorldSetup;
   private ground?: FrameGround;
@@ -273,7 +272,9 @@ export abstract class GroundWalkCase implements Case {
   private readonly playerHair = new HairSpring();
   private readonly agentHair = new Map<Walker<FramePose>, HairSpring>();
 
-  init(gpu: Gpu): void {
+  init(ctx: CaseContext): void {
+    this.ctx = ctx;
+    const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
   }
 
@@ -336,6 +337,8 @@ export abstract class GroundWalkCase implements Case {
     );
   }
 
+  readonly poseVersion = 1;
+
   getPose(): string {
     if (this.flying) return encodeNumbers([1, ...this.flightFrame, 0, this.camPitch]);
     return encodeNumbers([0, ...this.player.frame, this.heightM, this.camPitch]);
@@ -369,6 +372,11 @@ export abstract class GroundWalkCase implements Case {
     return true;
   }
 
+  /** Back to start (R). */
+  reset(): void {
+    this.resetPlayer();
+  }
+
   private resetPlayer(): void {
     this.player = { frame: this.world ? this.world.start.slice() : identity(), h: 0 };
     this.heightM = 0;
@@ -385,10 +393,6 @@ export abstract class GroundWalkCase implements Case {
     const rnd = seeded(1234);
     for (let i = 0; i < (this.k.crowd as number); i++)
       this.agents.push(spawnWalker(this.ground!, rnd, this.k.walkSpeed as number));
-  }
-
-  onButton(key: string): void {
-    if (key === "reset") this.resetPlayer();
   }
 
   update(dt: number, input: InputFrame, k: KnobValues): void {
@@ -472,7 +476,7 @@ export abstract class GroundWalkCase implements Case {
   /** The pose the first-person camera rides on: still, if the viewer asked for less motion. */
   private eyePose(): CharacterPose {
     const pose = this.playerPose();
-    return settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
+    return this.ctx?.settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
   }
 
   private playerPose(): CharacterPose {

@@ -12,7 +12,7 @@ import {
   wrap,
 } from "../../thurston/geometry";
 import { marchShader } from "../../thurston/shaders";
-import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import type { Case, Gpu, KnobDef, KnobValues, RenderTarget, CaseContext } from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
 
 const cross = (u: Vec3, v: Vec3): Vec3 => [
@@ -144,7 +144,6 @@ export class ThurstonCase implements Case {
       step: 0.1,
       default: 1.2,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
   ];
   readonly about: About = {
     title: "Nil and Sol",
@@ -177,7 +176,8 @@ export class ThurstonCase implements Case {
   private geomKey = "";
   private time = 0;
 
-  async init(gpu: Gpu): Promise<void> {
+  async init(ctx: CaseContext): Promise<void> {
+    const gpu = ctx.gpu;
     this.gpu = gpu;
     const device = gpu.device;
     const module = device.createShaderModule({ label: "thurston", code: marchShader });
@@ -209,7 +209,7 @@ export class ThurstonCase implements Case {
   }
 
   /** Off to one side of the ball and a little above it, looking at it. */
-  private reset(): void {
+  reset(): void {
     const c = 0.3 * (this.k.cell as number);
     this.p = [c, -c, 0.4 * (this.k.ball as number)];
     // Near the origin the frame is close to the coordinate axes, so this points at the ball.
@@ -225,6 +225,8 @@ export class ThurstonCase implements Case {
 
   private velocity = [0, 0, 0];
   private readonly sim = new FixedStep(1 / 60);
+
+  readonly poseVersion = 1;
 
   getPose(): string {
     return encodeNumbers([...this.p, ...this.axes.flat()]);
@@ -246,10 +248,6 @@ export class ThurstonCase implements Case {
     this.p = wrap(this.lattice(), v(0)).p;
     this.axes = axes;
     return true;
-  }
-
-  onButton(key: string): void {
-    if (key === "reset") this.reset();
   }
 
   update(dt: number, input: InputFrame, k: KnobValues): void {
