@@ -15,24 +15,22 @@ export const tours: readonly Tour[] = [
       {
         caption:
           "This is S³: a finite space with no edge. Every straight line in it is a circle of length 2πR, here 63 m.",
-        seconds: 5,
       },
       {
         caption:
           "We fly straight ahead, never turning, leaving a trail. The readout below counts the distance from the start.",
-        seconds: 5.2,
+        until: "antipode",
         move: [0, 0, 1],
       },
       {
         caption:
           "Half way round: this is the antipode, as far from the start as S³ allows. Every direction now leads back.",
-        seconds: 5.2,
+        until: "home",
         move: [0, 0, 1],
       },
       {
         caption:
           "Back where we started, without ever turning round. The trail ahead of you is the one we left behind.",
-        seconds: 5,
       },
     ],
   },
@@ -94,7 +92,6 @@ export const tours: readonly Tour[] = [
       },
       {
         caption: "Drag the ρ slider yourself, or press F to take off and see the whole world.",
-        seconds: 5,
       },
     ],
   },
@@ -108,7 +105,6 @@ export const tours: readonly Tour[] = [
       {
         caption:
           "This universe is one cube whose opposite faces are glued. Light that leaves through a face comes back in through the other.",
-        seconds: 6,
       },
       {
         caption:
@@ -118,14 +114,12 @@ export const tours: readonly Tour[] = [
       },
       {
         caption:
-          "Fly into a wall: you come back in through the opposite one. The readout counts the walls you cross.",
-        seconds: 6,
+          "We fly into a wall: we will come back in through the opposite one. The readout counts the walls you cross.",
+        until: "wall",
         move: [0, 0, 1],
       },
       {
-        caption:
-          "Now try the half-turn space: every other copy is rotated, because the gluing twists.",
-        seconds: 5,
+        caption: "Now the half-turn space: every other copy is rotated, because the gluing twists.",
         knobs: { space: "half-turn" },
       },
     ],
@@ -140,11 +134,11 @@ export const tours: readonly Tour[] = [
       {
         caption:
           "Ahead is a wormhole's throat. The disc you see through it is the other universe, with its warmer sky, lensed by the throat.",
-        seconds: 6,
       },
       {
-        caption: "We fly straight in.",
-        seconds: 6,
+        caption:
+          "We fly straight in. On the map at the bottom left, the dot slides down the throat's funnel.",
+        until: "through",
         move: [0, 0, 1],
       },
       {
@@ -154,8 +148,8 @@ export const tours: readonly Tour[] = [
         look: [Math.PI / 4, 0, 0],
       },
       {
-        caption: "The map (M) shows where you are on the throat's embedding diagram.",
-        seconds: 5,
+        caption:
+          "On the map the dot is now on the lower sheet: the other universe. The throat is the narrowest circle between the two.",
       },
     ],
   },
