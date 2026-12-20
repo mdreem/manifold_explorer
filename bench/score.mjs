@@ -27,11 +27,22 @@ export const HELDOUT = [
 if (process.env.HELDOUT === "1") VIEWS.splice(0, VIEWS.length, ...HELDOUT);
 // The reference: the shipped shader with tiny steps (knobs below), followed out to r = 3000 M
 // instead of the usual escape radius. Cached per shader text.
-const REF_SHADER = fs
-  .readFileSync(new URL("../src/bh/wgsl/kerr.wgsl", import.meta.url), "utf8")
-  .replace("let esc = P.steps.z;", "let esc = 3000.0;")
-  // The reference traces a = 0 with the general 3D integrator too, not the Binet fast path.
-  .replace("if (SCHWARZSCHILD && (P.body.y", "if (false && (P.body.y");
+// Each swap must apply: if one no longer matches (the shader was reworded), the reference
+// would silently compare the fast paths with themselves.
+const swap = (src, from, to) => {
+  if (!src.includes(from)) throw new Error(`reference: "${from}" not in kerr.wgsl`);
+  return src.replace(from, to);
+};
+let REF_SHADER = fs.readFileSync(new URL("../src/bh/wgsl/kerr.wgsl", import.meta.url), "utf8");
+REF_SHADER = swap(REF_SHADER, "let esc = P.steps.z;", "let esc = 3000.0;");
+// The reference traces a = 0 with the general 3D integrator too, not the Binet fast path,
+REF_SHADER = swap(REF_SHADER, "if (SCHWARZSCHILD && (P.body.y", "if (false && (P.body.y");
+// ... and Kerr too, not the Carter-constant (Mino time) path.
+REF_SHADER = swap(
+  REF_SHADER,
+  "if (!SCHWARZSCHILD && surface == 0.0",
+  "if (false && surface == 0.0",
+);
 const REF_DIR = `/tmp/bh-ref-${createHash("sha1").update(REF_SHADER).digest("hex").slice(0, 8)}${process.env.HELDOUT === "1" ? "-heldout" : ""}`;
 
 export async function reference(run) {
