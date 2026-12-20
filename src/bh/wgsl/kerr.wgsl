@@ -30,6 +30,13 @@ const NEAR_LO: f32 = 0.2;
 const NEAR_K: f32 = 0.7;
 const GROW: f32 = 1.25;
 const GROW_CAP: f32 = 3.0;
+// Binet step: at most BINET_H in angle (rad), and at most BINET_U · u in u; rays heading out
+// past r = BINET_R (and the disc) go straight on.
+const BINET_H: f32 = 0.3;
+const BINET_U: f32 = 0.5;
+const BINET_R: f32 = 100.0;
+const PI_F: f32 = 3.14159265358979;
+
 // Set per pipeline: a = 0 uses the much cheaper Schwarzschild field, folded at compile time.
 override SCHWARZSCHILD: bool = false;
 // Linear sRGB of black-body light, 256 entries evenly in log T from 500 K to 100 000 K.
@@ -233,6 +240,129 @@ fn shade(c: vec3f) -> vec4f {
   return vec4f(pow(mapped, vec3f(1.0 / 2.2)), 1.0);
 }
 
+// A static star's surface at x: light leaves it with energy p_t·u^t, u = ∂_t / √(1 − f).
+fn star_light(x: vec3f, pt: f32, a: f32) -> vec3f {
+  let fl = kerr_field(x, a);
+  let e_em = pt / sqrt(max(1.0 - fl.f, 1e-4));
+  let g = select(1.0, 1.0 / max(e_em, 1e-3), P.shift.x > 0.5);
+  let lat = floor(atan2(x.z, length(x.xy)) / 0.3);
+  let lon = floor(atan2(x.y, x.x) / 0.3);
+  let shade_k = select(0.55, 1.0, ((i32(lat) + i32(lon)) & 1) == 0);
+  return bb(g * P.body.z) * P.shift.z * shade_k;
+}
+
+// The disc where a ray crosses the equator at xc (BL radius rc), for a photon with covariant
+// p_t and angular momentum L_z = (x × p)_z. The emitter is on a prograde Kepler orbit,
+// u = u^t (1, −Ω y, Ω x, 0), so p·u = u^t (p_t + Ω L_z). w = 0: no light there (gap).
+fn disc_light(xc: vec3f, rc: f32, pt: f32, lz: f32, a: f32) -> vec4f {
+  let omega = 1.0 / (pow(rc, 1.5) + a);
+  let v = vec4f(1.0, -omega * xc.y, omega * xc.x, 0.0);
+  let vl = lower(v, kerr_field(vec3f(xc.xy, 0.0), a));
+  let norm = -dot(vl, v);
+  var g = 1.0;
+  if (P.shift.x > 0.5 && norm > 0.0) {
+    g = sqrt(norm) / max(pt + omega * lz, 1e-3 * sqrt(norm));
+  }
+  let t = disc_temperature(rc);
+  return vec4f(bb(g * t) * P.shift.y, select(0.0, 1.0, t > 1.0));
+}
+
+// Cubic Hermite interpolation of u over a step of length h, at offset s, from u and du/dφ.
+fn hermite(a: vec2f, b: vec2f, h: f32, s: f32) -> f32 {
+  let t = s / h;
+  let t2 = t * t;
+  let t3 = t2 * t;
+  return (2.0 * t3 - 3.0 * t2 + 1.0) * a.x + (t3 - 2.0 * t2 + t) * h * a.y
+    + (-2.0 * t3 + 3.0 * t2) * b.x + (t3 - t2) * h * b.y;
+}
+
+fn binet(s: vec2f) -> vec2f {
+  return vec2f(s.y, s.x * (3.0 * s.x - 1.0));
+}
+
+// a = 0: spherical symmetry keeps every ray in the plane of the centre, the camera and its
+// direction, and these coordinates are Schwarzschild's in space. So the orbit is the Binet
+// equation u'' = −u + 3u² in u = 1/r against the angle φ swept from the camera: two numbers
+// per step instead of a 3D state, steps of a fixed angle, and an exact asymptote at the end.
+fn trace_schwarzschild(x0: vec3f, p: vec4f, g_sky: f32, boost_d: f32) -> vec3f {
+  let r0 = length(x0);
+  let n0 = x0 / r0;
+  let d0 = deriv0(x0, p).dx;
+  let lvec = cross(x0, p.yzw);
+  let L = length(lvec);
+  let surface = P.body.y;
+  let radial = dot(n0, d0);
+  let tan = d0 - radial * n0;
+  if (length(tan) < 1e-6 * length(d0)) {
+    // Straight in or out.
+    if (radial > 0.0) {
+      return sky(n0, g_sky, boost_d);
+    }
+    if (surface > 0.0) {
+      return star_light(surface * n0, p.x, 0.0);
+    }
+    return vec3f(0.0);
+  }
+  let t = normalize(tan);
+  // u and du/dφ = −(dr/dλ)/L, as dφ/dλ = L/r².
+  var s = vec2f(1.0 / r0, -radial / L);
+  var phi = 0.0;
+  // Past here, heading out, the rest of the bend is under a pixel and the disc is behind.
+  var u_stop = min(1.0 / BINET_R, 0.25 / r0);
+  if (P.disc.z > 0.5) {
+    u_stop = min(u_stop, 1.0 / (1.02 * P.disc.y));
+  }
+  let u_surf = select(0.5 / 1.01, 1.0 / surface, surface > 0.0);
+  // The equator crosses the orbit plane where cos φ n0.z + sin φ t.z = 0.
+  let phi_eq = atan2(-n0.z, t.z);
+  let max_steps = i32(P.steps.x);
+  for (var i = 0; i < max_steps; i++) {
+    if (s.x < u_stop && s.y < 0.0) {
+      // Straight on from here: u = sin(φ∞ − φ)/b.
+      let pf = phi + atan2(s.x, -s.y);
+      return sky(cos(pf) * n0 + sin(pf) * t, g_sky, boost_d);
+    }
+    if (surface == 0.0 && s.x > 1.0 / 3.0 && s.y > 0.0) {
+      // Inside the photon sphere and heading in: never gets back out.
+      return vec3f(0.0);
+    }
+    let h = min(BINET_H, BINET_U * s.x / max(abs(s.y), 1e-6));
+    let k1 = binet(s);
+    let k2 = binet(s + 0.5 * h * k1);
+    let k3 = binet(s + 0.5 * h * k2);
+    let k4 = binet(s + h * k3);
+    let sn = s + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
+    // Where u reaches the surface (or the horizon) within this step, linearly; else past it.
+    let hit = sn.x >= u_surf;
+    let ph = phi + h * select(2.0, clamp((u_surf - s.x) / (sn.x - s.x), 0.0, 1.0), hit);
+    if (P.disc.z > 0.5) {
+      // The next equator crossing at or after φ (at most one per step, as h < π).
+      let pc = phi_eq + ceil((phi - phi_eq) / PI_F) * PI_F;
+      if (pc <= min(phi + h, ph)) {
+        let uc = hermite(s, sn, h, pc - phi);
+        let rc = 1.0 / uc;
+        if (uc > 0.0 && rc >= P.disc.x && rc <= P.disc.y) {
+          let xc = rc * (cos(pc) * n0 + sin(pc) * t);
+          let d = disc_light(xc, rc, p.x, lvec.z, 0.0);
+          if (d.w > 0.5) {
+            return d.rgb;
+          }
+        }
+      }
+    }
+    if (hit) {
+      if (surface == 0.0) {
+        return vec3f(0.0);
+      }
+      return star_light(surface * (cos(ph) * n0 + sin(ph) * t), p.x, 0.0);
+    }
+    s = sn;
+    phi += h;
+  }
+  // Out of steps: winding on the photon sphere.
+  return vec3f(0.0);
+}
+
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
   let a = P.pos.w;
@@ -248,6 +378,9 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   // The boost alone: the light's energy for the camera (1) over that for the unboosted ship.
   // A pixel covers D times the sky angle the ship would see there (dΩ_ship = D² dΩ_camera).
   let boost_d = 1.0 / max(dot(p, P.ship_u), 1e-3);
+  if (SCHWARZSCHILD) {
+    return shade(trace_schwarzschild(x, p, g_sky, boost_d));
+  }
   let rh = P.body.x;
   let surface = P.body.y;
   let max_steps = i32(P.steps.x);
@@ -258,14 +391,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     let d1 = deriv(x, p, a);
     let r = d1.r;
     if (surface > 0.0 && r < surface) {
-      // A static star's surface: light leaves it with energy p_t·u^t, u = ∂_t / √(1 − f).
-      let fl = kerr_field(x, a);
-      let e_em = p.x / sqrt(max(1.0 - fl.f, 1e-4));
-      let g = select(1.0, 1.0 / max(e_em, 1e-3), P.shift.x > 0.5);
-      let lat = floor(atan2(x.z, length(x.xy)) / 0.3);
-      let lon = floor(atan2(x.y, x.x) / 0.3);
-      let shade_k = select(0.55, 1.0, ((i32(lat) + i32(lon)) & 1) == 0);
-      return shade(bb(g * P.body.z) * P.shift.z * shade_k);
+      return shade(star_light(x, p.x, a));
     }
     if (r < rh * 1.01) {
       return shade(vec3f(0.0));
@@ -293,20 +419,9 @@ fn fs(in: VsOut) -> @location(0) vec4f {
       let rc = bl_radius(vec3f(xc.xy, 0.0), a);
       if (rc >= P.disc.x && rc <= P.disc.y) {
         let pc = mix(p, pn, s);
-        // Emitter on a prograde Kepler orbit: u = u^t (1, −Ω y, Ω x, 0).
-        let omega = 1.0 / (pow(rc, 1.5) + a);
-        let v = vec4f(1.0, -omega * xc.y, omega * xc.x, 0.0);
-        let fl = kerr_field(vec3f(xc.xy, 0.0), a);
-        let vl = lower(v, fl);
-        let norm = -dot(vl, v);
-        var g = 1.0;
-        if (P.shift.x > 0.5 && norm > 0.0) {
-          let u = v / sqrt(norm);
-          g = 1.0 / max(dot(pc, u), 1e-3);
-        }
-        let t = disc_temperature(rc);
-        if (t > 1.0) {
-          return shade(bb(g * t) * P.shift.y);
+        let d = disc_light(xc, rc, pc.x, xc.x * pc.z - xc.y * pc.y, a);
+        if (d.w > 0.5) {
+          return shade(d.rgb);
         }
       }
     }

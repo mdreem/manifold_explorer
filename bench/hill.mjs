@@ -9,21 +9,25 @@ const src = fs.readFileSync(file, "utf8");
 const iters = +(itersArg ?? 30);
 
 // Parameter space: name -> sorted list of allowed values (moves go to neighbours).
-const SPACE = {
-  stepScale: [0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.12, 0.14, 0.17, 0.2, 0.24],
-  NEAR_LO: [0.1, 0.15, 0.2, 0.3, 0.4, 0.6],
-  NEAR_K: [0.3, 0.5, 0.7, 1.0, 1.5],
-  GROW: [0, 0.25, 0.5, 0.75, 1.0, 1.25],
-  GROW_CAP: [1, 1.5, 2, 3, 5, 1000],
-};
+const SPACE = process.env.SPACE
+  ? JSON.parse(process.env.SPACE)
+  : {
+      stepScale: [0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.12, 0.14, 0.17, 0.2, 0.24],
+      NEAR_LO: [0.1, 0.15, 0.2, 0.3, 0.4, 0.6],
+      NEAR_K: [0.3, 0.5, 0.7, 1.0, 1.5],
+      GROW: [0, 0.25, 0.5, 0.75, 1.0, 1.25],
+      GROW_CAP: [1, 1.5, 2, 3, 5, 1000],
+    };
 // The shipped settings: the quality budget is measured from them.
-const SHIPPED = {
-  stepScale: 0.14,
-  NEAR_LO: 0.2,
-  NEAR_K: 0.7,
-  GROW: 1.25,
-  GROW_CAP: 3,
-};
+const SHIPPED = process.env.BASE
+  ? JSON.parse(process.env.BASE)
+  : {
+      stepScale: 0.14,
+      NEAR_LO: 0.2,
+      NEAR_K: 0.7,
+      GROW: 1.25,
+      GROW_CAP: 3,
+    };
 const START = JSON.parse(process.env.START ?? "null") ?? SHIPPED;
 
 function shaderFor(cfg) {
