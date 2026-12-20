@@ -17,6 +17,17 @@ struct Params {
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
+
+// Step length h = stepScale · r · near · far / |dx/dλ|, with values found by hill climbing
+// (bench/hill.mjs) against a reference traced with tiny steps out to r = 3000 M:
+//   near = clamp(NEAR_K (r − r₊), NEAR_LO, 1) shortens steps close to the horizon;
+//   far = min((r / 10)^GROW, GROW_CAP) lengthens them where the field is weak, ~ M / r.
+const NEAR_LO: f32 = 0.2;
+const NEAR_K: f32 = 0.7;
+const GROW: f32 = 1.25;
+const GROW_CAP: f32 = 3.0;
+// Set per pipeline: a = 0 uses the much cheaper Schwarzschild field, folded at compile time.
+override SCHWARZSCHILD: bool = false;
 // Linear sRGB of black-body light, 256 entries evenly in log T from 500 K to 100 000 K.
 @group(0) @binding(1) var<storage, read> blackbody: array<vec4f>;
 // Disc temperature (K) at radii evenly spaced from r_in to r_out.
@@ -50,6 +61,14 @@ struct Field {
 };
 
 fn kerr_field(x: vec3f, a: f32) -> Field {
+  if (SCHWARZSCHILD) {
+    let r = length(x);
+    var o: Field;
+    o.r = r;
+    o.f = 2.0 / r;
+    o.l = x / r;
+    return o;
+  }
   let r = bl_radius(x, a);
   let s = r * r + a * a;
   var o: Field;
@@ -68,10 +87,28 @@ fn lower(v: vec4f, fl: Field) -> vec4f {
 struct Deriv {
   dx: vec3f,  // dx^i/dλ
   dp: vec3f,  // dp_i/dλ (p_t is conserved)
+  r: f32,
 };
+
+// a = 0: r = |x|, f = 2/r, l = x/r, so ∂f = −2x/r³ and ∂_i(l·p) = (p_i − l_i l·p)/r.
+fn deriv0(x: vec3f, p: vec4f) -> Deriv {
+  let ir = inverseSqrt(dot(x, x));
+  let l = x * ir;
+  let f = 2.0 * ir;
+  let lp = dot(l, p.yzw);
+  let L = -p.x + lp;
+  var o: Deriv;
+  o.r = 1.0 / ir;
+  o.dx = p.yzw - f * L * l;
+  o.dp = -L * L * ir * ir * l + f * L * ir * (p.yzw - l * lp);
+  return o;
+}
 
 // Hamilton's equations for H = ½(η^μν p_μ p_ν − f L²), L = −p_t + l·p.
 fn deriv(x: vec3f, p: vec4f, a: f32) -> Deriv {
+  if (SCHWARZSCHILD) {
+    return deriv0(x, p);
+  }
   let fl = kerr_field(x, a);
   let r = fl.r;
   let f = fl.f;
@@ -93,6 +130,7 @@ fn deriv(x: vec3f, p: vec4f, a: f32) -> Deriv {
   let dlz = vec3f(0.0, 0.0, 1.0 / r) - x.z * dr / r2;
   let L = -p.x + dot(fl.l, p.yzw);
   var o: Deriv;
+  o.r = r;
   o.dx = p.yzw - f * L * fl.l;
   let dL = p.y * dlx + p.z * dly + p.w * dlz;
   o.dp = 0.5 * L * L * df + f * L * dL;
@@ -202,8 +240,12 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let rh = P.body.x;
   let surface = P.body.y;
   let max_steps = i32(P.steps.x);
+  let esc = P.steps.z;
+  // Prograde equatorial photon orbit: no ray moving inwards inside it gets back out.
+  let r_ph = 2.0 * (1.0 + cos(2.0 / 3.0 * acos(-a)));
   for (var i = 0; i < max_steps; i++) {
-    let r = bl_radius(x, a);
+    let d1 = deriv(x, p, a);
+    let r = d1.r;
     if (surface > 0.0 && r < surface) {
       // A static star's surface: light leaves it with energy p_t·u^t, u = ∂_t / √(1 − f).
       let fl = kerr_field(x, a);
@@ -217,13 +259,16 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     if (r < rh * 1.01) {
       return shade(vec3f(0.0));
     }
-    let d1 = deriv(x, p, a);
-    if (r > P.steps.z && dot(x, d1.dx) > 0.0) {
+    let outward = dot(x, d1.dx);
+    if (surface == 0.0 && r < r_ph && outward < 0.0) {
+      return shade(vec3f(0.0));
+    }
+    if (r > esc && outward > 0.0) {
       return shade(sky(normalize(d1.dx)));
     }
     // Step grows with r and shrinks near the horizon where rays wind. It is a coordinate length:
     // traced backwards, rays falling in move ever faster in these coordinates near r₊.
-    let h = P.steps.y * r * clamp((r - rh) * 0.5, 0.15, 1.0) / max(length(d1.dx), 1.0);
+    let h = P.steps.y * r * clamp((r - rh) * NEAR_K, NEAR_LO, 1.0) * min(pow(max(r * 0.1, 1.0), GROW), GROW_CAP) / max(length(d1.dx), 1.0);
     let d2 = deriv(x + 0.5 * h * d1.dx, p + vec4f(0.0, 0.5 * h * d1.dp), a);
     let d3 = deriv(x + 0.5 * h * d2.dx, p + vec4f(0.0, 0.5 * h * d2.dp), a);
     let d4 = deriv(x + h * d3.dx, p + vec4f(0.0, h * d3.dp), a);

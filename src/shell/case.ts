@@ -57,7 +57,10 @@ export interface Gpu {
   readonly depthFormat: GPUTextureFormat;
 }
 
-/** Where to draw this frame. `colorView` is multisampled; resolve into `resolveView`. */
+/**
+ * Where to draw this frame. `colorView` is multisampled; resolve into `resolveView`. Full-screen
+ * ray tracers, with one ray per pixel, may draw single-sampled straight into `resolveView`.
+ */
 export interface RenderTarget {
   readonly colorView: GPUTextureView;
   readonly resolveView: GPUTextureView;

@@ -195,7 +195,6 @@ export class WormholeCase implements Case {
       vertex: { module, entryPoint: "vs" },
       fragment: { module, entryPoint: "fs", targets: [{ format: gpu.format }] },
       primitive: { topology: "triangle-list" },
-      multisample: { count: gpu.sampleCount },
     });
   }
 
@@ -371,11 +370,11 @@ export class WormholeCase implements Case {
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         {
-          view: target.colorView,
-          resolveTarget: target.resolveView,
+          // One ray per pixel: draw single-sampled, straight into the target.
+          view: target.resolveView,
           clearValue: { r: 0, g: 0, b: 0, a: 1 },
           loadOp: "clear",
-          storeOp: "discard",
+          storeOp: "store",
         },
       ],
       timestampWrites: target.timestampWrites,

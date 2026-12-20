@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bench:bh": "node bench/score.mjs base"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
