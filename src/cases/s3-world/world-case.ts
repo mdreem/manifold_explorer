@@ -116,7 +116,16 @@ export class S3WorldCase implements Case {
       step: 0.1,
       default: 9.8,
     },
-    { kind: "number", key: "crowd", label: "Crowd size", min: 0, max: 200, step: 1, default: 40 },
+    {
+      kind: "number",
+      key: "crowd",
+      basic: true,
+      label: "Crowd size",
+      min: 0,
+      max: 200,
+      step: 1,
+      default: 40,
+    },
     {
       kind: "number",
       key: "walkSpeed",
@@ -141,6 +150,7 @@ export class S3WorldCase implements Case {
     {
       kind: "select",
       key: "view",
+      basic: true,
       label: "View",
       options: { "Third person": "third", "First person (eye)": "eye" },
       default: "third",
@@ -326,14 +336,9 @@ export class S3WorldCase implements Case {
 
   status(): string {
     const rho = this.k.rho as number;
-    const shape =
-      Math.abs(rho - 0.5) < 0.02
-        ? "flat: a great sphere"
-        : rho < 0.5
-          ? "a bowl curving up"
-          : "a planet curving away";
-    const where = this.flying ? `flying, ${this.heightM.toFixed(0)} m up · ` : "";
-    return `${where}Ground ρ = ${rho.toFixed(2)} πR: ${shape}`;
+    const shape = Math.abs(rho - 0.5) < 0.02 ? "flat" : rho < 0.5 ? "bowl" : "planet";
+    const where = this.flying ? ` · ${this.heightM.toFixed(0)} m up` : "";
+    return `ρ = ${rho.toFixed(2)} πR · ${shape}${where}`;
   }
 
   readonly poseVersion = 1;
@@ -375,6 +380,21 @@ export class S3WorldCase implements Case {
     this.resetPlayer();
   }
 
+  private readonly reached: string[] = [];
+  private shape: "bowl" | "flat" | "planet" | undefined;
+
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
+  /** Reports the ground becoming flat or a planet (each time it does, so a tour's morph does not use it up). */
+  private watchShape(rho: number): void {
+    const shape = Math.abs(rho - 0.5) < 0.02 ? "flat" : rho > 0.5 ? "planet" : "bowl";
+    if (this.shape !== undefined && shape !== this.shape && shape !== "bowl")
+      this.reached.push(shape);
+    this.shape = shape;
+  }
+
   private resetPlayer(): void {
     this.player = { u: [0, 0, 1], t: [1, 0, 0], h: 0 };
     this.heightM = 0;
@@ -403,6 +423,7 @@ export class S3WorldCase implements Case {
     }
     this.syncCrowd(k.crowd as number, k.walkSpeed as number);
     this.time += dt;
+    this.watchShape(k.rho as number);
 
     if (input.actions.has("toggleFly")) {
       if (this.flying) {
@@ -415,6 +436,7 @@ export class S3WorldCase implements Case {
         this.flightFrame = wallFrame(this.player, rho);
         this.flightVel = [0, 4, 0];
         this.flying = true;
+        this.reached.push("flew");
       }
     }
 

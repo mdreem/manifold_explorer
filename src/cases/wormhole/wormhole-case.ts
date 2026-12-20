@@ -91,6 +91,7 @@ export class WormholeCase implements Case {
     {
       kind: "select",
       key: "sky",
+      basic: true,
       label: "Skies",
       options: { "Stars (cool / warm)": "stars", "Checker (blue / orange)": "grid" },
       default: "stars",
@@ -332,14 +333,10 @@ export class WormholeCase implements Case {
   status(): string {
     if (!this.ship) return "";
     const l = this.ship.l;
-    const where = l >= 0 ? "home universe (cool sky)" : "other universe (warm sky)";
+    const where = l >= 0 ? "home side" : "far side";
     return `${Math.abs(l).toFixed(2)} from the throat · ${where}${boostStatus(this.k)}`;
   }
 
-  readonly challenges = [
-    { id: "through", text: "Fly through the throat into the other universe." },
-    { id: "back", text: "Come back home through the throat." },
-  ];
   private readonly reached: string[] = [];
 
   achieved(): string[] {

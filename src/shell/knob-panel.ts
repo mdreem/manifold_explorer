@@ -4,6 +4,7 @@ import type { KnobDef, KnobValues } from "./case";
 import { saveSettings, settings } from "./settings";
 
 const DEV_FOLDER = "Developer";
+const ADVANCED_FOLDER = "Advanced";
 
 /**
  * Tweakpane panel generated from a case's knob list. Edits the `values` object in place and
@@ -52,7 +53,10 @@ export class KnobPanel {
     };
     for (const d of defs) {
       let parent: FolderApi | Pane = this.pane;
-      const folder = d.dev ? DEV_FOLDER : d.folder;
+      // Only the primary knob and the few marked basic stay at the top; the rest wait in
+      // "Advanced", so the knob that matters stands out.
+      const secondary = !d.primary && !d.basic && d.kind !== "button";
+      const folder = d.dev ? DEV_FOLDER : (d.folder ?? (secondary ? ADVANCED_FOLDER : undefined));
       if (folder) {
         let f = this.folders.get(folder);
         if (!f) {
@@ -84,8 +88,19 @@ export class KnobPanel {
       }
       const element = api.element;
       if (d.hint) {
-        element.title = d.hint;
+        // The hint shows as a line under the row while it is hovered or focused (a title
+        // tooltip is slow, and touch and keyboard users never see it).
         element.classList.add("knob-hint");
+        const line = document.createElement("div");
+        line.className = "knob-hint-line";
+        line.textContent = d.hint;
+        line.hidden = true;
+        element.append(line);
+        const show = (on: boolean) => () => (line.hidden = !on);
+        element.addEventListener("mouseenter", show(true));
+        element.addEventListener("mouseleave", show(false));
+        element.addEventListener("focusin", show(true));
+        element.addEventListener("focusout", show(false));
       }
       if (d.primary) element.classList.add("knob-primary");
       let marks: HTMLElement | undefined;

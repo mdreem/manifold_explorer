@@ -25,7 +25,7 @@ describe("tours and gallery highlights", () => {
         // A step that waits for a milestone names one the world reports.
         if (s.until)
           expect(
-            c.challenges?.map((x) => x.id),
+            entry!.challenges?.map((x) => x.id),
             s.until,
           ).toContain(s.until);
         // Without a milestone, the autopilot must stop on its own.

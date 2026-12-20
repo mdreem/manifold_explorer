@@ -310,9 +310,9 @@ export abstract class GroundWalkCase implements Case {
   private readonly news: string[] = [];
 
   status(): string {
-    const mirrored = this.handed < 0 ? " · you are mirrored" : "";
-    const flying = this.flying ? "Flying · " : "";
-    return `${flying}Walked ${this.walked.toFixed(0)} m${mirrored}`;
+    const mirrored = this.handed < 0 ? " · mirrored" : "";
+    const flying = this.flying ? " · flying" : "";
+    return `Walked ${this.walked.toFixed(0)} m${flying}${mirrored}`;
   }
 
   events(): string[] {

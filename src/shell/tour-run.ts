@@ -26,8 +26,10 @@ interface Glide {
  */
 export class TourRun {
   step = 0;
-  /** Seconds into the current step. */
+  /** Simulated seconds into the current step (the autopilot's clock). */
   t = 0;
+  /** Real seconds into the current step (the reader's clock; frames may be slow). */
+  read = 0;
   private reached = false;
   private glides: Glide[] = [];
   private tween = DEFAULT_TWEEN;
@@ -55,13 +57,18 @@ export class TourRun {
 
   /** 0..1 through the current step, for the progress bar. */
   get progress(): number {
-    return this.reached ? 1 : Math.min(1, this.t / this.duration);
+    if (this.reached) return 1;
+    const s = this.stepDef;
+    if (s.until) return Math.min(1, this.t / this.duration);
+    const drive = s.seconds ? this.t / s.seconds : 1;
+    return Math.min(1, drive, this.read / readingTime(s.caption));
   }
 
   /** Enters step `i`; returns the knob values to set at once (non-numbers, or no glide). */
   enter(i: number): KnobValues {
     this.step = Math.max(0, Math.min(this.tour.steps.length - 1, i));
     this.t = 0;
+    this.read = 0;
     this.reached = false;
     this.glides = [];
     const s = this.stepDef;
@@ -86,8 +93,9 @@ export class TourRun {
    * Advances the clock. Returns the autopilot input, glided knob values to set this frame,
    * and whether the step is over (the caller then enters the next one; the last step waits).
    */
-  tick(dt: number): { autopilot: Autopilot; knobs?: KnobValues; done: boolean } {
+  tick(dt: number, realDt = dt): { autopilot: Autopilot; knobs?: KnobValues; done: boolean } {
     this.t += dt;
+    this.read += realDt;
     const s = this.stepDef;
     let knobs: KnobValues | undefined;
     if (this.glides.length) {
@@ -109,8 +117,8 @@ export class TourRun {
       : IDLE;
     // A milestone ends the step once its caption has been on screen a moment.
     const done = s.until
-      ? (this.reached && this.t > 2) || this.t >= this.duration
-      : this.t >= this.duration;
+      ? (this.reached && this.read > 2) || this.t >= this.duration
+      : this.t >= (s.seconds ?? 0) && this.read >= readingTime(s.caption);
     return { autopilot, knobs, done: done && !this.isLast };
   }
 }

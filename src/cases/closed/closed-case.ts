@@ -141,6 +141,7 @@ export class ClosedCase implements Case {
     {
       kind: "boolean",
       key: "self",
+      basic: true,
       hint: "Draw your own ship, so every copy of it shows you where you are.",
       label: "Show yourself",
       default: true,
@@ -148,6 +149,7 @@ export class ClosedCase implements Case {
     {
       kind: "boolean",
       key: "lattice",
+      basic: true,
       hint: "Draw the edges of the cell and of its copies.",
       label: "Show domain lattice",
       default: true,
@@ -375,13 +377,9 @@ export class ClosedCase implements Case {
   private readonly news: string[] = [];
 
   status(): string {
-    return this.crossed === 0 ? "Fly into a wall to cross it" : `Walls crossed: ${this.crossed}`;
+    return `${this.crossed} ${this.crossed === 1 ? "wall" : "walls"} crossed`;
   }
 
-  readonly challenges = [
-    { id: "wall", text: "Fly through a wall and come back in through the glued one." },
-    { id: "five", text: "Cross five walls in one trip." },
-  ];
   private readonly reached: string[] = [];
 
   achieved(): string[] {

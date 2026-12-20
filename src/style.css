@@ -685,3 +685,88 @@ body.map-open #status {
 .tile.tour {
   border-color: #5a4c26;
 }
+
+/* Objectives and status (#52). */
+#objective {
+  position: fixed;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 40px);
+  padding: 3px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(240, 199, 90, 0.55);
+  background: rgba(30, 24, 8, 0.78);
+  color: #f3dc98;
+  font:
+    12.5px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+#objective.done {
+  border-color: rgba(120, 200, 140, 0.5);
+  background: rgba(10, 28, 16, 0.75);
+  color: #a8e0b4;
+}
+#objective[hidden],
+body.touring #objective {
+  display: none;
+}
+body.map-open #objective {
+  left: calc(min(440px, 46vw) + 20px);
+  transform: none;
+}
+#status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#status[hidden] {
+  display: none;
+}
+#status .ring {
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+}
+.ring-track {
+  fill: none;
+  stroke: rgba(160, 175, 210, 0.3);
+  stroke-width: 2.5;
+}
+.ring-fill {
+  fill: none;
+  stroke: #8fb3ff;
+  stroke-width: 2.5;
+}
+.tile .ticks {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: rgba(8, 10, 18, 0.8);
+  color: #f0c75a;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.tile .ticks.all {
+  color: #8fe0a0;
+}
+.knob-hint-line {
+  padding: 2px 4px 4px;
+  font:
+    11.5px/1.35 system-ui,
+    sans-serif;
+  color: #aab6cf;
+}
+.knob-hint-line[hidden] {
+  display: none;
+}
+@media (max-width: 700px) {
+  body.map-open #objective {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(42vh + 54px);
+  }
+}

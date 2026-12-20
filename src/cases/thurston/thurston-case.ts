@@ -250,12 +250,25 @@ export class ThurstonCase implements Case {
     return true;
   }
 
+  private readonly reached: string[] = [];
+  private solCells = 0;
+
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
+  private crossedCell(): void {
+    this.reached.push("cell");
+    if (this.k.geom === "sol" && ++this.solCells === 3) this.reached.push("sol");
+  }
+
   update(dt: number, input: InputFrame, k: KnobValues): void {
     this.k = k;
     const key = `${k.geom}|${k.cell}`;
     if (key !== this.geomKey) {
       this.geomKey = key;
       this.reset();
+      this.solCells = 0;
     }
     this.time += dt;
     this.axes = lookAxes(this.axes, input.look);
@@ -266,7 +279,9 @@ export class ThurstonCase implements Case {
       const len = Math.hypot(...v);
       if (len < 1e-4) return;
       const out = travel(this.geom(), { p: this.p, t: norm(v), vs: this.axes }, len * h);
-      this.p = wrap(this.lattice(), out.p).p;
+      const w = wrap(this.lattice(), out.p);
+      this.p = w.p;
+      if (w.word.some((n) => n !== 0)) this.crossedCell();
       // Parallel transport keeps the frame orthonormal; Gram–Schmidt mops up rounding.
       const nb = norm(out.vs[2]);
       const nu0 = out.vs[1];

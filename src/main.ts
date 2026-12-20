@@ -33,6 +33,7 @@ async function main(): Promise<void> {
       loading: byId("loading"),
       notice: byId("notice"),
       status: byId("status"),
+      objective: byId("objective"),
       gallery: byId("gallery"),
       tour: byId("tour"),
       commands: byId("commands"),

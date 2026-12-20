@@ -78,6 +78,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "select",
       key: "body",
+      basic: true,
       hint: "A black hole, or a compact star whose surface you can see.",
       label: "Centre",
       options: { "Black hole": "hole", "Compact star": "star" },
@@ -97,12 +98,13 @@ export class BlackHoleCase implements Case {
     {
       kind: "select",
       key: "motion",
+      basic: true,
       hint: "Hover: the ship holds its place with an ideal rocket. Free fall: it coasts on its orbit, and the keys fire thrusters.",
       label: "Ship",
       options: { "Hover (static observer)": "hover", "Free fall + thrust": "fall" },
       default: "hover",
     },
-    { kind: "boolean", key: "disc", label: "Accretion disc", default: true },
+    { kind: "boolean", key: "disc", basic: true, label: "Accretion disc", default: true },
     {
       kind: "number",
       key: "discIn",
@@ -416,12 +418,22 @@ export class BlackHoleCase implements Case {
     if (!this.state) return "";
     const a = this.spin();
     const r = field(a, ...this.position()).r;
-    const edge =
-      this.k.body === "star"
-        ? `star surface ${(this.k.starRadius as number).toFixed(2)} M`
-        : `horizon ${horizon(a).toFixed(2)} M`;
     const moving = this.k.motion === "fall" || this.falling ? "free fall" : "hovering";
-    return `r = ${r.toFixed(1)} M · ${edge} · ISCO ${isco(a).toFixed(2)} M · ${moving}${boostStatus(this.k)}`;
+    return `r = ${r.toFixed(1)} M · ${moving}${boostStatus(this.k)}`;
+  }
+
+  private readonly reached: string[] = [];
+  private wasClose = false;
+
+  achieved(): string[] {
+    // Hovering closer than 4 M (edge-triggered: once per approach).
+    if (this.state) {
+      const close =
+        !(this.k.motion === "fall" || this.falling) && field(this.spin(), ...this.position()).r < 4;
+      if (close && !this.wasClose) this.reached.push("close");
+      this.wasClose = close;
+    }
+    return this.reached.splice(0);
   }
 
   events(): string[] {
@@ -451,7 +463,10 @@ export class BlackHoleCase implements Case {
   }
 
   onButton(key: string): void {
-    if (key === "orbit") this.orbitHere();
+    if (key === "orbit") {
+      this.orbitHere();
+      this.reached.push("orbit");
+    }
   }
 
   update(dt: number, input: InputFrame, k: KnobValues): void {
@@ -499,6 +514,7 @@ export class BlackHoleCase implements Case {
         });
       });
       if (field(a, ...this.position()).r < rh * 1.02) {
+        if (k.body !== "star") this.reached.push("horizon");
         this.news.push(
           k.body === "star"
             ? "You hit the star's surface. Back to the start."
