@@ -1,6 +1,10 @@
 #include "wormhole/common"
 
 @group(0) @binding(1) var<storage, read> table: array<vec2f>;
+// Linear sRGB of black-body light, as in the black hole (src/bh/blackbody.ts).
+@group(0) @binding(2) var<storage, read> blackbody: array<vec4f>;
+
+#include "render/light"
 
 struct VsOut {
   @builtin(position) clip: vec4f,
@@ -92,7 +96,12 @@ fn shade(c: vec3f) -> vec4f {
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
   let v = normalize(vec3f(in.ndc.x / P.proj.x, in.ndc.y / P.proj.y, -1.0));
-  let d = normalize(v.x * P.e1.xyz + v.y * P.e2.xyz + v.z * P.e3.xyz);
+  // The ray traced back from the camera, k = −e0 + vⁱ eᵢ. Its spatial part points at the
+  // source as the frame at rest sees it (aberration), and since the skies are at rest and
+  // there is no potential, the light's shift is g = 1 / (−kᵗ) (Doppler and beaming).
+  let k = -P.e0 + v.x * P.e1 + v.y * P.e2 + v.z * P.e3;
+  let d = normalize(k.xyz);
+  let g = select(1.0, 1.0 / max(-k.w, 1e-4), P.look.z > 0.5 && P.look.x < 0.5);
   let n = P.cam.xyz;
   let c = clamp(dot(d, n), -1.0, 1.0);
   var t = d - c * n;
@@ -115,5 +124,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     return shade(vec3f(0.0));
   }
   let dir = cos(entry.x) * n + sin(entry.x) * t;
-  return shade(sky(dir, entry.y));
+  return shade(shift_rgb(sky(dir, entry.y), g));
 }
