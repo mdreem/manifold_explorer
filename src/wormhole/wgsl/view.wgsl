@@ -1,6 +1,10 @@
 #include "wormhole/common"
 
 @group(0) @binding(1) var<storage, read> table: array<vec4f>;
+// Linear sRGB of black-body light, as in the black hole (src/bh/blackbody.ts).
+@group(0) @binding(2) var<storage, read> blackbody: array<vec4f>;
+
+#include "render/light"
 
 struct VsOut {
   @builtin(position) clip: vec4f,
@@ -144,7 +148,13 @@ fn object(phi: f32, a: f32, n: vec3f, t: vec3f) -> vec4f {
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
   let v = normalize(vec3f(in.ndc.x / P.proj.x, in.ndc.y / P.proj.y, -1.0));
-  let d = normalize(v.x * P.e1.xyz + v.y * P.e2.xyz + v.z * P.e3.xyz);
+  // The ray traced back from the camera, k = −e0 + vⁱ eᵢ. Its spatial part points at the
+  // source as the frame at rest sees it (aberration), and since the skies are at rest and
+  // there is no potential, the light's shift is g = 1 / (−kᵗ) (Doppler and beaming).
+  let k = -P.e0 + v.x * P.e1 + v.y * P.e2 + v.z * P.e3;
+  let d = normalize(k.xyz);
+  let boost_d = 1.0 / max(-k.w, 1e-4);
+  let g = select(1.0, boost_d, P.look.w > 0.5 && P.look.x < 0.5);
   let n = P.cam.xyz;
   let c = dot(d, n);
   var t = d - c * n;
@@ -175,26 +185,27 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     if (hits > 0.5) {
       let o = object(h1.x, h1.y, n, t);
       if (o.w > 0.0) {
-        return shade(o.xyz);
+        return shade(shift_rgb(o.xyz, g));
       }
     }
     if (hits > 1.5) {
       let o = object(h2.x, h2.y, n, t);
       if (o.w > 0.0) {
-        return shade(o.xyz);
+        return shade(shift_rgb(o.xyz, g));
       }
     }
   }
   var entry = select(b.xy, a.xy, f < 0.5);
   // How fast the sky angle turns with α here (a ray differential), times the pixel's size.
-  var fp = P.proj.z;
+  // Under a boost a pixel covers D times the angle at rest (dΩ_rest = D² dΩ_seen; D = boost_d).
+  var fp = P.proj.z * boost_d;
   if (a.y == b.y) {
     entry = vec2f(mix(a.x, b.x, f), a.y);
-    fp = max(fp, abs(b.x - a.x) / (PI / (count - 1.0)) * P.proj.z);
+    fp = max(fp, abs(b.x - a.x) / (PI / (count - 1.0)) * P.proj.z * boost_d);
   }
   if (entry.y == 0.0) {
     return shade(vec3f(0.0));
   }
   let dir = cos(entry.x) * n + sin(entry.x) * t;
-  return shade(sky(dir, entry.y, fp));
+  return shade(shift_rgb(sky(dir, entry.y, fp), g));
 }

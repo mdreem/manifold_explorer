@@ -15,6 +15,9 @@ import type {
 } from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
 import { drawWormholeDiagram } from "./diagram";
+import { boostFrame } from "../../math/boost";
+import { blackbodyTable } from "../../bh/blackbody";
+import { boostKnobs, boostStatus } from "../observer-boost";
 
 type Vec3 = [number, number, number];
 
@@ -122,6 +125,16 @@ export class WormholeCase implements Case {
       visible: (v) => v.object === "planet",
     },
     { kind: "number", key: "speed", label: "Speed", min: 0.1, max: 10, step: 0.1, default: 1 },
+    ...boostKnobs({ "Where you look": "view", "Along −ℓ (home → other side)": "throat" }),
+    {
+      kind: "boolean",
+      key: "doppler",
+      hint: "Colour and brightness change from your speed (Doppler shift and beaming). Off shows aberration alone.",
+      folder: "Observer boost",
+      label: "Doppler + beaming",
+      default: true,
+      visible: (v) => v.beta !== 0,
+    },
     {
       kind: "number",
       key: "table",
@@ -184,6 +197,7 @@ export class WormholeCase implements Case {
       "Fly through the throat and look back at the universe you came from.",
       "Compare the Ellis wormhole with the longer one built for Interstellar.",
       "Open the map (M) to see where you are on the embedding diagram.",
+      "Under Observer boost, boost along −ℓ at 0.9 c: the other universe shrinks to a small disc ahead while your sky crowds forward and turns blue.",
     ],
   };
 
@@ -199,7 +213,8 @@ export class WormholeCase implements Case {
   private tableSize = 0;
   private buildGroup?: GPUBindGroup;
   private viewGroup?: GPUBindGroup;
-  private readonly data = new Float32Array(36);
+  private readonly data = new Float32Array(40);
+  private lutBuffer?: GPUBuffer;
   private k: KnobValues = {};
   private ship!: Ship;
   private started = false;
@@ -223,6 +238,12 @@ export class WormholeCase implements Case {
         entryPoint: "build",
       },
     });
+    const lut = blackbodyTable();
+    this.lutBuffer = device.createBuffer({
+      size: lut.byteLength,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(this.lutBuffer, 0, lut);
     const module = device.createShaderModule({ label: "wormhole view", code: viewShader });
     this.viewPipeline = await device.createRenderPipelineAsync({
       label: "wormhole view",
@@ -252,6 +273,7 @@ export class WormholeCase implements Case {
       entries: [
         { binding: 0, resource: { buffer: this.uniforms! } },
         { binding: 1, resource: { buffer: this.table } },
+        { binding: 2, resource: { buffer: this.lutBuffer! } },
       ],
     });
   }
@@ -311,7 +333,7 @@ export class WormholeCase implements Case {
     if (!this.ship) return "";
     const l = this.ship.l;
     const where = l >= 0 ? "home universe (cool sky)" : "other universe (warm sky)";
-    return `${Math.abs(l).toFixed(2)} from the throat · ${where}`;
+    return `${Math.abs(l).toFixed(2)} from the throat · ${where}${boostStatus(this.k)}`;
   }
 
   readonly challenges = [
@@ -419,6 +441,25 @@ export class WormholeCase implements Case {
     });
   }
 
+  /**
+   * The camera's tetrad as (x, y, z; t) in the picture: at rest, (0, 0, 0, 1) and the ship's
+   * axes; boosted by the Observer boost knobs. The ship itself does not move with the boost.
+   */
+  private cameraFrame(): Float64Array[] {
+    const { axes, n } = this.ship;
+    const e = [[0, 0, 0, 1], ...axes.map((a) => [...a, 0])];
+    const beta = (this.k.beta as number) ?? 0;
+    if (!beta) return e.map((v) => Float64Array.from(v));
+    let dir = [0, 0, -1]; // forward = −back
+    if (this.k.boostDir === "throat") {
+      // −n, the direction of decreasing ℓ: towards the throat from home, and on away from it
+      // once through, so the boost does not flip as you cross.
+      const towards = n.map((c) => -c);
+      dir = axes.map((a) => a[0] * towards[0] + a[1] * towards[1] + a[2] * towards[2]);
+    }
+    return boostFrame(e, dir, beta);
+  }
+
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {
     if (!this.viewPipeline || !this.ship) return;
     const k = this.k;
@@ -428,15 +469,16 @@ export class WormholeCase implements Case {
     const d = this.data;
     const fy = 1 / Math.tan(((k.fov as number) * Math.PI) / 360);
     const fx = (fy * target.height) / target.width;
-    const { n, l, axes } = this.ship;
+    const { n, l } = this.ship;
     d.set([...n, l], 0);
-    for (let i = 0; i < 3; i++) d.set([...axes[i], 0], 4 + 4 * i);
-    d.set([fx, fy, 2 / (fy * target.height), this.time], 16);
-    d.set([s.kind === "ellis" ? 0 : 1, s.rho, s.a, s.m], 20);
-    d.set([k.stepScale as number, 6000, escapeDistance(s, l), size], 24);
+    const e = this.cameraFrame();
+    for (let i = 0; i < 4; i++) d.set(e[i], 4 + 4 * i);
+    d.set([fx, fy, 2 / (fy * target.height), this.time], 20);
+    d.set([s.kind === "ellis" ? 0 : 1, s.rho, s.a, s.m], 24);
+    d.set([k.stepScale as number, 6000, escapeDistance(s, l), size], 28);
     const obj = this.object();
-    d.set([k.sky === "grid" ? 1 : 0, k.exposure as number, obj?.l ?? 0, 0], 28);
-    d.set([...(obj?.m ?? [1, 0, 0]), obj?.size ?? 0], 32);
+    d.set([k.sky === "grid" ? 1 : 0, k.exposure as number, obj?.l ?? 0, k.doppler ? 1 : 0], 32);
+    d.set([...(obj?.m ?? [1, 0, 0]), obj?.size ?? 0], 36);
     this.gpu!.device.queue.writeBuffer(this.uniforms!, 0, d);
 
     const compute = encoder.beginComputePass();
@@ -466,5 +508,6 @@ export class WormholeCase implements Case {
   dispose(): void {
     this.uniforms?.destroy();
     this.table?.destroy();
+    this.lutBuffer?.destroy();
   }
 }
