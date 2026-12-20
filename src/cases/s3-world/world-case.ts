@@ -78,6 +78,39 @@ interface PieceDraw {
  * morphs the world from a bowl (ρ < πR/2) through a flat-looking great sphere (ρ = πR/2)
  * to a planet (ρ > πR/2).
  */
+/** Default trees per 1000 m² of wall (one per 25 m², as before the knob). */
+export const TREE_DENSITY = 40;
+/** Upper bound on tree instances, whatever the density and world size. */
+export const MAX_TREES = 2000;
+
+/** Area of the wall, the sphere of radius ρ in an S³ of radius R. */
+export function wallArea(R: number, rho: number): number {
+  return 4 * Math.PI * (R * Math.sin(rho)) ** 2;
+}
+
+/** How many trees to plant for a wall area (m²) and a density (per 1000 m²). */
+export function treeCount(area: number, density: number): number {
+  return Math.max(0, Math.min(MAX_TREES, Math.floor((area * density) / 1000)));
+}
+
+/**
+ * Uniform random frames on the wall, keeping a clearing of 8 m around the start
+ * point (0, 0, 1).
+ */
+function landmarkPlacer(R: number, rho: number, rnd: () => number): () => S3.S3Isometry {
+  const clearing = Math.cos(Math.min(Math.PI / 4, 8 / (R * Math.sin(rho))));
+  return () => {
+    let z = 2 * rnd() - 1;
+    while (z > clearing) z = 2 * rnd() - 1;
+    const a = 2 * Math.PI * rnd();
+    const s = Math.sqrt(1 - z * z);
+    const u: Vec3 = [s * Math.cos(a), s * Math.sin(a), z];
+    const pose: WallPose = { u, t: norm3(cross(u, [0.3, 0.7, 0.2])), h: 0 };
+    turn(pose, 2 * Math.PI * rnd());
+    return wallFrame(pose, rho);
+  };
+}
+
 export class S3WorldCase implements Case {
   readonly knobs: readonly KnobDef[] = [
     {
@@ -125,6 +158,17 @@ export class S3WorldCase implements Case {
       max: 200,
       step: 1,
       default: 40,
+    },
+    {
+      kind: "number",
+      key: "trees",
+      basic: true,
+      hint: "Trees per 1000 m² of ground, so a bigger world gets more of them at the same setting.",
+      label: "Trees (per 1000 m²)",
+      min: 0,
+      max: 200,
+      step: 1,
+      default: TREE_DENSITY,
     },
     {
       kind: "number",
@@ -229,6 +273,8 @@ export class S3WorldCase implements Case {
   private world: DrawItem[] = [];
   private pieces: PieceDraw[] = [];
   private meshKey = "";
+  private trees: DrawItem[] = [];
+  private treesKey = "";
   private k: KnobValues = {};
   private ctx?: CaseContext;
   private readonly sim = new FixedStep(1 / 60);
@@ -282,30 +328,10 @@ export class S3WorldCase implements Case {
       add(sphere(Math.min(1.5, 0.3 * rho * R) / R, 12, 18), sun);
     }
 
-    // Landmarks, spread by area: about one tree per 25 m² of wall, capped.
-    const area = 4 * Math.PI * (R * Math.sin(rho)) ** 2;
+    // Landmarks, spread by area; trees are built on their own in rebuildTrees.
+    const area = wallArea(R, rho);
     const rnd = seeded(9);
-    // Keep a clearing of 8 m around the start point (0, 0, 1).
-    const clearing = Math.cos(Math.min(Math.PI / 4, 8 / (R * Math.sin(rho))));
-    const place = (): S3.S3Isometry => {
-      let z = 2 * rnd() - 1;
-      while (z > clearing) z = 2 * rnd() - 1;
-      const a = 2 * Math.PI * rnd();
-      const s = Math.sqrt(1 - z * z);
-      const u: Vec3 = [s * Math.cos(a), s * Math.sin(a), z];
-      const pose: WallPose = { u, t: norm3(cross(u, [0.3, 0.7, 0.2])), h: 0 };
-      turn(pose, 2 * Math.PI * rnd());
-      return wallFrame(pose, rho);
-    };
-    const trunks = new InstanceWriter();
-    const crowns = new InstanceWriter();
-    for (let i = 0; i < Math.min(300, area / 25); i++) {
-      const f = place();
-      trunks.push(f, [0.4, 0.28, 0.18], MATERIAL_LIT);
-      crowns.push(f, hsv(0.25 + 0.1 * rnd(), 0.6, 0.35 + 0.25 * rnd()), MATERIAL_LIT);
-    }
-    add(treeTrunk(5, R), trunks);
-    add(treeCrown(5, R), crowns);
+    const place = landmarkPlacer(R, rho, rnd);
     const walls = new InstanceWriter();
     const roofs = new InstanceWriter();
     for (let i = 0; i < Math.min(40, area / 250); i++) {
@@ -412,6 +438,35 @@ export class S3WorldCase implements Case {
       this.agents.push(spawnWalker(this.ground(), rnd, this.k.walkSpeed as number));
   }
 
+  /** Trees have their own seed and draw list, so the trees knob rebuilds only them. */
+  private rebuildTrees(R: number, rho: number, density: number): void {
+    const r = this.renderer!;
+    for (const d of this.trees) {
+      r.destroyMesh(d.mesh);
+      d.instances.destroy();
+    }
+    this.trees = [];
+    const n = treeCount(wallArea(R, rho), density);
+    if (n === 0) return;
+    const rnd = seeded(7);
+    const place = landmarkPlacer(R, rho, rnd);
+    const trunks = new InstanceWriter();
+    const crowns = new InstanceWriter();
+    for (let i = 0; i < n; i++) {
+      const f = place();
+      trunks.push(f, [0.4, 0.28, 0.18], MATERIAL_LIT);
+      crowns.push(f, hsv(0.25 + 0.1 * rnd(), 0.6, 0.35 + 0.25 * rnd()), MATERIAL_LIT);
+    }
+    for (const [mesh, w] of [
+      [treeTrunk(5, R), trunks],
+      [treeCrown(5, R), crowns],
+    ] as const) {
+      const instances = r.createInstances(w.count);
+      instances.write(w.build());
+      this.trees.push({ mesh: r.createMesh(mesh), instances });
+    }
+  }
+
   update(dt: number, input: InputFrame, k: KnobValues): void {
     this.k = k;
     const R = k.R as number;
@@ -420,6 +475,12 @@ export class S3WorldCase implements Case {
     if (key !== this.meshKey) {
       this.rebuild(R, rho);
       this.meshKey = key;
+    }
+    const density = (k.trees as number | undefined) ?? TREE_DENSITY;
+    const treesKey = `${key}|${density}`;
+    if (treesKey !== this.treesKey) {
+      this.rebuildTrees(R, rho, density);
+      this.treesKey = treesKey;
     }
     this.syncCrowd(k.crowd as number, k.walkSpeed as number);
     this.time += dt;
@@ -658,13 +719,18 @@ export class S3WorldCase implements Case {
         ambient: 0.22,
         antipodal: k.antipodal as boolean,
       },
-      [...this.world, ...this.pieces.map((p) => ({ mesh: p.mesh, instances: p.instances }))],
+      [
+        ...this.world,
+        ...this.trees,
+        ...this.pieces.map((p) => ({ mesh: p.mesh, instances: p.instances })),
+      ],
     );
   }
 
   dispose(): void {
     this.renderer?.dispose();
     for (const d of this.world) d.instances.destroy();
+    for (const d of this.trees) d.instances.destroy();
     for (const p of this.pieces) p.instances.destroy();
   }
 }
