@@ -1,3 +1,4 @@
+import { splitRects } from "../../shell/split";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { easeVelocity, flyTarget } from "../../shell/motion";
 import { type Mat4, column, identity, multiply, transformVec } from "../../math/mat4";
@@ -459,17 +460,11 @@ export class CurvatureCase implements Case {
       return;
     }
     // Side by side: columns on a wide screen, rows on a tall one.
-    const wide = target.width >= target.height;
+    const rects = splitRects(target.width, target.height, n, 2);
     this.views.forEach((v, i) => {
       if (!v.space) return;
-      const w = wide ? Math.floor(target.width / n) : target.width;
-      const h = wide ? target.height : Math.floor(target.height / n);
-      const gap = 2;
-      const viewport: [number, number, number, number] = wide
-        ? [i * w + (i ? gap : 0), 0, w - (i ? gap : 0), h]
-        : [0, i * h + (i ? gap : 0), w, h - (i ? gap : 0)];
       v.render(encoder, target, this.frameIn(v.space), this.k, this.time, {
-        viewport,
+        viewport: [...rects[i]],
         load: i > 0,
         store: i < n - 1,
       });

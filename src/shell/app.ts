@@ -1,17 +1,20 @@
-import type { Case, CaseEntry, Highlight, KnobValues, Tour } from "./case";
+import type { Case, CaseEntry, Highlight, KnobValues, RenderTarget, Tour } from "./case";
 import { isBenchmarkable, isMapped, isPosable, isResettable, RENDER_SCALE_KEY } from "./case";
 import { arbitrate } from "./arbitrate";
 import { loadKeyboardLayout, type Trigger } from "./bindings";
 import { CaseHost, type Running } from "./case-host";
 import { CommandBar } from "./command-bar";
+import { Compositor, OffscreenTarget } from "./compositor";
 import { FpsOverlay } from "./fps";
 import { Gallery } from "./gallery";
 import { GpuSurface } from "./gpu";
 import { Hud } from "./hud";
 import { Input } from "./input";
 import { KnobPanel } from "./knob-panel";
+import { PaneLabels } from "./pane-labels";
 import { prefs } from "./prefs";
 import { settings } from "./settings";
+import { splitRects } from "./split";
 import { TourPlayer } from "./tour-player";
 import {
   decodeKnobs,
@@ -25,6 +28,12 @@ import {
 /** True with `?dev` in the page URL: developer cases are listed and the frame rate shown. */
 export function devMode(): boolean {
   return new URLSearchParams(location.search).has("dev");
+}
+
+/** A world's render-resolution scale knob (Quality folder), 1 when it has none. */
+function renderScale(r: Running): number {
+  const v = r.values[RENDER_SCALE_KEY];
+  return typeof v === "number" ? v : 1;
 }
 
 /** Phone-sized screens: the map opens as a sheet, only on request. */
@@ -51,14 +60,19 @@ interface IntentRules {
   readonly about: boolean;
   readonly presets: boolean;
   readonly keepsTour: boolean;
+  /**
+   * The second pane of a comparison: "follow" the link (open it if the link has `vs`, else
+   * close it), "keep" it, or "close" it.
+   */
+  readonly compare: "follow" | "keep" | "close";
 }
 
 const INTENTS: Record<Intent, IntentRules> = {
-  boot: { push: false, about: true, presets: false, keepsTour: false },
-  panel: { push: true, about: true, presets: false, keepsTour: false },
-  tile: { push: true, about: true, presets: true, keepsTour: false },
-  link: { push: false, about: true, presets: false, keepsTour: false },
-  tour: { push: true, about: false, presets: true, keepsTour: true },
+  boot: { push: false, about: true, presets: false, keepsTour: false, compare: "follow" },
+  panel: { push: true, about: true, presets: false, keepsTour: false, compare: "keep" },
+  tile: { push: true, about: true, presets: true, keepsTour: false, compare: "keep" },
+  link: { push: false, about: true, presets: false, keepsTour: false, compare: "follow" },
+  tour: { push: true, about: false, presets: true, keepsTour: true, compare: "close" },
 };
 
 /**
@@ -67,7 +81,14 @@ const INTENTS: Record<Intent, IntentRules> = {
  * arbitration in `arbitrate`, links in `url-state`; this class only connects them.
  */
 export class App {
-  private readonly host: CaseHost;
+  /** The world the panel sets (the left or top pane when comparing). */
+  private host: CaseHost;
+  /** The second world of a side-by-side comparison; idle when there is none. */
+  private other: CaseHost;
+  /** Split screen: each pane draws offscreen, the compositor puts them on the canvas. */
+  private readonly paneTargets: [OffscreenTarget, OffscreenTarget];
+  private compositor?: Compositor;
+  private readonly paneLabels: PaneLabels;
   private panel?: KnobPanel;
   /** Knob values of cases left earlier, so coming back to a case keeps its settings. */
   private readonly remembered = new Map<string, KnobValues>();
@@ -112,9 +133,17 @@ export class App {
       gallery: HTMLElement;
       tour: HTMLElement;
       commands: HTMLElement;
+      panes: HTMLElement;
     },
   ) {
-    this.host = new CaseHost({ gpu, settings }, () => new Promise((r) => requestAnimationFrame(r)));
+    const nextFrame = (): Promise<unknown> => new Promise((r) => requestAnimationFrame(r));
+    this.host = new CaseHost({ gpu, settings }, nextFrame);
+    this.other = new CaseHost({ gpu, settings }, nextFrame);
+    this.paneTargets = [new OffscreenTarget(gpu), new OffscreenTarget(gpu)];
+    this.paneLabels = new PaneLabels(ui.panes, {
+      swap: () => this.swapPanes(),
+      close: () => this.closeCompare(),
+    });
     this.gallery = new Gallery(
       ui.gallery,
       cases,
@@ -184,18 +213,108 @@ export class App {
         if (this.hud.aboutOpen) this.hud.closeAbout(r.entry.id);
         else this.showAbout(r, true);
       },
-      reset: (r) => this.reset(r.instance),
+      reset: (r) => {
+        this.reset(r.instance);
+        const o = this.other.running;
+        if (o) this.reset(o.instance);
+      },
       copyLink: () => this.copyLink(),
       gallery: (r) => {
         if (this.gallery.isOpen) this.gallery.close();
         else this.gallery.open(r.entry.id, devMode());
       },
       benchmark: (r) => this.startBenchmark(r.instance),
+      compare: (r) => {
+        if (this.comparing) return this.closeCompare();
+        if (this.gallery.isOpen) this.gallery.close();
+        this.gallery.open(r.entry.id, devMode(), false, {
+          title: `Compare ${r.entry.title} with…`,
+          onPick: (id, p) => void this.openCompare(id, new URLSearchParams(p), "tile"),
+        });
+      },
     };
   }
 
   private get running(): Running | undefined {
     return this.host.running;
+  }
+
+  private get comparing(): boolean {
+    return this.other.running !== undefined;
+  }
+
+  /**
+   * Opens `id` as the second pane, beside the running world. Both follow the same controls;
+   * the panel keeps setting the first.
+   */
+  private async openCompare(
+    id: string,
+    params: URLSearchParams,
+    intent: "tile" | "link",
+  ): Promise<void> {
+    const entry = this.cases.find((c) => c.id === id);
+    if (!entry) return;
+    this.attract = false;
+    this.tour.stop(true);
+    this.showLoading(`Loading ${entry.title}…`);
+    const was = this.other.running;
+    if (was) this.remembered.set(was.entry.id, { ...was.values });
+    const result = await this.other.load(
+      entry,
+      (instance) =>
+        intent === "tile"
+          ? { ...decodeKnobsWithPresets(params, instance.knobs) }
+          : decodeKnobs(params, instance.knobs),
+      params.get("at") ?? undefined,
+    );
+    if (result.kind === "superseded") return;
+    this.showLoading();
+    if (result.kind === "failed") {
+      const why = result.error instanceof Error ? result.error.message : String(result.error);
+      this.notify(`Could not open ${entry.title}: ${why}`);
+      return;
+    }
+    if (!result.poseOk) this.poseRefused();
+    this.writeUrl(intent === "tile");
+    if (intent === "tile")
+      this.notify("Both worlds follow your controls. ⇄ Swap lets the panel set the other.", 6);
+  }
+
+  /** Back to one world. */
+  private closeCompare(): void {
+    if (!this.comparing) return;
+    this.other.unload();
+    for (const t of this.paneTargets) t.dispose();
+    this.paneLabels.hide();
+    this.writeUrl();
+  }
+
+  /** The panel (and the map) move to the other world. */
+  private swapPanes(): void {
+    if (!this.comparing) return;
+    [this.host, this.other] = [this.other, this.host];
+    const r = this.running;
+    if (!r) return;
+    this.buildPanel(r);
+    this.diagramOn = mapDefault(r.instance);
+    this.diagramAge = 1;
+    this.hud.setStatus("");
+    this.writeUrl();
+  }
+
+  /** Applies a link's `vs` (second world) to the comparison. */
+  private followCompare(vs: string | null): void {
+    if (!vs) return this.closeCompare();
+    const p = readHash(vs);
+    const id = this.resolveId(p.get("case"));
+    const o = this.other.running;
+    if (!o || o.entry.id !== id) {
+      void this.openCompare(id, p, "link");
+      return;
+    }
+    Object.assign(o.values, decodeKnobs(p, o.instance.knobs));
+    const at = p.get("at");
+    if (at !== null && !this.applyPose(o.instance, at)) this.poseRefused();
   }
 
   async start(): Promise<void> {
@@ -232,6 +351,7 @@ export class App {
     }
     Object.assign(r.values, decodeKnobs(p, r.instance.knobs));
     this.panel?.refresh();
+    this.followCompare(p.get("vs"));
     const map = p.get("map");
     if (map) this.diagramOn = map === "1";
     const at = p.get("at");
@@ -317,6 +437,8 @@ export class App {
     this.diagramOn = map ? map === "1" : mapDefault(r.instance);
     this.diagramAge = 1;
     this.hud.setStatus("");
+    if (rules.compare === "close") this.closeCompare();
+    else if (rules.compare === "follow") this.followCompare(params?.get("vs") ?? null);
     this.writeUrl(rules.push);
     if (rules.about && !skipAbout) this.showAbout(r, false);
     this.ui.canvas.setAttribute("aria-label", `3D view: ${r.instance.about.title}`);
@@ -455,7 +577,72 @@ export class App {
       mapOn: this.diagramOn,
       mapOnStart: mapDefault(r.instance),
       pose: p,
+      vs: this.comparingWith(r, withPose || pose !== undefined),
     });
+  }
+
+  /** The second world's own hash (without `#`) for a link to `r`'s view, when comparing. */
+  private comparingWith(r: Running, withPose: boolean): string | undefined {
+    const o = this.other.running;
+    if (!o || r !== this.running) return undefined;
+    const p =
+      withPose && isPosable(o.instance)
+        ? encodePose(o.instance.poseVersion, o.instance.getPose())
+        : undefined;
+    return hashFor({
+      caseId: o.entry.id,
+      defs: o.instance.knobs,
+      values: o.values,
+      mapOn: false,
+      mapOnStart: false,
+      pose: p,
+    }).slice(1);
+  }
+
+  /** Challenges reached by the viewer count; the tour's and attract autopilot's do not. */
+  private credit(r: Running, reached: readonly string[]): void {
+    if (this.tour.active || this.attract) return;
+    for (const id of reached) {
+      const c = r.entry.challenges?.find((x) => x.id === id);
+      if (c && this.hud.complete(r.entry.id, id)) this.notify(`✓ Challenge complete: ${c.text}`, 5);
+    }
+  }
+
+  /**
+   * Split screen: each world draws into its own offscreen target at its own render scale, as
+   * if it had the screen to itself; the compositor then puts the pictures side by side (rows
+   * on a tall screen). Returns the first pane's target, for the fps readout.
+   */
+  private renderPanes(encoder: GPUCommandEncoder, panes: readonly Running[]): RenderTarget {
+    const canvas = this.gpu.acquireCanvas();
+    const cssToPx = canvas.width / Math.max(1, this.ui.canvas.clientWidth);
+    const rects = splitRects(canvas.width, canvas.height, panes.length, Math.round(2 * cssToPx));
+    let first: RenderTarget | undefined;
+    panes.forEach((p, i) => {
+      const s = renderScale(p);
+      const [, , w, h] = rects[i];
+      const t = this.paneTargets[i].target(
+        w * s,
+        h * s,
+        i === 0 ? this.gpu.timer.writes() : undefined,
+      );
+      p.instance.render(encoder, t);
+      first ??= t;
+    });
+    this.compositor ??= new Compositor(this.gpu);
+    this.compositor.draw(
+      encoder,
+      canvas.view,
+      panes.map((_, i) => ({ texture: this.paneTargets[i].texture!, rect: rects[i] })),
+    );
+    this.paneLabels.update(
+      panes.map((p, i) => ({
+        title: p.entry.title,
+        status: i === 0 ? "" : (p.instance.status?.() ?? ""),
+        rect: rects[i].map((v) => v / cssToPx) as unknown as [number, number, number, number],
+      })),
+    );
+    return first!;
   }
 
   private frame = (now: number): void => {
@@ -500,20 +687,16 @@ export class App {
     }
     if (!r) return;
     const inst = r.instance;
-    const scale =
-      typeof r.values[RENDER_SCALE_KEY] === "number" ? (r.values[RENDER_SCALE_KEY] as number) : 1;
+    // The second world of a comparison follows the same controls.
+    const o = this.other.running;
     inst.update(dt, input, r.values);
+    o?.instance.update(dt, input, o.values);
     for (const e of inst.events?.() ?? []) this.notify(e, 5);
-    // Achievements count only when the viewer is flying, not the tour or attract autopilot.
+    for (const e of o?.instance.events?.() ?? []) this.notify(`${o!.entry.title}: ${e}`, 5);
     const reached = inst.achieved?.() ?? [];
     if (this.tour.active) this.tour.observe(reached);
-    if (!this.tour.active && !this.attract) {
-      for (const id of reached) {
-        const c = r.entry.challenges?.find((x) => x.id === id);
-        if (c && this.hud.complete(r.entry.id, id))
-          this.notify(`✓ Challenge complete: ${c.text}`, 5);
-      }
-    }
+    this.credit(r, reached);
+    if (o) this.credit(o, o.instance.achieved?.() ?? []);
     this.hud.setStatus(inst.status?.() ?? "", inst.progress?.());
     this.hud.setObjective(r.entry.id, r.entry.challenges ?? []);
     this.hud.update(dt, inst.controls(), input.pointerLocked, a.userMoved);
@@ -522,6 +705,7 @@ export class App {
       mapOn: this.diagramOn,
       reset: isResettable(inst),
       helpOpen: this.hud.helpOpen,
+      comparing: o !== undefined,
       keyboard: !Input.touchFirst,
     });
     // Bottom-zone slots: the tour box takes the status line's place; the status line docks
@@ -529,9 +713,9 @@ export class App {
     const body = document.body.classList;
     body.toggle("touring", this.tour.active);
     body.toggle("map-open", this.diagramOn && isMapped(inst));
-    const target = this.gpu.acquire(scale);
     const encoder = this.gpu.device.createCommandEncoder();
-    inst.render(encoder, target);
+    const target = o ? this.renderPanes(encoder, [r, o]) : this.gpu.acquire(renderScale(r));
+    if (!o) inst.render(encoder, target);
     this.gpu.timer.resolve(encoder);
     this.gpu.device.queue.submit([encoder.finish()]);
     this.gpu.timer.collect();
