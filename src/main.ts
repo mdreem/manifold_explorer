@@ -1,6 +1,6 @@
 import { cases } from "./cases";
 import { App } from "./shell/app";
-import { GpuSurface } from "./shell/gpu";
+import { GpuSurface, NoWebGpuError } from "./shell/gpu";
 
 function byId(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -13,7 +13,14 @@ async function main(): Promise<void> {
   try {
     const gpu = await GpuSurface.create(canvas);
     gpu.device.lost.then((info) => {
-      if (info.reason !== "destroyed") showError(`The GPU device was lost: ${info.message}`);
+      if (info.reason !== "destroyed") {
+        showError(
+          "The graphics card stopped responding",
+          `The browser reported: ${info.message || "device lost"}. This can happen after a driver ` +
+            "update, when the computer sleeps, or when a frame takes too long. Reloading usually helps.",
+          true,
+        );
+      }
     });
     await new App(gpu, cases, {
       canvas,
@@ -21,31 +28,47 @@ async function main(): Promise<void> {
       fps: byId("fps"),
       help: byId("help"),
       diagram: byId("diagram") as HTMLCanvasElement,
+      loading: byId("loading"),
+      notice: byId("notice"),
     }).start();
   } catch (e) {
-    showError(e instanceof Error ? e.message : String(e));
+    const message = e instanceof Error ? e.message : String(e);
+    if (e instanceof NoWebGpuError) showError("WebGPU is not available", message, false, true);
+    else showError("Something went wrong", message, true);
     throw e;
   }
 }
 
-function showError(message: string): void {
+function showError(title: string, message: string, reload: boolean, browsers = false): void {
   const el = byId("error");
   el.replaceChildren();
+  byId("loading").hidden = true;
   const box = document.createElement("div");
   box.className = "error-box";
   const h = document.createElement("h1");
-  h.textContent = "WebGPU is not available";
+  h.textContent = title;
   const p1 = document.createElement("p");
   p1.textContent = message;
+  box.append(h, p1);
+  if (reload) {
+    const b = document.createElement("button");
+    b.textContent = "Reload";
+    b.addEventListener("click", () => location.reload());
+    box.append(b);
+  }
+  if (browsers) box.append(browserNote());
+  el.append(box);
+  el.hidden = false;
+}
+
+function browserNote(): HTMLElement {
   const p2 = document.createElement("p");
   p2.innerHTML =
     "Manifold Explorer renders with WebGPU. It runs in current Chrome and Edge (Windows, macOS, " +
     "ChromeOS, Android 12+), Safari 26+ and Firefox 141+ on Windows. Firefox on Linux and many " +
     "older Android devices do not support it yet. " +
     '<a href="https://caniuse.com/webgpu" target="_blank" rel="noopener">Browser support table</a>.';
-  box.append(h, p1, p2);
-  el.append(box);
-  el.hidden = false;
+  return p2;
 }
 
 void main();

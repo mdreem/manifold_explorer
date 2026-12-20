@@ -134,7 +134,7 @@ export class ThurstonCase implements Case {
   ];
   readonly help =
     "Click to capture the mouse, Esc to release.\n" +
-    "W/S/A/D/Space/C fly · mouse or arrow keys look · Q/E roll · Shift boost · B benchmark view\n" +
+    "W/S/A/D/Space/C fly · mouse or arrow keys look · Q/E roll · Shift boost\n" +
     "Nil twists as you move sideways; Sol stretches one way and squeezes the other.";
 
   private gpu?: Gpu;

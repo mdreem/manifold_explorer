@@ -227,7 +227,7 @@ export class BlackHoleCase implements Case {
   readonly help =
     "Click to capture the mouse, Esc to release.\n" +
     "Hover: W/S/A/D/Space/C move the observer · Free fall: they fire thrusters\n" +
-    "Mouse or arrow keys look · Q/E roll · Shift boost · B benchmark view\n" +
+    "Mouse or arrow keys look · Q/E roll · Shift boost\n" +
     "Shadow edge of a Schwarzschild hole: impact parameter √27 M ≈ 5.2 M.";
 
   private gpu?: Gpu;

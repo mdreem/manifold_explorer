@@ -141,7 +141,7 @@ export class WormholeCase implements Case {
   ];
   readonly help =
     "Click to capture the mouse, Esc to release.\n" +
-    "W/S/A/D/Space/C fly · mouse or arrow keys look · Q/E roll · Shift boost · B benchmark view\n" +
+    "W/S/A/D/Space/C fly · mouse or arrow keys look · Q/E roll · Shift boost\n" +
     "The throat leads to a second universe with a warmer sky: fly through and look back.";
 
   private gpu?: Gpu;

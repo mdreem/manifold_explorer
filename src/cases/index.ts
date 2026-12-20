@@ -19,5 +19,5 @@ export const cases: readonly CaseEntry[] = [
   { id: "black-hole", title: "Black hole / compact star", create: () => new BlackHoleCase() },
   { id: "wormhole", title: "Wormhole", create: () => new WormholeCase() },
   { id: "thurston", title: "Nil and Sol", create: () => new ThurstonCase() },
-  { id: "test", title: "Test pattern", create: () => new TestCase() },
+  { id: "test", title: "Test pattern", create: () => new TestCase(), dev: true },
 ];

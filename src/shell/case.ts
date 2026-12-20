@@ -8,6 +8,8 @@ interface KnobBase {
   readonly folder?: string;
   /** Shown only when this returns true for the current values (e.g. only for one scene). */
   readonly visible?: (values: KnobValues) => boolean;
+  /** A developer tool (export, test settings): shown in the collapsed "Developer" folder. */
+  readonly dev?: boolean;
 }
 
 type KnobKind =
@@ -94,6 +96,8 @@ export interface CaseEntry {
   readonly id: string;
   readonly title: string;
   readonly create: () => Case;
+  /** Developer-only case (e.g. the test pattern): listed only with `?dev` in the URL. */
+  readonly dev?: boolean;
 }
 
 export function knobDefaults(knobs: readonly KnobDef[]): KnobValues {

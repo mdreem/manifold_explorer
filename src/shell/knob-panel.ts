@@ -2,6 +2,8 @@ import type { BladeApi } from "@tweakpane/core";
 import { type FolderApi, Pane } from "tweakpane";
 import type { KnobDef, KnobValues } from "./case";
 
+const DEV_FOLDER = "Developer";
+
 /**
  * Tweakpane panel generated from a case's knob list. Edits the `values` object in place and
  * reports every change, so the shell can write the URL.
@@ -24,18 +26,23 @@ export class KnobPanel {
       onButton: (key: string) => void;
       onBenchmark?: () => void;
       onDiagram?: () => void;
+      /** The "Show frame rate" developer toggle; `showFps` is its current state. */
+      onFps: (on: boolean) => void;
+      showFps: boolean;
     },
   ) {
     this.pane = new Pane({ container, title });
+    // After picking from a dropdown, give the keyboard back to the view, so W/A/S/D fly
+    // instead of choosing an entry by its first letter.
+    container.addEventListener("change", () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
     const caseHolder = { case: currentCase };
     this.pane
-      .addBinding(caseHolder, "case", { label: "Case", options: caseOptions })
+      .addBinding(caseHolder, "case", { label: "World", options: caseOptions })
       .on("change", (e) => handlers.onCase(e.value));
-    if (handlers.onBenchmark) {
-      this.pane.addButton({ title: "Benchmark view (B)" }).on("click", handlers.onBenchmark);
-    }
     if (handlers.onDiagram) {
-      this.pane.addButton({ title: "Diagram (M)" }).on("click", handlers.onDiagram);
+      this.pane.addButton({ title: "Map (M)" }).on("click", handlers.onDiagram);
     }
     this.pane.addBlade({ view: "separator" });
 
@@ -55,11 +62,12 @@ export class KnobPanel {
     };
     for (const d of defs) {
       let parent: FolderApi | Pane = this.pane;
-      if (d.folder) {
-        let f = this.folders.get(d.folder);
+      const folder = d.dev ? DEV_FOLDER : d.folder;
+      if (folder) {
+        let f = this.folders.get(folder);
         if (!f) {
-          f = this.pane.addFolder({ title: d.folder, expanded: false });
-          this.folders.set(d.folder, f);
+          f = this.pane.addFolder({ title: folder, expanded: false });
+          this.folders.set(folder, f);
         }
         parent = f;
       }
@@ -85,6 +93,28 @@ export class KnobPanel {
       }
       this.controls.push({ def: d, api });
     }
+
+    // Developer tools last, collapsed: frame rate, benchmark view, plus any `dev` knobs above.
+    let dev = this.folders.get(DEV_FOLDER);
+    if (!dev) {
+      dev = this.pane.addFolder({ title: DEV_FOLDER, expanded: false });
+      this.folders.set(DEV_FOLDER, dev);
+    }
+    const fpsHolder = { fps: handlers.showFps };
+    dev
+      .addBinding(fpsHolder, "fps", { label: "Show frame rate" })
+      .on("change", (e) => handlers.onFps(e.value));
+    if (handlers.onBenchmark) {
+      dev.addButton({ title: "Benchmark view (B)" }).on("click", handlers.onBenchmark);
+    }
+    this.updateVisibility();
+  }
+
+  /** Shows values changed from outside the panel (a pasted link, a reset). */
+  refresh(): void {
+    this.applying = true;
+    this.pane.refresh();
+    this.applying = false;
     this.updateVisibility();
   }
 
@@ -98,7 +128,9 @@ export class KnobPanel {
       api.hidden = !visible;
       if (def.folder) shown.set(def.folder, (shown.get(def.folder) ?? false) || visible);
     }
-    for (const [name, folder] of this.folders) folder.hidden = !shown.get(name);
+    for (const [name, folder] of this.folders) {
+      folder.hidden = name !== DEV_FOLDER && !shown.get(name);
+    }
   }
 
   dispose(): void {

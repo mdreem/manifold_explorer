@@ -192,12 +192,12 @@ export class S3FlightCase implements Case {
       default: 800,
     },
     { kind: "button", key: "reset", label: "Back to start" },
-    { kind: "button", key: "export", label: "Export view for gr_raytracer" },
+    { kind: "button", key: "export", label: "Export view for gr_raytracer", dev: true },
   ];
   readonly help =
     "Click to capture the mouse, Esc to release.\n" +
     "W/S forward/back · A/D strafe · Space/C up/down · Q/E roll\n" +
-    "Mouse or arrow keys look · Shift boost · B benchmark view\n" +
+    "Mouse or arrow keys look · Shift boost\n" +
     "Fly 2πR in one direction and you are back where you started.";
 
   private renderer?: CurvedRenderer;
