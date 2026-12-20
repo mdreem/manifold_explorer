@@ -1,3 +1,4 @@
+import { storage } from "./storage";
 import type { CaseEntry, Highlight, Tour } from "./case";
 
 const VISITED_KEY = "manifold-explorer.visited";
@@ -37,6 +38,7 @@ export class Gallery {
     private readonly onPick: (caseId: string, params: Record<string, string>) => void,
     private readonly tours: readonly Tour[] = [],
     private readonly onTour: (tour: Tour) => void = () => {},
+    private readonly onClose: (picked: boolean) => void = () => {},
   ) {
     root.addEventListener("click", (e) => {
       if (e.target === root) this.close();
@@ -48,8 +50,8 @@ export class Gallery {
 
   /** True the very first time the app is opened in this browser (no link, no visit). */
   static firstVisit(): boolean {
-    const first = localStorage.getItem(VISITED_KEY) !== "1";
-    localStorage.setItem(VISITED_KEY, "1");
+    const first = storage.get(VISITED_KEY) !== "1";
+    storage.set(VISITED_KEY, "1");
     return first;
   }
 
@@ -58,6 +60,8 @@ export class Gallery {
   }
 
   open(currentId: string, dev: boolean): void {
+    // The gallery needs the mouse.
+    if (document.pointerLockElement) document.exitPointerLock();
     const tiles: Tile[] = [];
     for (const c of this.cases) {
       if (c.dev && !dev) continue;
@@ -100,7 +104,7 @@ export class Gallery {
         const b = tile(t.caseId, t.title, t.blurb, "Tour");
         b.classList.add("tour");
         b.addEventListener("click", () => {
-          this.close();
+          this.close(true);
           this.onTour(t);
         });
         grid.append(b);
@@ -117,7 +121,7 @@ export class Gallery {
         if (t.caseId === currentId && !t.highlight) b.classList.add("current");
         if (t.highlight) b.classList.add("highlight");
         b.addEventListener("click", () => {
-          this.close();
+          this.close(t.caseId !== currentId || t.highlight);
           this.onPick(t.caseId, t.params);
         });
         grid.append(b);
@@ -133,8 +137,10 @@ export class Gallery {
     });
   }
 
-  close(): void {
+  close(picked = false): void {
+    if (this.root.hidden) return;
     this.root.hidden = true;
+    this.onClose(picked);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 }

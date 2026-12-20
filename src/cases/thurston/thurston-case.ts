@@ -241,9 +241,10 @@ export class ThurstonCase implements Case {
       u0[1] - dot(u0, b) * b[1],
       u0[2] - dot(u0, b) * b[2],
     ]);
-    this.p = v(0);
-    this.p = wrap(this.lattice(), this.p).p;
-    this.axes = [cross(u, b), u, b];
+    const axes: [Vec3, Vec3, Vec3] = [cross(u, b), u, b];
+    if (!axes.flat().every(Number.isFinite)) return false;
+    this.p = wrap(this.lattice(), v(0)).p;
+    this.axes = axes;
     return true;
   }
 

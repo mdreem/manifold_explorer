@@ -426,9 +426,15 @@ export class BlackHoleCase implements Case {
   setPose(pose: string): boolean {
     const xs = decodeNumbers(pose, 18);
     if (!xs) return false;
-    this.state = Float64Array.from(xs.slice(0, 8));
     // Right follows from up and back.
-    this.axes = orthonormalAxes(xs.slice(11, 14) as Vec3, xs.slice(14, 17) as Vec3);
+    const axes = orthonormalAxes(xs.slice(11, 14) as Vec3, xs.slice(14, 17) as Vec3);
+    if (!axes.flat().every(Number.isFinite)) return false;
+    // A pose at or inside the horizon (or the star) cannot be flown from.
+    const a = this.spin();
+    const rh = this.k.body === "star" ? (this.k.starRadius as number) : horizon(a);
+    if (!(field(a, xs[1], xs[2], xs[3]).r > rh * 1.05)) return false;
+    this.state = Float64Array.from(xs.slice(0, 8));
+    this.axes = axes;
     this.falling = xs[17] === 1;
     return true;
   }

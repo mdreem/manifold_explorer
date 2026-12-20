@@ -295,7 +295,9 @@ export class WormholeCase implements Case {
     const xs = decodeNumbers(pose, 13);
     if (!xs) return false;
     const v = (i: number): Vec3 => norm([xs[i], xs[i + 1], xs[i + 2]]);
-    this.ship = { l: xs[0], n: v(1), axes: orthonormalAxes(v(7), v(10)) };
+    const ship = { l: xs[0], n: v(1), axes: orthonormalAxes(v(7), v(10)) };
+    if (![...ship.n, ...ship.axes.flat()].every(Number.isFinite)) return false;
+    this.ship = ship;
     this.velocity = [0, 0, 0];
     this.side = xs[0] >= 0 ? 1 : -1;
     return true;

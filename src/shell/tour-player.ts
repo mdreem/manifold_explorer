@@ -23,6 +23,8 @@ export class TourPlayer {
   }
 
   start(tour: Tour): void {
+    // The tour's buttons need the mouse.
+    if (document.pointerLockElement) document.exitPointerLock();
     this.tour = tour;
     this.enter(0);
   }
@@ -55,6 +57,7 @@ export class TourPlayer {
     head.textContent = `${tour.title} · ${i + 1} / ${tour.steps.length}`;
     const text = document.createElement("p");
     text.textContent = s.caption;
+    box.setAttribute("aria-live", "polite");
     const buttons = document.createElement("div");
     buttons.className = "tour-buttons";
     const next = document.createElement("button");

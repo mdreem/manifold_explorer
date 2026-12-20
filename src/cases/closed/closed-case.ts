@@ -394,10 +394,9 @@ export class ClosedCase implements Case {
   setPose(pose: string): boolean {
     const xs = decodeNumbers(pose, 16);
     if (!xs || !this.quotient) return false;
-    this.camera = wrap(
-      this.quotient,
-      this.quotient.space.reorthonormalize(Float64Array.from(xs)),
-    ).frame;
+    const frame = this.quotient.space.reorthonormalize(Float64Array.from(xs));
+    if (!frame.every(Number.isFinite)) return false;
+    this.camera = wrap(this.quotient, frame).frame;
     this.velocity = [0, 0, 0];
     return true;
   }
