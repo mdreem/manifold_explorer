@@ -111,3 +111,59 @@ export function rotationTowards(d: readonly number[]): Mat4 {
   );
   return fromColumns(x, y, z, vec4(0, 0, 0, 1));
 }
+
+/**
+ * The tangent vector at the origin whose exponential is p (the logarithm map), in model
+ * units: the direction of p from the origin times its geodesic distance.
+ */
+export function logFromOrigin(space: Space, p: Vec4): [number, number, number] {
+  const d = space.distanceFromOrigin(p);
+  const n = Math.hypot(p[0], p[1], p[2]);
+  if (n < 1e-15) return [0, 0, 0];
+  return [(p[0] / n) * d, (p[1] / n) * d, (p[2] / n) * d];
+}
+
+/** The isometry sliding the origin to p along the geodesic between them (no twist). */
+export function translationTo(space: Space, p: Vec4): Mat4 {
+  const [x, y, z] = logFromOrigin(space, p);
+  return space.translation(x, y, z);
+}
+
+/** A space of curvature K (1/m²) and its metres per model unit. */
+export interface ScaledSpace {
+  readonly space: Space;
+  /** Metres per model unit: the curvature radius 1/√|K|, or 1 for flat space. */
+  readonly unit: number;
+  /** Sectional curvature in 1/m². */
+  readonly K: number;
+}
+
+/** Below this |K| (1/m²) the space is drawn as flat: the curvature radius exceeds 100 m. */
+export const FLAT_BELOW = 1e-4;
+
+/**
+ * One family of spaces for every curvature K, from H³ through E³ to S³ (a κ-parameterised
+ * model). Each member is the unit space of its sign with lengths divided by the curvature
+ * radius, so a scene measured in metres changes continuously with K: as K → 0 the radius
+ * grows without bound and both curved spaces approach flat space.
+ */
+export function spaceOfCurvature(K: number): ScaledSpace {
+  if (Math.abs(K) < FLAT_BELOW) return { space: FLAT, unit: 1, K };
+  return { space: K > 0 ? SPHERICAL : HYPERBOLIC, unit: 1 / Math.sqrt(Math.abs(K)), K };
+}
+
+/** Geodesic distance in metres between the points at metre offsets a and b from the origin. */
+export function distanceBetween(
+  s: ScaledSpace,
+  a: readonly number[],
+  b: readonly number[],
+): number {
+  const u = s.unit;
+  const p = s.space.exp(a[0] / u, a[1] / u, a[2] / u);
+  const q = s.space.exp(b[0] / u, b[1] / u, b[2] / u);
+  const back = s.space.inverse(translationTo(s.space, p));
+  const m = new Float64Array(4);
+  for (let r = 0; r < 4; r++)
+    m[r] = back[r] * q[0] + back[4 + r] * q[1] + back[8 + r] * q[2] + back[12 + r] * q[3];
+  return s.space.distanceFromOrigin(m) * u;
+}

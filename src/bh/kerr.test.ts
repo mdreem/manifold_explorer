@@ -159,3 +159,36 @@ describe("Kerr–Schild geodesics", () => {
     for (const a of [0.5, 0.99]) expect(pageThorneFlux(a, isco(a) + 1)).toBeGreaterThan(0);
   });
 });
+
+describe("observerSpeed", () => {
+  it("is 0 for the static observer and matches the boost against it", async () => {
+    const { boostFrame } = await import("../math/boost");
+    const { observerSpeed } = await import("./kerr");
+    const a = 0.7;
+    const pos = [0, 9, 2, -3];
+    const u = staticVelocity(a, pos[1], pos[2], pos[3]);
+    expect(observerSpeed(a, pos, u).beta).toBeCloseTo(0, 9);
+    const e = tetrad(a, pos, u, [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ]);
+    const moved = boostFrame(e, [0.2, 0.9, -0.4], 0.8);
+    const s = observerSpeed(a, pos, moved[0]);
+    expect(s.reference).toBe("static");
+    expect(s.beta).toBeCloseTo(0.8, 9);
+  });
+
+  it("uses the time-slice observer inside the horizon and gives 0 for it", async () => {
+    const { observerSpeed } = await import("./kerr");
+    const pos = [0, 1.2, 0, 0]; // Schwarzschild, r = 1.2 M < 2 M
+    const f = 2 / 1.2;
+    // n^μ = g^μν n_ν with n_ν = (−α, 0, 0, 0), α = (1 + f)^(−½): n = α (1 + f, −f l).
+    const al = 1 / Math.sqrt(1 + f);
+    const n = [al * (1 + f), -al * f, 0, 0];
+    expect(dot(metric(0, 1.2, 0, 0), n, n)).toBeCloseTo(-1, 9);
+    const s = observerSpeed(0, pos, n);
+    expect(s.reference).toBe("slice");
+    expect(s.beta).toBeCloseTo(0, 6);
+  });
+});

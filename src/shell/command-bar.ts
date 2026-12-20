@@ -9,6 +9,8 @@ export interface CommandState {
   readonly reset: boolean;
   /** The controls legend is expanded. */
   readonly helpOpen: boolean;
+  /** Two worlds are showing side by side. */
+  readonly comparing: boolean;
   /** A keyboard is the main input (not a touch screen). */
   readonly keyboard: boolean;
 }
@@ -28,6 +30,7 @@ const COMMANDS: readonly Command[] = [
   { trigger: "about", icon: "ⓘ", label: "About" },
   { trigger: "map", icon: "◎", label: "Map", when: (s) => s.map, pressed: (s) => s.mapOn },
   { trigger: "reset", icon: "↺", label: "Restart", when: (s) => s.reset },
+  { trigger: "compare", icon: "◫", label: "Compare", pressed: (s) => s.comparing },
   { trigger: "copyLink", icon: "⤴", label: "Share" },
   // The keyboard legend; touch screens have no keys to list.
   {
