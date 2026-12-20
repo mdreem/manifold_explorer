@@ -389,7 +389,6 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   if (SCHWARZSCHILD && (P.body.y > 0.0 || dot(x, x) > 2.05 * 2.05)) {
     return shade(trace_schwarzschild(x, p, g_sky, boost_d));
   }
-  }
   let rh = P.body.x;
   let surface = P.body.y;
   let max_steps = i32(P.steps.x);
