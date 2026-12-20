@@ -29,7 +29,9 @@ if (process.env.HELDOUT === "1") VIEWS.splice(0, VIEWS.length, ...HELDOUT);
 // instead of the usual escape radius. Cached per shader text.
 const REF_SHADER = fs
   .readFileSync(new URL("../src/bh/wgsl/kerr.wgsl", import.meta.url), "utf8")
-  .replace("let esc = P.steps.z;", "let esc = 3000.0;");
+  .replace("let esc = P.steps.z;", "let esc = 3000.0;")
+  // The reference traces a = 0 with the general 3D integrator too, not the Binet fast path.
+  .replace("if (SCHWARZSCHILD && (P.body.y", "if (false && (P.body.y");
 const REF_DIR = `/tmp/bh-ref-${createHash("sha1").update(REF_SHADER).digest("hex").slice(0, 8)}${process.env.HELDOUT === "1" ? "-heldout" : ""}`;
 
 export async function reference(run) {
