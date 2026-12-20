@@ -29,9 +29,12 @@ import type {
 import { drawBhDiagram } from "./diagram";
 import { boostFrame } from "../../math/boost";
 import { boostKnobs, boostStatus } from "../observer-boost";
-import { FixedStep } from "../../shell/fixed-step";
+import { substeps } from "../../shell/fixed-step";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import type { InputFrame } from "../../shell/input";
+
+/** Longest ship integration step, in seconds of real time. */
+const SIM_STEP = 1 / 120;
 
 const DISC_SAMPLES = 256;
 
@@ -288,7 +291,6 @@ export class BlackHoleCase implements Case {
     [0, 1, 0],
     [0, 0, 1],
   ];
-  private readonly sim = new FixedStep(1 / 120);
   private discKey = "";
   private time = 0;
   private started = false;
@@ -515,7 +517,9 @@ export class BlackHoleCase implements Case {
     const rh = k.body === "star" ? (k.starRadius as number) : horizon(a);
     if (k.motion === "fall" || this.falling) {
       const tau = k.timeScale as number;
-      this.sim.advance(dt, (h) => {
+      // Exactly dt per frame: with a fixed 1/120 s step the ship lags the frame by up to one
+      // step, and on a fast orbit (r = 4 M turns the view ~90°/s) uneven frames then judder.
+      substeps(dt, SIM_STEP, (h) => {
         const e = this.frame();
         // Thrust: proper acceleration along the ship's axes (0.02 M⁻¹ per unit of the knob).
         const acc = [0, 1, 2, 3].map(

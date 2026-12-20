@@ -19,3 +19,14 @@ export class FixedStep {
     return this.acc / this.step;
   }
 }
+
+/**
+ * Advances by exactly `dt` (capped at `maxDt`, e.g. after a stalled tab) in equal substeps of at
+ * most `maxH`. Unlike FixedStep, the state always matches the frame's time, so fast motion stays
+ * smooth when frame times vary; use it for integrators that take any step size (RK4).
+ */
+export function substeps(dt: number, maxH: number, tick: (h: number) => void, maxDt = 0.25): void {
+  const t = Math.min(Math.max(dt, 0), maxDt);
+  const n = Math.ceil(t / maxH - 1e-9);
+  for (let i = 0; i < n; i++) tick(t / n);
+}
