@@ -1,3 +1,4 @@
+import { storage } from "./storage";
 /**
  * The viewer's own preferences, the same in every world and kept in this browser (not in
  * links, which describe a view, not a person).
@@ -20,7 +21,7 @@ function load(): Settings {
       typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches,
   };
   try {
-    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(KEY);
+    const raw = storage.get(KEY);
     if (!raw) return defaults;
     const s = JSON.parse(raw) as Partial<Settings>;
     return {
@@ -39,5 +40,5 @@ function load(): Settings {
 export const settings: Settings = load();
 
 export function saveSettings(): void {
-  localStorage.setItem(KEY, JSON.stringify(settings));
+  storage.set(KEY, JSON.stringify(settings));
 }

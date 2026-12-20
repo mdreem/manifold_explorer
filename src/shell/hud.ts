@@ -1,3 +1,5 @@
+import { Input } from "./input";
+import { storage } from "./storage";
 import { type Action, capsFor, keyLabel } from "./bindings";
 import { type About, type ControlLine, type ControlSet, MODE_LABEL } from "./controls";
 
@@ -36,7 +38,7 @@ export class Hud {
   private legendKey = "";
   private locked = false;
   private lockedFor = 0;
-  private hidden = localStorage.getItem(HIDE_KEY) === "1";
+  private hidden = storage.get(HIDE_KEY) === "1";
 
   constructor(
     private readonly ui: {
@@ -109,7 +111,7 @@ export class Hud {
   toggleHidden(): void {
     this.hidden = !this.hidden;
     this.ui.legend.hidden = this.hidden;
-    localStorage.setItem(HIDE_KEY, this.hidden ? "1" : "0");
+    storage.set(HIDE_KEY, this.hidden ? "1" : "0");
     if (this.hidden) this.notify(`Help hidden. Press ${keyLabel("KeyH")} to bring it back.`, 3);
   }
 
@@ -120,7 +122,8 @@ export class Hud {
     force = false,
     challenges: readonly { id: string; text: string }[] = [],
   ): void {
-    if (!force && localStorage.getItem(SEEN_KEY + caseId) === "1") return;
+    if (!force && storage.get(SEEN_KEY + caseId) === "1") return;
+    if (document.pointerLockElement) document.exitPointerLock();
     const card = this.ui.about;
     card.replaceChildren();
     const box = el("div", "about-box");
@@ -140,7 +143,7 @@ export class Hud {
       box.append(el("h3", undefined, "Challenges"));
       const ul = el("ul", "challenges");
       for (const c of challenges) {
-        const done = localStorage.getItem(`${DONE_KEY}${caseId}.${c.id}`) === "1";
+        const done = storage.get(`${DONE_KEY}${caseId}.${c.id}`) === "1";
         const li = el("li", done ? "done" : undefined, c.text);
         if (done) li.setAttribute("aria-label", `Done: ${c.text}`);
         ul.append(li);
@@ -152,7 +155,10 @@ export class Hud {
       this.closeAbout(caseId);
       this.onStart();
     });
-    const foot = el("p", "about-foot", `Press ${keyLabel("KeyI")} to see this again.`);
+    const again = Input.touchFirst
+      ? "Open the panel and tap “About this world” to see this again."
+      : `Press ${keyLabel("KeyI")} to see this again.`;
+    const foot = el("p", "about-foot", again);
     box.append(start, foot);
     card.append(box);
     card.hidden = false;
@@ -167,7 +173,7 @@ export class Hud {
   }
 
   closeAbout(caseId?: string): void {
-    if (caseId) localStorage.setItem(SEEN_KEY + caseId, "1");
+    if (caseId) storage.set(SEEN_KEY + caseId, "1");
     this.ui.about.hidden = true;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
@@ -175,8 +181,8 @@ export class Hud {
   /** Marks a challenge done; true if it was not done before. */
   complete(caseId: string, id: string): boolean {
     const key = `${DONE_KEY}${caseId}.${id}`;
-    if (localStorage.getItem(key) === "1") return false;
-    localStorage.setItem(key, "1");
+    if (storage.get(key) === "1") return false;
+    storage.set(key, "1");
     return true;
   }
 

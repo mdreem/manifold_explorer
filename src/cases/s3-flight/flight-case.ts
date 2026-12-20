@@ -401,7 +401,9 @@ export class S3FlightCase implements Case {
   setPose(pose: string): boolean {
     const xs = decodeNumbers(pose, 16);
     if (!xs) return false;
-    this.ship = S3.reorthonormalize(Float64Array.from(xs));
+    const ship = S3.reorthonormalize(Float64Array.from(xs));
+    if (!ship.every(Number.isFinite)) return false;
+    this.ship = ship;
     this.velocity = [0, 0, 0];
     return true;
   }

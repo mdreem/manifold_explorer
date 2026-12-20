@@ -344,7 +344,9 @@ export class S3WorldCase implements Case {
   setPose(pose: string): boolean {
     const fly = decodeNumbers(pose, 18);
     if (fly && fly[0] === 1) {
-      this.flightFrame = S3.reorthonormalize(Float64Array.from(fly.slice(1, 17)));
+      const f = S3.reorthonormalize(Float64Array.from(fly.slice(1, 17)));
+      if (!f.every(Number.isFinite)) return false;
+      this.flightFrame = f;
       this.flightVel = [0, 0, 0];
       this.flying = true;
       this.camPitch = Math.max(-0.5, Math.min(1.3, fly[17]));
@@ -356,6 +358,7 @@ export class S3WorldCase implements Case {
     const t0: [number, number, number] = [walk[4], walk[5], walk[6]];
     const d = t0[0] * u[0] + t0[1] * u[1] + t0[2] * u[2];
     const t = norm3([t0[0] - d * u[0], t0[1] - d * u[1], t0[2] - d * u[2]]);
+    if (![...u, ...t].every(Number.isFinite)) return false;
     this.player = { u, t, h: 0 };
     this.heightM = Math.max(0, walk[7]);
     this.vh = 0;
