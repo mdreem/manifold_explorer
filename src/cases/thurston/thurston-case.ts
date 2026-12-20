@@ -212,7 +212,7 @@ export class ThurstonCase implements Case {
     this.time += dt;
     const [yaw, pitch, roll] = input.look;
     let [r, u, b] = this.axes;
-    if (yaw) [b, r] = rotate(b, r, yaw);
+    if (yaw) [b, r] = rotate(b, r, -yaw);
     if (pitch) [b, u] = rotate(b, u, -pitch);
     if (roll) [u, r] = rotate(u, r, roll);
     b = norm(b);

@@ -399,7 +399,7 @@ export class BlackHoleCase implements Case {
     // Look: rotate the axes about each other.
     const [yaw, pitch, roll] = input.look;
     let [r, u, b] = this.axes;
-    if (yaw) [b, r] = rotate(b, r, yaw);
+    if (yaw) [b, r] = rotate(b, r, -yaw);
     if (pitch) [b, u] = rotate(b, u, -pitch);
     if (roll) [u, r] = rotate(u, r, roll);
     this.axes = [norm(r), norm(u), norm(b)];

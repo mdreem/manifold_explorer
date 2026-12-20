@@ -133,8 +133,12 @@ export function framePosition(f: S3Isometry): S3Point {
 export function lookAt(eye: S3Point, target: S3Point, upHint: Vec4): S3Isometry {
   const forward = normalize(log(eye, target));
   const back = scale(forward, -1);
-  let up = orthogonalize(upHint, eye, back);
-  if (length(up) < 1e-9) up = orthogonalize(vec4(1, 0.3, 0.2, 0.1), eye, back);
+  // Gram–Schmidt twice on a unit hint: one pass loses orthogonality when the hint is nearly
+  // along the gaze. A hint too short or too close to the gaze falls back to a fixed one.
+  const perp = (v: Vec4): Vec4 => orthogonalize(orthogonalize(v, eye, back), eye, back);
+  const n = length(upHint);
+  let up = n > 1e-100 ? perp(scale(upHint, 1 / n)) : vec4(0, 0, 0, 0);
+  if (length(up) < 1e-6) up = perp(vec4(1, 0.3, 0.2, 0.1));
   up = normalize(up);
   // det(right, up, back, eye) must be +1.
   let right = normalize(cross3(up, back, eye));
