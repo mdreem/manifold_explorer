@@ -4,12 +4,19 @@ import type { DiagramContext } from "../../shell/case";
 
 type Vec3 = [number, number, number];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (u: Vec3, v: Vec3): Vec3 => [
+  u[1] * v[2] - u[2] * v[1],
+  u[2] * v[0] - u[0] * v[2],
+  u[0] * v[1] - u[1] * v[0],
+];
 
 export interface WormholeDiagramState {
   shape: Shape;
   ship: Ship;
   fov: number;
   trail: readonly { l: number; n: Vec3 }[];
+  /** The planet, if shown: its centre's ℓ, direction and radius. */
+  object?: { l: number; m: Vec3; size: number };
 }
 
 /** The embedding height z(ℓ) = ∫ √(1 − r′²) dℓ of the equatorial slice, odd in ℓ. */
@@ -93,6 +100,8 @@ export function drawWormholeDiagram(d: DiagramContext, st: WormholeDiagramState)
 
   // --- Bottom: two discs, upper universe left, lower right.
   const R = Math.min(width / 4 - 10, (height - 175) / 2);
+  // Too short a map for the discs (a small window): keep the funnel, skip the rest.
+  if (R < 12) return;
   const cy = 165 + R;
   const centres: [number, number][] = [
     [width / 4, cy],
@@ -175,6 +184,20 @@ export function drawWormholeDiagram(d: DiagramContext, st: WormholeDiagramState)
     pen = true;
   }
   ctx.stroke();
+  // The planet, at its angle in this plane (it may lie off the plane: drawn hollow then).
+  if (st.object) {
+    const o = st.object;
+    const off = Math.abs(dot(o.m, cross(n, t)));
+    const q = at(o.l, Math.atan2(dot(o.m, t), dot(o.m, n)));
+    if (q) {
+      ctx.beginPath();
+      ctx.arc(...q, 5, 0, 2 * Math.PI);
+      ctx.strokeStyle = "#7fd8c8";
+      ctx.fillStyle = "#7fd8c8";
+      if (off * radius(s, o.l)[0] < o.size) ctx.fill();
+      else ctx.stroke();
+    }
+  }
   const ship = at(l0, 0);
   if (ship) {
     ctx.fillStyle = "#ff7a50";
