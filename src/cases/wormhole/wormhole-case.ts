@@ -245,7 +245,7 @@ export class WormholeCase implements Case {
     this.time += dt;
     const [yaw, pitch, roll] = input.look;
     let [r, u, b] = this.ship.axes;
-    if (yaw) [b, r] = rotate(b, r, yaw);
+    if (yaw) [b, r] = rotate(b, r, -yaw);
     if (pitch) [b, u] = rotate(b, u, -pitch);
     if (roll) [u, r] = rotate(u, r, roll);
     // Gram–Schmidt against drift.

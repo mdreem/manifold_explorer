@@ -470,15 +470,24 @@ export abstract class GroundWalkCase implements Case {
     const side = Math.min(width, height - 60) - 20;
     const x0 = (width - side) / 2,
       y0 = 28;
+    const pos = (m: Mat4): Vec4 => [m[12], m[13], m[14], m[15]] as unknown as Vec4;
+    const f = this.player.frame;
+    const step = 0.05 * w.size;
+    const at = (x: number, z: number) =>
+      w.coords(pos(multiply(f, w.surface.space.translation(x, 0, z))));
+    // Seen from above, your right lies clockwise of where you face. The flat coordinates of
+    // some floors come out seen from below; mirror those, or a right turn shows as a left one.
+    const [p0, ahead, right] = [at(0, 0), at(0, -step), at(step, 0)];
+    const turn = (ahead[0] - p0[0]) * (right[1] - p0[1]) - (ahead[1] - p0[1]) * (right[0] - p0[0]);
+    const sx = turn < 0 ? -1 : 1;
     const toScreen = (c: [number, number]): [number, number] => [
-      x0 + (c[0] / w.size + 0.5) * side,
+      x0 + ((sx * c[0]) / w.size + 0.5) * side,
       y0 + (c[1] / w.size + 0.5) * side,
     ];
     ctx.fillStyle = "#0b0f1a";
     ctx.strokeStyle = "#3a4660";
     ctx.fillRect(x0, y0, side, side);
     ctx.strokeRect(x0, y0, side, side);
-    const pos = (m: Mat4): Vec4 => [m[12], m[13], m[14], m[15]] as unknown as Vec4;
     for (const a of this.agents) {
       const [x, y] = toScreen(w.coords(pos(a.pose.frame)));
       ctx.fillStyle = "rgba(160,200,255,0.85)";
@@ -486,12 +495,8 @@ export abstract class GroundWalkCase implements Case {
       ctx.arc(x, y, 3, 0, 2 * Math.PI);
       ctx.fill();
     }
-    const f = this.player.frame;
-    const p = pos(f);
-    const [px, py] = toScreen(w.coords(p));
-    // Heading: a point a little ahead, in flat coordinates.
-    const ahead = multiply(f, w.surface.space.translation(0, 0, -0.05 * w.size));
-    const [ax, ay] = toScreen(w.coords(pos(ahead)));
+    const [px, py] = toScreen(p0);
+    const [ax, ay] = toScreen(ahead);
     const dx = ax - px,
       dy = ay - py;
     const l = Math.hypot(dx, dy) || 1;
