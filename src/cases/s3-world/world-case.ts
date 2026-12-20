@@ -36,10 +36,12 @@ import {
   partTransforms,
   pieceMesh,
 } from "../../character/character";
-import { type Agent, seeded, spawnAgent, stepCrowd } from "./crowd";
+import { type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
+import { agentColour, bobAcceleration } from "../../character/appearance";
 import { drawWorldDiagram } from "./diagram";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "./props";
 import {
+  SphereWall,
   type Vec3,
   type WallPose,
   cross,
@@ -50,15 +52,11 @@ import {
   wallFrame,
 } from "./wall";
 
+type Agent = Walker<WallPose>;
+
 const CENTRE = vec4(0, 0, 0, 1);
 const EYE_HEIGHT = 1.6;
 const JUMP_SPEED = 4.5;
-
-/** Vertical acceleration of the step bounce, d²/dt² of bob(), in m/s². */
-function bobAcceleration(phase: number, stride: number, speed: number): number {
-  const w = speed / 0.7;
-  return 0.07 * stride * w * w * Math.cos(2 * phase);
-}
 
 function hexToRgb(hex: string): [number, number, number] {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
@@ -69,25 +67,6 @@ interface PieceDraw {
   mesh: GpuMesh;
   instances: InstanceSet;
   data: Float32Array;
-}
-
-/** Agent-specific colours, so the crowd is not a crowd of clones. */
-function agentColour(piece: CharacterPiece, a: Agent | undefined): readonly number[] {
-  if (!a) return piece.colour;
-  switch (piece.material) {
-    case "shirt":
-      return hsv(a.hue, 0.55, 0.85);
-    case "trousers":
-      return hsv((a.hue * 7.3) % 1, 0.35, 0.25 + 0.3 * ((a.hue * 13.1) % 1));
-    case "hair":
-      return hsv(0.05 + 0.08 * ((a.hue * 5.7) % 1), 0.6, 0.15 + 0.6 * ((a.hue * 3.3) % 1));
-    case "skin": {
-      const k = 0.55 + 0.45 * ((a.hue * 11.9) % 1);
-      return [piece.colour[0] * k, piece.colour[1] * k, piece.colour[2] * k];
-    }
-    default:
-      return piece.colour;
-  }
 }
 
 /**
@@ -298,7 +277,8 @@ export class S3WorldCase implements Case {
   }
 
   private syncCrowd(n: number, walkSpeed: number): void {
-    while (this.agents.length < n) this.agents.push(spawnAgent(this.rnd, walkSpeed));
+    while (this.agents.length < n)
+      this.agents.push(spawnWalker(this.ground(), this.rnd, walkSpeed));
     if (this.agents.length > n) this.agents.length = n;
   }
 
@@ -315,7 +295,8 @@ export class S3WorldCase implements Case {
     this.agents = [];
     const rnd = seeded(1234);
     const n = this.k.crowd as number;
-    for (let i = 0; i < n; i++) this.agents.push(spawnAgent(rnd, this.k.walkSpeed as number));
+    for (let i = 0; i < n; i++)
+      this.agents.push(spawnWalker(this.ground(), rnd, this.k.walkSpeed as number));
   }
 
   onButton(key: string): void {
@@ -356,7 +337,7 @@ export class S3WorldCase implements Case {
       const target = input.move.map((m) => m * top);
       this.sim.advance(dt, (h) => {
         f = flyStep(f, this.flightVel, target, R, h);
-        stepCrowd(this.agents, [], this.crowdParams(R, rho), h, this.rnd);
+        stepCrowd(this.ground(), this.agents, [], this.crowdParams(R), h, this.rnd);
         this.stepAgentHair(h);
         // Flying, the air stream blows the hair back.
         this.playerHair.step(h, 0.6 * this.flightVel[2], 0.6 * this.flightVel[0], 0);
@@ -402,7 +383,7 @@ export class S3WorldCase implements Case {
         airborne ? 0 : bobAcceleration(this.playerPhase, stride, moving),
       );
       this.playerPrevSpeed = moving;
-      stepCrowd(this.agents, [this.player.u], this.crowdParams(R, rho), h, this.rnd);
+      stepCrowd(this.ground(), this.agents, [this.player], this.crowdParams(R), h, this.rnd);
       this.stepAgentHair(h);
     });
   }
@@ -452,8 +433,15 @@ export class S3WorldCase implements Case {
     };
   }
 
-  private crowdParams(R: number, rho: number) {
-    return { R, rho, walkSpeed: this.k.walkSpeed as number, personal: 1.2 };
+  private crowdParams(R: number) {
+    return { R, personal: 1.2 };
+  }
+
+  private groundCache?: SphereWall;
+  private ground(): SphereWall {
+    const rho = (this.k.rho as number) * Math.PI;
+    if (this.groundCache?.rho !== rho) this.groundCache = new SphereWall(rho);
+    return this.groundCache;
   }
 
   private bodyFrame(): S3.S3Isometry {
@@ -526,7 +514,7 @@ export class S3WorldCase implements Case {
         const m = S3.compose(b.frame, poses[i][p.piece.part]);
         const off = i * FLOATS_PER_INSTANCE;
         p.data.set(m, off);
-        const c = agentColour(p.piece, b.agent);
+        const c = agentColour(p.piece, b.agent?.hue);
         p.data.set([c[0], c[1], c[2], MATERIAL_LIT], off + 16);
       });
       p.instances.write(p.data, bodies.length);

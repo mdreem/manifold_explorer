@@ -1,4 +1,6 @@
-import { fromColumns } from "../../math/mat4";
+import type { Ground, Relative } from "../../ground/ground";
+import { type Mat4, fromColumns } from "../../math/mat4";
+import { SPHERICAL } from "../../math/space";
 import * as S3 from "../../math/s3";
 import { cross3, scale, vec4 } from "../../math/vec4";
 
@@ -104,4 +106,48 @@ export function poseFromFrame(f: S3.S3Isometry, rho: number): WallPose {
   }
   if (Math.hypot(t[0], t[1], t[2]) < 1e-6) t = norm3(cross(u, [0.3, 0.5, 0.8]));
   return { u, t: norm3(t), h: rho - r };
+}
+
+function randomUnit(rnd: () => number): Vec3 {
+  const z = 2 * rnd() - 1;
+  const a = 2 * Math.PI * rnd();
+  const s = Math.sqrt(1 - z * z);
+  return [s * Math.cos(a), s * Math.sin(a), z];
+}
+
+/** The inner wall of the sphere of radius ρ about c = e_w, as a Ground for the shared walkers. */
+export class SphereWall implements Ground<WallPose> {
+  readonly space = SPHERICAL;
+  constructor(readonly rho: number) {}
+
+  bodyFrame(p: WallPose): Mat4 {
+    return wallFrame(p, this.rho);
+  }
+
+  walk(p: WallPose, forward: number, right: number): void {
+    walk(p, forward, right, this.rho);
+  }
+
+  turn(p: WallPose, a: number): void {
+    turn(p, a);
+  }
+
+  relative(a: WallPose, b: WallPose): Relative {
+    const u = a.u;
+    const o = b.u;
+    // Angle on S², times the wall's radius sin ρ.
+    const angle = Math.atan2(Math.hypot(...cross(u, o)), dot3(u, o));
+    const toward = norm3(comb(o, 1, u, -dot3(u, o)));
+    return {
+      right: dot3(toward, sideOf(a)),
+      ahead: dot3(toward, a.t),
+      dist: angle * Math.sin(this.rho),
+    };
+  }
+
+  spawn(rnd: () => number): WallPose {
+    const u = randomUnit(rnd);
+    const t = norm3(cross(u, randomUnit(rnd)));
+    return { u, t, h: 0 };
+  }
 }

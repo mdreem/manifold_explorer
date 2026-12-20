@@ -1,5 +1,6 @@
 import * as S3 from "../math/s3";
-import { type MeshData, fromEuclidean } from "../render/curved/mesh-data";
+import { SPHERICAL, type Space } from "../math/space";
+import { type MeshData, fromEuclidean, fromEuclideanIn } from "../render/curved/mesh-data";
 import data from "./character.json";
 
 /**
@@ -47,9 +48,11 @@ export const CHARACTER_HEIGHT = data.height;
 /** gr_raytracer's camera point, 1 cm in front of the face (see build_character.py), metres. */
 export const EYE_POINT = [0, 1.629, -0.12] as const;
 
-/** The piece as a mesh on S³ around the origin, for a space of radius R (metres). */
-export function pieceMesh(piece: CharacterPiece, R: number): MeshData {
+/** The piece as a mesh around the origin, for a space of radius R (metres); S³ by default. */
+export function pieceMesh(piece: CharacterPiece, R: number, space?: Space): MeshData {
   const pos = Array.from(piece.positions, (x) => x / R);
+  if (space)
+    return fromEuclideanIn(space, pos, Array.from(piece.normals), Array.from(piece.indices));
   return fromEuclidean(pos, Array.from(piece.normals), Array.from(piece.indices));
 }
 
@@ -72,13 +75,13 @@ export function bob(phase: number, stride: number): number {
   return 0.035 * stride * (0.5 - 0.5 * Math.cos(2 * phase));
 }
 
-const translate = (x: number, y: number, z: number, R: number): S3.S3Isometry =>
-  S3.translation(S3.tangentAtOrigin(x / R, y / R, z / R));
+const translate = (sp: Space, x: number, y: number, z: number, R: number): S3.S3Isometry =>
+  sp.translation(x / R, y / R, z / R) as S3.S3Isometry;
 
 /** Rotation `rot` about a pivot point (metres, character frame). */
-function about(pivot: readonly number[], rot: S3.S3Isometry, R: number): S3.S3Isometry {
+function about(sp: Space, pivot: readonly number[], rot: S3.S3Isometry, R: number): S3.S3Isometry {
   const [x, y, z] = pivot;
-  return S3.compose(S3.compose(translate(x, y, z, R), rot), translate(-x, -y, -z, R));
+  return S3.compose(S3.compose(translate(sp, x, y, z, R), rot), translate(sp, -x, -y, -z, R));
 }
 
 /**
@@ -86,16 +89,23 @@ function about(pivot: readonly number[], rot: S3.S3Isometry, R: number): S3.S3Is
  * swing ±0.5 rad about the hip, arms in opposition about the shoulder, the head turns and nods
  * about the neck, and the hair swings about the crown, on top of the head's motion.
  */
-export function partTransforms(p: CharacterPose, R: number): Record<PartName, S3.S3Isometry> {
+export function partTransforms(
+  p: CharacterPose,
+  R: number,
+  sp: Space = SPHERICAL,
+): Record<PartName, S3.S3Isometry> {
+  // Rotations about the origin are the same matrices in all three models; only the
+  // translations differ. (S3.compose is a plain matrix product.)
   const swing = Math.sin(p.phase) * 0.5 * p.stride;
-  const body = translate(0, bob(p.phase, p.stride), 0, R);
+  const body = translate(sp, 0, bob(p.phase, p.stride), 0, R);
   const on = (m: S3.S3Isometry): S3.S3Isometry => S3.compose(body, m);
   // Rotations in the y–z plane turn about the x axis (swing, nod); x–z about y (head turn);
   // x–y about z (sideways hair swing).
   const limb = (pivotY: number, angle: number): S3.S3Isometry =>
-    on(about([0, pivotY, 0], S3.axisRotation(1, 2, angle), R));
+    on(about(sp, [0, pivotY, 0], S3.axisRotation(1, 2, angle), R));
   const head = on(
     about(
+      sp,
       NECK,
       S3.compose(S3.axisRotation(2, 0, -p.headYaw), S3.axisRotation(1, 2, -p.headPitch)),
       R,
@@ -104,6 +114,7 @@ export function partTransforms(p: CharacterPose, R: number): Record<PartName, S3
   const hair = S3.compose(
     head,
     about(
+      sp,
       CROWN,
       S3.compose(S3.axisRotation(1, 2, -p.hairBack), S3.axisRotation(0, 1, p.hairSide)),
       R,

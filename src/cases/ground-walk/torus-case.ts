@@ -1,0 +1,129 @@
+import { baseFrame, flatFloor } from "../../ground/frame-ground";
+import { copies as quotientCopies, buildQuotient, wrap } from "../closed/quotients";
+import { vec4 } from "../../math/vec4";
+import { MeshBuilder, type MeshData } from "../../render/curved/mesh-data";
+import type { KnobDef, KnobValues } from "../../shell/case";
+import { MATERIAL_LIT } from "../s3-flight/scenes";
+import { scatterProps } from "./props";
+import { GroundWalkCase, type WorldSetup, walkKnobs } from "./walk-case";
+
+/** Floor tiles of the square [−L/2, L/2]² (local y = 0), every other one, with small gaps. */
+function tiles(L: number, parity: 0 | 1): MeshData {
+  const n = Math.max(2, 2 * Math.round(L / 4));
+  const t = L / n;
+  const gap = 0.06;
+  const b = new MeshBuilder();
+  const up = vec4(0, 1, 0, 0);
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      if ((i + j) % 2 !== parity) continue;
+      const x0 = -L / 2 + i * t + gap,
+        x1 = -L / 2 + (i + 1) * t - gap;
+      const z0 = -L / 2 + j * t + gap,
+        z1 = -L / 2 + (j + 1) * t - gap;
+      const a = b.vertex(vec4(x0, 0, z0, 1), up);
+      const c = b.vertex(vec4(x1, 0, z0, 1), up);
+      const d = b.vertex(vec4(x1, 0, z1, 1), up);
+      const e = b.vertex(vec4(x0, 0, z1, 1), up);
+      b.triangle(a, c, d);
+      b.triangle(a, d, e);
+    }
+  return b.build();
+}
+
+const KINDS = { "three-torus": 2, "half-turn": 2, "mirror-flip": 1 } as const;
+
+/**
+ * Walking on the floor of a closed flat universe. The floor is perpendicular to the axis the
+ * gluings twist about, so "down" survives every crossing. Overhead you see the floor of the
+ * next copy from below, with the crowd walking on it; through the gaps between the tiles
+ * you see further up. In the half-turn space the copies overhead are turned round, and with
+ * the mirror flip the floor is a Klein bottle: walk far enough and you come back mirrored.
+ */
+export class TorusFloorCase extends GroundWalkCase {
+  readonly knobs: readonly KnobDef[] = [
+    {
+      kind: "select",
+      key: "space",
+      label: "Universe",
+      options: {
+        "3-torus": "three-torus",
+        "Half-turn space": "half-turn",
+        "Mirror flip (Klein-bottle floor)": "mirror-flip",
+      },
+      default: "three-torus",
+    },
+    {
+      kind: "number",
+      key: "size",
+      label: "Cube side L (m)",
+      min: 6,
+      max: 60,
+      step: 1,
+      default: 16,
+    },
+    {
+      kind: "number",
+      key: "reach",
+      label: "Copies drawn (× L)",
+      min: 1,
+      max: 4,
+      step: 0.1,
+      default: 2.2,
+    },
+    ...walkKnobs({ fog: 0.01, fogColor: "#bcd3ea", crowd: 8 }),
+  ];
+  readonly help =
+    "Click to capture the mouse, Esc to release.\n" +
+    "W/S/A/D walk · mouse turns · Space jump (float up with g = 0) · Shift run\n" +
+    "Walk off an edge and come back at the other; look up to see the floor of the next copy.";
+
+  protected setupKey(k: KnobValues): string {
+    return ["space", "size", "reach"].map((x) => k[x]).join("|");
+  }
+
+  protected setup(k: KnobValues): WorldSetup {
+    const kind =
+      (k.space as keyof typeof KINDS) in KINDS ? (k.space as keyof typeof KINDS) : "three-torus";
+    const up = KINDS[kind];
+    const L = k.size as number;
+    const q = buildQuotient(kind, { size: L, p: 2 });
+    const near = quotientCopies(q, 1.5 * L).map((c) => c.g);
+    const surface = flatFloor({ up, size: L, wrap: (m) => wrap(q, m).moved, near });
+    const reach = (k.reach as number) * L;
+    const across = [0, 1, 2].filter((i) => i !== up);
+    const floor = baseFrame(up);
+    const sun = vec4(0, 0, 0, 0);
+    sun[up] = 1;
+    sun[across[0]] = 0.35;
+    sun[across[1]] = 0.2;
+    return {
+      surface,
+      unit: 1,
+      copies: quotientCopies(q, reach),
+      props: [
+        {
+          mesh: tiles(L, 0),
+          models: [floor],
+          colours: [[0.36, 0.52, 0.34]],
+          material: MATERIAL_LIT,
+        },
+        {
+          mesh: tiles(L, 1),
+          models: [floor],
+          colours: [[0.3, 0.44, 0.29]],
+          material: MATERIAL_LIT,
+        },
+        ...scatterProps(surface, 1, L * L, 5),
+      ],
+      lamp: { position: sun, colour: [0.6, 0.58, 0.52] },
+      maxDistance: reach + 2 * L,
+      fogFloor: 1.2 / reach,
+      wrapHeight: L / 2,
+      coords: (p) => [p[across[0]], p[across[1]]],
+      size: L,
+      diagramTitle: "The floor from above (one domain)",
+      start: floor,
+    };
+  }
+}

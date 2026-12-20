@@ -12,8 +12,10 @@ import {
   viewWedges,
 } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
-import type { Agent } from "./crowd";
+import type { Walker } from "../../ground/ground";
 import { type Vec3, type WallPose, cross, dot3 } from "./wall";
+
+type Agent = Walker<WallPose>;
 
 export interface WorldDiagramState {
   body: Mat4;

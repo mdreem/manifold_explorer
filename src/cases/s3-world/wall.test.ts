@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { determinant, orthogonalityError } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import { vec4 } from "../../math/vec4";
-import { type Agent, seeded, spawnAgent, stepCrowd } from "./crowd";
-import { type WallPose, dot3, poseFromFrame, turn, walk, wallFrame } from "./wall";
+import { type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
+import { SphereWall, type WallPose, dot3, poseFromFrame, turn, walk, wallFrame } from "./wall";
 
 const C = vec4(0, 0, 0, 1) as S3.S3Point;
 const RHOS = [0.1, 0.3, 0.5, 0.7, 0.95].map((f) => f * Math.PI);
@@ -62,8 +62,11 @@ describe("crowd", () => {
   it("keeps agents apart while they wander", () => {
     const rnd = seeded(3);
     const params = { R: 15, rho: 0.6 * Math.PI, walkSpeed: 1.4, personal: 1.2 };
+    const ground = new SphereWall(params.rho);
     // Start 40 agents bunched in one region to force encounters.
-    const agents: Agent[] = Array.from({ length: 40 }, () => spawnAgent(rnd, 1.4));
+    const agents: Walker<WallPose>[] = Array.from({ length: 40 }, () =>
+      spawnWalker(ground, rnd, 1.4),
+    );
     for (const a of agents) {
       a.pose.u = [a.pose.u[0] * 0.15, a.pose.u[1] * 0.15, 1];
       const l = Math.hypot(...a.pose.u);
@@ -77,7 +80,7 @@ describe("crowd", () => {
       const m = Math.hypot(...a.pose.t);
       a.pose.t = [a.pose.t[0] / m, a.pose.t[1] / m, a.pose.t[2] / m];
     }
-    for (let i = 0; i < 120 * 30; i++) stepCrowd(agents, [], params, 1 / 120, rnd);
+    for (let i = 0; i < 120 * 30; i++) stepCrowd(ground, agents, [], params, 1 / 120, rnd);
     let closest = Infinity;
     for (let i = 0; i < agents.length; i++)
       for (let j = i + 1; j < agents.length; j++) {

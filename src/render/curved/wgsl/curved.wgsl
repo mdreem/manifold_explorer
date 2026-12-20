@@ -5,7 +5,7 @@ struct Frame {
   proj: vec4f,       // fx, fy, radius R, time
   fog: vec4f,        // rgb, density per unit length
   lamp: vec4f,       // lamp position in camera coordinates
-  lamp_color: vec4f, // rgb · power, w = 1 when the lamp is on
+  lamp_color: vec4f, // rgb · power, w = 1 point lamp, 2 lamp at infinity (E³, H³)
   light: vec4f,      // headlight, ambient, lamp falloff floor, unused
   geom: vec4f,       // curvature K (+1, 0, −1), depth per unit distance, unused, unused
 };
@@ -95,9 +95,20 @@ fn fs(in: VsOut) -> @location(0) vec4f {
         t = l - c * p;
         s2 = 1.0 - c * c;
       } else if (k < -0.5) {
-        let c = max(-gdot(p, l, k), 1.0);
-        t = l - c * p;
-        s2 = c * c - 1.0;
+        if (frame.lamp_color.w > 1.5) {
+          // A lamp at an ideal point (l null): uniform on its horospheres, brighter towards it.
+          let c = -gdot(p, l, k);
+          t = l - c * p;
+          s2 = c * c;
+        } else {
+          let c = max(-gdot(p, l, k), 1.0);
+          t = l - c * p;
+          s2 = c * c - 1.0;
+        }
+      } else if (frame.lamp_color.w > 1.5) {
+        // A lamp at infinity in E³: parallel light along l.xyz.
+        t = vec4f(l.xyz, 0.0);
+        s2 = 1.0;
       } else {
         t = l / l.w - p;
         s2 = dot(t.xyz, t.xyz);
