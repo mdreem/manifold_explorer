@@ -27,11 +27,148 @@ body {
 #fps {
   font-family: ui-monospace, monospace;
 }
-#help {
+#legend {
   margin-top: 6px;
-  max-width: 340px;
-  opacity: 0.8;
-  white-space: pre-line;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(8, 10, 18, 0.72);
+  border: 1px solid rgba(60, 70, 95, 0.6);
+  max-width: 320px;
+  transition: opacity 0.6s;
+}
+#legend.dim {
+  opacity: 0.35;
+}
+#legend[hidden] {
+  display: none;
+}
+.legend-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.chip {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #2b4a7a;
+  color: #e6eeff;
+  font-weight: 600;
+  font-size: 12px;
+}
+.lock {
+  font-size: 12px;
+  color: #aab3c8;
+}
+.legend-rows {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  align-items: center;
+}
+.legend-rows .sep {
+  height: 4px;
+}
+.caps {
+  white-space: nowrap;
+}
+kbd {
+  display: inline-block;
+  min-width: 1.2em;
+  padding: 0 4px;
+  margin-right: 2px;
+  border-radius: 3px;
+  border: 1px solid #4a5570;
+  border-bottom-width: 2px;
+  background: #161b28;
+  font:
+    11px/1.5 ui-monospace,
+    monospace;
+  text-align: center;
+  color: #e6eaf4;
+}
+.what {
+  color: #c9cfdd;
+}
+#about {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 4, 8, 0.45);
+  padding: 16px;
+}
+#about[hidden] {
+  display: none;
+}
+.about-box {
+  max-width: 520px;
+  padding: 20px 24px;
+  border-radius: 10px;
+  background: rgba(12, 15, 25, 0.96);
+  border: 1px solid #2f3850;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.about-box h2 {
+  margin: 0 0 8px;
+  font-size: 21px;
+}
+.about-box h3 {
+  margin: 14px 0 4px;
+  font-size: 14px;
+  color: #9fb4dc;
+}
+.about-box ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.about-box .start {
+  margin-top: 16px;
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 20px;
+  border-radius: 6px;
+  border: 0;
+  background: #3a6fd8;
+  color: white;
+  cursor: pointer;
+}
+.about-foot {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #8a93a8;
+}
+.knob-primary {
+  box-shadow: inset 3px 0 0 #5b8cff;
+  background: rgba(91, 140, 255, 0.08);
+}
+.knob-hint .tp-lblv_l {
+  text-decoration: underline dotted rgba(200, 210, 230, 0.45);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.knob-marks {
+  display: flex;
+  gap: 4px;
+  padding: 4px 0 2px;
+}
+.knob-marks button {
+  flex: 1;
+  font:
+    11px system-ui,
+    sans-serif;
+  padding: 2px 4px;
+  border-radius: 3px;
+  border: 1px solid #3a4258;
+  background: #22283a;
+  color: #cfd6e6;
+  cursor: pointer;
+}
+.knob-marks button:hover {
+  background: #2e3650;
 }
 #panel {
   position: fixed;

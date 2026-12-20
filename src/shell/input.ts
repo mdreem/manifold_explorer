@@ -1,3 +1,5 @@
+import { type Action, BINDINGS, TRIGGERS, type Trigger, actionsFor } from "./bindings";
+
 /** Input for one frame, already mapped from devices to actions. */
 export interface InputFrame {
   /** Translation intent in -1..1: right, up, forward. */
@@ -5,8 +7,8 @@ export interface InputFrame {
   /** Rotation for this frame in radians: yaw (right positive), pitch (up positive), roll. */
   readonly look: readonly [number, number, number];
   readonly boost: boolean;
-  /** KeyboardEvent.code values pressed down during this frame. */
-  readonly pressed: ReadonlySet<string>;
+  /** One-shot actions (map, reset, take off…) whose key went down during this frame. */
+  readonly actions: ReadonlySet<Trigger>;
   readonly pointerLocked: boolean;
 }
 
@@ -47,7 +49,7 @@ function dead(v: number): number {
 /** Keyboard, mouse with pointer lock, and gamepad, merged into one InputFrame per frame. */
 export class Input {
   private held = new Set<string>();
-  private pressed = new Set<string>();
+  private pressed = new Set<Trigger>();
   private mouseDx = 0;
   private mouseDy = 0;
   private locked = false;
@@ -75,7 +77,11 @@ export class Input {
       e.preventDefault();
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     }
-    if (!this.held.has(e.code)) this.pressed.add(e.code);
+    if (!this.held.has(e.code)) {
+      for (const a of actionsFor(e.code)) {
+        if ((TRIGGERS as readonly string[]).includes(a)) this.pressed.add(a as Trigger);
+      }
+    }
     this.held.add(e.code);
     if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
   };
@@ -85,6 +91,11 @@ export class Input {
   private onBlur = (): void => {
     this.held.clear();
   };
+  /** Captures the mouse for looking around (needs a user gesture, e.g. a button click). */
+  requestLock(): void {
+    if (!this.locked) void this.canvas.requestPointerLock?.();
+  }
+
   private onClick = (): void => {
     // Clicking the view hands the keyboard back to it, away from a focused panel control.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -99,24 +110,24 @@ export class Input {
     this.mouseDy += e.movementY;
   };
 
-  private axis(neg: string[], pos: string[]): number {
-    const n = neg.some((c) => this.held.has(c)) ? 1 : 0;
-    const p = pos.some((c) => this.held.has(c)) ? 1 : 0;
-    return p - n;
+  private down(a: Action): boolean {
+    return BINDINGS[a].some((c: string) => this.held.has(c));
+  }
+
+  private axis(neg: Action, pos: Action): number {
+    return (this.down(pos) ? 1 : 0) - (this.down(neg) ? 1 : 0);
   }
 
   /** Collects and resets this frame's input. */
   poll(dt: number): InputFrame {
-    let right = this.axis(["KeyA"], ["KeyD"]);
-    let up = this.axis(["KeyC"], ["Space"]);
-    let forward = this.axis(["KeyS"], ["KeyW"]);
+    let right = this.axis("left", "right");
+    let up = this.axis("down", "up");
+    let forward = this.axis("back", "forward");
     const keyLook = KEY_LOOK_RADIANS_PER_SECOND * dt;
-    let yaw =
-      this.mouseDx * MOUSE_RADIANS_PER_PIXEL + this.axis(["ArrowLeft"], ["ArrowRight"]) * keyLook;
-    let pitch =
-      -this.mouseDy * MOUSE_RADIANS_PER_PIXEL + this.axis(["ArrowDown"], ["ArrowUp"]) * keyLook;
-    let roll = this.axis(["KeyQ"], ["KeyE"]) * keyLook;
-    let boost = this.held.has("ShiftLeft") || this.held.has("ShiftRight");
+    let yaw = this.mouseDx * MOUSE_RADIANS_PER_PIXEL + this.axis("lookLeft", "lookRight") * keyLook;
+    let pitch = -this.mouseDy * MOUSE_RADIANS_PER_PIXEL + this.axis("lookDown", "lookUp") * keyLook;
+    let roll = this.axis("rollLeft", "rollRight") * keyLook;
+    let boost = this.down("boost");
 
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {
@@ -137,7 +148,7 @@ export class Input {
       move: [clamp(right), clamp(up), clamp(forward)],
       look: [yaw, pitch, roll],
       boost,
-      pressed: new Set(this.pressed),
+      actions: new Set(this.pressed),
       pointerLocked: this.locked,
     };
     this.pressed.clear();

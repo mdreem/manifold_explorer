@@ -1,3 +1,4 @@
+import type { About } from "../../shell/controls";
 import { baseFrame, flatFloor } from "../../ground/frame-ground";
 import { copies as quotientCopies, buildQuotient, wrap } from "../closed/quotients";
 import { vec4 } from "../../math/vec4";
@@ -45,6 +46,8 @@ export class TorusFloorCase extends GroundWalkCase {
     {
       kind: "select",
       key: "space",
+      hint: "How opposite walls are glued: straight across, with a half turn, or mirrored.",
+      primary: true,
       label: "Universe",
       options: {
         "3-torus": "three-torus",
@@ -56,6 +59,7 @@ export class TorusFloorCase extends GroundWalkCase {
     {
       kind: "number",
       key: "size",
+      hint: "Side of the cube. Walk this far and you are back where you started.",
       label: "Cube side L (m)",
       min: 6,
       max: 60,
@@ -65,6 +69,7 @@ export class TorusFloorCase extends GroundWalkCase {
     {
       kind: "number",
       key: "reach",
+      hint: "How far out copies of the cube are drawn.",
       label: "Copies drawn (× L)",
       min: 1,
       max: 4,
@@ -73,10 +78,16 @@ export class TorusFloorCase extends GroundWalkCase {
     },
     ...walkKnobs({ fog: 0.01, fogColor: "#bcd3ea", crowd: 8 }),
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S/A/D walk · mouse turns · Space jump (float up with g = 0) · Shift run\n" +
-    "Walk off an edge and come back at the other; look up to see the floor of the next copy.";
+  readonly about: About = {
+    title: "3-torus floor: walking in a closed flat universe",
+    summary:
+      "The floor is part of a finite flat universe whose opposite walls are glued together. Walk off one edge and you come back at the other; overhead you see the floor of the next copy from below. In the half-turn space the copies above are turned round, and with the mirror flip the floor is a Klein bottle.",
+    tryThis: [
+      "Look up to see the next copy's floor and its people from below.",
+      "Pick the mirror flip and walk until you come back mirrored.",
+      "Set gravity to 0, jump, and float up into the copy above.",
+    ],
+  };
 
   protected setupKey(k: KnobValues): string {
     return ["space", "size", "reach"].map((x) => k[x]).join("|");

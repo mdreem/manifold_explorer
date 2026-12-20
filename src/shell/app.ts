@@ -1,6 +1,8 @@
 import type { Case, CaseEntry, KnobValues } from "./case";
 import { FpsOverlay } from "./fps";
 import { GpuSurface } from "./gpu";
+import { loadKeyboardLayout } from "./bindings";
+import { Hud } from "./hud";
 import { Input } from "./input";
 import { KnobPanel } from "./knob-panel";
 import { decodeKnobs, encodeHash, readHash } from "./url-state";
@@ -33,6 +35,7 @@ export class App {
   private bench = false;
   private readonly input: Input;
   private readonly fps: FpsOverlay;
+  private readonly hud: Hud;
   private diagramOn = false;
   private diagramAge = 1;
   private showFps: boolean;
@@ -44,13 +47,16 @@ export class App {
       canvas: HTMLCanvasElement;
       panel: HTMLElement;
       fps: HTMLElement;
-      help: HTMLElement;
+      legend: HTMLElement;
+      about: HTMLElement;
       diagram: HTMLCanvasElement;
       loading: HTMLElement;
       notice: HTMLElement;
     },
   ) {
     this.input = new Input(ui.canvas);
+    this.hud = new Hud(ui, () => this.input.requestLock());
+    void loadKeyboardLayout().then((ok) => ok && this.hud.refreshLabels());
     this.fps = new FpsOverlay(ui.fps);
     this.showFps = devMode() || localStorage.getItem(FPS_STORAGE_KEY) === "1";
     ui.fps.hidden = !this.showFps;
@@ -107,9 +113,9 @@ export class App {
       }
       const panel = this.buildPanel(entry, instance, values);
       this.running = { entry, instance, values, panel };
-      this.ui.help.textContent = instance.help;
       this.writeUrl();
       this.showLoading();
+      this.hud.showAbout(entry.id, instance.about);
     } catch (e) {
       instance?.dispose();
       if (gen !== this.generation) return;
@@ -141,6 +147,7 @@ export class App {
         onCase: (next) => void this.switchTo(next),
         onChange: () => this.writeUrl(),
         onButton: (key) => instance.onButton?.(key),
+        onAbout: () => this.hud.showAbout(entry.id, instance.about, true),
         onDiagram: instance.diagram ? () => this.toggleDiagram() : undefined,
         onBenchmark: instance.benchmark ? () => this.startBenchmark(instance) : undefined,
         onFps: (on) => {
@@ -165,14 +172,8 @@ export class App {
     this.ui.loading.hidden = text === undefined;
   }
 
-  private noticeTimer = 0;
-  /** A short message at the top of the view that fades after a few seconds. */
   notify(text: string, seconds = 6): void {
-    const el = this.ui.notice;
-    el.textContent = text;
-    el.hidden = false;
-    clearTimeout(this.noticeTimer);
-    this.noticeTimer = window.setTimeout(() => (el.hidden = true), seconds * 1000);
+    this.hud.notify(text, seconds);
   }
 
   private toggleDiagram(): void {
@@ -214,11 +215,19 @@ export class App {
     this.last = now;
     const r = this.running;
     const input = this.input.poll(dt);
-    if (input.pressed.has("KeyM")) {
+    const act = input.actions;
+    if (act.has("map")) {
       if (r?.instance.diagram) this.toggleDiagram();
       else if (r) this.notify("This world has no map.", 3);
     }
-    if (r && input.pressed.has("KeyB") && r.instance.benchmark) {
+    if (act.has("hideHelp")) this.hud.toggleHidden();
+    if (r && act.has("about")) {
+      if (this.hud.aboutOpen) this.hud.closeAbout(r.entry.id);
+      else this.hud.showAbout(r.entry.id, r.instance.about, true);
+    }
+    if (r && act.has("reset") && hasReset(r.instance)) r.instance.onButton?.("reset");
+    if (this.hud.aboutOpen && input.move.some((v) => v !== 0)) this.hud.closeAbout(r?.entry.id);
+    if (r && act.has("benchmark") && r.instance.benchmark) {
       this.startBenchmark(r.instance);
     } else if (input.move.some((v) => v !== 0) || input.look.some((v) => v !== 0)) {
       if (this.bench && !this.showFps) this.ui.fps.hidden = true;
@@ -227,6 +236,12 @@ export class App {
     if (r) {
       const scale = typeof r.values.renderScale === "number" ? r.values.renderScale : 1;
       r.instance.update(dt, input, r.values);
+      this.hud.update(
+        dt,
+        r.instance.controls(),
+        { map: r.instance.diagram !== undefined, reset: hasReset(r.instance) },
+        input.pointerLocked,
+      );
       const target = this.gpu.acquire(scale);
       const encoder = this.gpu.device.createCommandEncoder();
       r.instance.render(encoder, target);
@@ -245,4 +260,8 @@ export class App {
     }
     requestAnimationFrame(this.frame);
   };
+}
+
+function hasReset(c: Case): boolean {
+  return c.knobs.some((k) => k.kind === "button" && k.key === "reset");
 }

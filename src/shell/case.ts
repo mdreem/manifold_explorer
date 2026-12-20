@@ -1,3 +1,4 @@
+import type { About, ControlSet } from "./controls";
 import type { InputFrame } from "./input";
 
 /** One control in a case's knob panel. The panel and the URL state are generated from these. */
@@ -10,6 +11,12 @@ interface KnobBase {
   readonly visible?: (values: KnobValues) => boolean;
   /** A developer tool (export, test settings): shown in the collapsed "Developer" folder. */
   readonly dev?: boolean;
+  /** One plain-language sentence shown as the knob's tooltip. */
+  readonly hint?: string;
+  /** The case's headline knob: highlighted in the panel. */
+  readonly primary?: boolean;
+  /** Number knobs: named values shown as buttons under the slider ("Bowl · Flat · Planet"). */
+  readonly marks?: readonly { label: string; value: number }[];
 }
 
 type KnobKind =
@@ -74,15 +81,20 @@ export interface DiagramContext {
  */
 export interface Case {
   readonly knobs: readonly KnobDef[];
-  /** Multi-line text shown in the HUD. */
-  readonly help: string;
+  /** Intro card and "About this world" text. */
+  readonly about: About;
+  /**
+   * The controls legend for the current moment (it may change, e.g. walking -> flying).
+   * The shell adds the global keys (map, reset, help, about, Esc) itself.
+   */
+  controls(): ControlSet;
   init(gpu: Gpu): void | Promise<void>;
   /** `dt` is the real frame time in seconds; cases run their own fixed-step simulation. */
   update(dt: number, input: InputFrame, knobs: KnobValues): void;
   render(encoder: GPUCommandEncoder, target: RenderTarget): void;
   /** Puts the camera at the case's fixed benchmark view, so fps numbers are comparable. */
   benchmark?(): void;
-  /** A button knob was pressed. */
+  /** A button knob was pressed. A button with key "reset" is also pressed by the R key. */
   onButton?(key: string): void;
   /**
    * Draws the optional diagram inset (toggled with M): what is going on, with geodesics as

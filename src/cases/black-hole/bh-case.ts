@@ -1,3 +1,4 @@
+import { type About, type ControlSet, FLY_LINES } from "../../shell/controls";
 import { blackbodyRgb, blackbodyTable } from "../../bh/blackbody";
 import {
   type State,
@@ -62,6 +63,13 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "spin",
+      hint: "How fast the hole spins, from 0 (Schwarzschild) to nearly 1 (extreme Kerr), in units of its mass M.",
+      primary: true,
+      marks: [
+        { label: "None", value: 0 },
+        { label: "Fast", value: 0.9 },
+        { label: "Extreme", value: 0.998 },
+      ],
       label: "Spin a (M)",
       min: 0,
       max: 0.998,
@@ -72,6 +80,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "select",
       key: "body",
+      hint: "A black hole, or a compact star whose surface you can see.",
       label: "Centre",
       options: { "Black hole": "hole", "Compact star": "star" },
       default: "hole",
@@ -79,6 +88,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "starRadius",
+      hint: "Radius of the star in units of M. 2.25 M is the smallest a static star can be (Buchdahl's limit).",
       visible: (v) => v.body === "star",
       label: "Star radius (M, ≥ 2.25 Buchdahl)",
       min: 2.25,
@@ -89,6 +99,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "select",
       key: "motion",
+      hint: "Hover: the ship holds its place with an ideal rocket. Free fall: it coasts on its orbit, and the keys fire thrusters.",
       label: "Ship",
       options: { "Hover (static observer)": "hover", "Free fall + thrust": "fall" },
       default: "hover",
@@ -97,6 +108,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "discIn",
+      hint: "Inner edge of the disc, as a multiple of the innermost stable circular orbit (ISCO).",
       visible: (v) => v.disc === true,
       folder: "Disc",
       label: "Inner edge (× ISCO)",
@@ -108,6 +120,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "discOut",
+      hint: "Outer edge of the disc, in units of M.",
       visible: (v) => v.disc === true,
       folder: "Disc",
       label: "Outer edge (M)",
@@ -119,6 +132,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "discT",
+      hint: "Temperature of the hottest part of the disc.",
       visible: (v) => v.disc === true,
       folder: "Disc",
       label: "Peak temperature (K)",
@@ -130,6 +144,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "boolean",
       key: "shift",
+      hint: "Colour and brightness change from the disc's motion and from light climbing out of gravity. Off shows the disc's own colours.",
       label: "Doppler + gravitational shift",
       visible: (v) => v.disc === true || v.body === "star",
       default: true,
@@ -164,6 +179,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "timeScale",
+      hint: "How fast your clock runs: units of M of proper time per real second.",
       visible: (v) => v.motion === "fall",
       label: "Proper time (M per second)",
       min: 0.5,
@@ -174,6 +190,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "steps",
+      hint: "Most integration steps per light ray. More is slower but sharper near the shadow.",
       folder: "Quality",
       label: "Step budget",
       min: 50,
@@ -184,6 +201,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "stepScale",
+      hint: "Step length as a fraction of the distance from the centre. Smaller is slower and more accurate.",
       folder: "Quality",
       label: "Step size (× r)",
       min: 0.01,
@@ -194,6 +212,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "renderScale",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
       folder: "Quality",
       label: "Render scale",
       min: 0.25,
@@ -224,11 +243,29 @@ export class BlackHoleCase implements Case {
     { kind: "button", key: "reset", label: "Back to start" },
     { kind: "button", key: "orbit", label: "Circular orbit here" },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "Hover: W/S/A/D/Space/C move the observer · Free fall: they fire thrusters\n" +
-    "Mouse or arrow keys look · Q/E roll · Shift boost\n" +
-    "Shadow edge of a Schwarzschild hole: impact parameter √27 M ≈ 5.2 M.";
+  readonly about: About = {
+    title: "Black hole / compact star",
+    summary:
+      "A ship near a Schwarzschild or spinning Kerr black hole, or a compact star, with a thin accretion disc. Every pixel follows a light ray bent by gravity, so you see the far side of the disc lifted over the hole, a black shadow of radius √27 M ≈ 5.2 M, and the side of the disc moving towards you brighter and bluer.",
+    tryThis: [
+      "Set Ship to free fall and press Circular orbit here.",
+      "Turn up Spin a and watch the shadow flatten on one side.",
+      "Switch the centre to a compact star: light still bends, but there is no horizon.",
+      "Open the map (M) to see your orbit from above.",
+    ],
+  };
+
+  controls(): ControlSet {
+    const fall = this.k.motion === "fall" || this.falling;
+    return {
+      mode: "ship",
+      lines: [
+        { actions: ["forward", "left", "back", "right"], label: fall ? "fire thrusters" : "move" },
+        { actions: ["up", "down"], label: fall ? "thrust up / down" : "up / down" },
+        ...FLY_LINES.slice(2),
+      ],
+    };
+  }
 
   private gpu?: Gpu;
   private pipeline?: GPURenderPipeline;

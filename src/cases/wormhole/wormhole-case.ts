@@ -1,3 +1,4 @@
+import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Shape, type Ship, escapeDistance, move, radius } from "../../wormhole/geometry";
 import { buildShader, viewShader } from "../../wormhole/shaders";
 import type {
@@ -42,6 +43,8 @@ export class WormholeCase implements Case {
     {
       kind: "select",
       key: "shape",
+      hint: "Ellis: the simplest throat. Interstellar: a longer throat with mass outside it, as built for the film.",
+      primary: true,
       label: "Wormhole",
       options: { "Ellis (r² = ρ² + ℓ²)": "ellis", "Interstellar (Dneg)": "dneg" },
       default: "dneg",
@@ -53,6 +56,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "rho",
+      hint: "Radius of the throat at its narrowest.",
       label: "Throat radius ρ",
       min: 0.2,
       max: 5,
@@ -62,6 +66,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "length",
+      hint: "Half the length of the Interstellar throat's cylinder.",
       label: "Throat half-length a",
       min: 0,
       max: 5,
@@ -72,6 +77,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "mass",
+      hint: "Mass outside the throat that bends light like a star would.",
       label: "Lensing mass M",
       min: 0.02,
       max: 2,
@@ -90,6 +96,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "table",
+      hint: "Rays traced each frame; every pixel looks up the nearest one. More is sharper.",
       folder: "Quality",
       label: "Rays in the table",
       min: 256,
@@ -100,6 +107,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "stepScale",
+      hint: "Step length as a fraction of the radius. Smaller is slower and more accurate.",
       folder: "Quality",
       label: "Step size (× r)",
       min: 0.005,
@@ -120,6 +128,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "renderScale",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
       folder: "Quality",
       label: "Render scale",
       min: 0.25,
@@ -139,10 +148,20 @@ export class WormholeCase implements Case {
     },
     { kind: "button", key: "reset", label: "Back to start" },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S/A/D/Space/C fly · mouse or arrow keys look · Q/E roll · Shift boost\n" +
-    "The throat leads to a second universe with a warmer sky: fly through and look back.";
+  readonly about: About = {
+    title: "Wormhole",
+    summary:
+      "A traversable throat joins two universes, each with its own sky: cool and blue on this side, warm with a red nebula on the other. Light passing through or near the throat is bent, so the other universe appears as a lensed disc, and once through, your own universe does.",
+    tryThis: [
+      "Fly through the throat and look back at the universe you came from.",
+      "Compare the Ellis wormhole with the longer one built for Interstellar.",
+      "Open the map (M) to see where you are on the embedding diagram.",
+    ],
+  };
+
+  controls(): ControlSet {
+    return FLY;
+  }
 
   private gpu?: Gpu;
   private buildPipeline?: GPUComputePipeline;

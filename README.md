@@ -52,12 +52,17 @@ npm run build      # static site in dist/
 
 Needs a browser with WebGPU: current Chrome or Edge, Safari 26+, Firefox 141+ on Windows.
 
-**Controls:** click the view to capture the mouse (Esc releases it). W/S forward and back, A/D
-strafe, Space/C up and down, Q/E roll, mouse or arrow keys to look, Shift to boost. In S³ world: W/S/A/D walk, mouse turns, Space jumps, F takes off and drops
-you back to the ground. M toggles a diagram inset that shows what is going on (a map of the slice
-through you, the projection of S³ into R³, the unfolded copies of a closed universe, or the
-orbital plane around the hole). A gamepad works too (sticks, bumpers roll, triggers up/down, A boosts). Every
-knob value is stored in the URL, so a link reproduces a view's settings.
+**Controls:** each world opens with a short card on what you are looking at and things to try
+(I brings it back). The legend at the top left lists the keys for the current mode (flying,
+walking, ship) and is generated from the action map in `src/shell/bindings.ts`, so it always
+matches; H hides it. Click the view to capture the mouse (Esc releases it). Flying: W/S/A/D,
+Space/C up and down, Q/E roll, mouse or arrow keys to look, Shift to boost. Walking: W/S/A/D,
+Space jumps, Shift runs; in S³ world F takes off and lands. M toggles a map inset that shows what
+is going on (a map of the slice through you, the projection of S³ into R³, the unfolded copies of
+a closed universe, or the orbital plane around the hole). R goes back to the start. A gamepad
+works too (sticks, bumpers roll, triggers up/down, A boosts). Knobs have tooltips; each world's
+headline knob is marked, some with quick buttons (Bowl · Flat · Planet). Every knob value is
+stored in the URL, so a link reproduces a view's settings.
 
 Add `?dev` to the page URL (before the `#`) for developer tools: the frame-rate line, the test
 pattern case and the gr_raytracer export. The benchmark view (B) and "Show frame rate" are

@@ -1,3 +1,4 @@
+import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Mat4, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import type {
@@ -59,6 +60,8 @@ export class S3FlightCase implements Case {
     {
       kind: "select",
       key: "scene",
+      hint: "What fills the sphere: regular polytopes, Hopf circles, a knotted torus, rocks, or a lamp at your antipode.",
+      primary: true,
       label: "Scene",
       options: SCENES,
       default: "600-cell",
@@ -75,7 +78,16 @@ export class S3FlightCase implements Case {
         lamp: { R: 12, fog: 0 },
       },
     },
-    { kind: "number", key: "R", label: "Radius R (m)", min: 2, max: 60, step: 0.5, default: 10 },
+    {
+      kind: "number",
+      key: "R",
+      hint: "Radius of the 3-sphere. A straight line all the way round is 2πR long.",
+      label: "Radius R (m)",
+      min: 2,
+      max: 60,
+      step: 0.5,
+      default: 10,
+    },
     {
       kind: "number",
       key: "thickness",
@@ -95,18 +107,32 @@ export class S3FlightCase implements Case {
       step: 0.5,
       default: 3,
     },
-    { kind: "boolean", key: "antipodal", label: "Antipodal pass", default: true },
+    {
+      kind: "boolean",
+      key: "antipodal",
+      hint: "Also draw the second image of everything, seen the long way round the sphere.",
+      label: "Antipodal pass",
+      default: true,
+    },
     {
       kind: "select",
       key: "view",
+      hint: "Cockpit sees from the ship; Chase follows behind it, so you can see the ship.",
       label: "View",
       options: { Cockpit: "cockpit", Chase: "chase" },
       default: "cockpit",
     },
-    { kind: "boolean", key: "trail", label: "Echo trail", default: false },
+    {
+      kind: "boolean",
+      key: "trail",
+      hint: "Leave markers behind you. Fly far enough and you see them ahead of you.",
+      label: "Echo trail",
+      default: false,
+    },
     {
       kind: "number",
       key: "fog",
+      hint: "How quickly distant things fade into the background.",
       visible: (v) => v.scene !== "lamp",
       folder: "Look",
       label: "Fog (per m)",
@@ -129,7 +155,8 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "renderScale",
-      folder: "Look",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
+      folder: "Quality",
       label: "Render scale",
       min: 0.25,
       max: 1,
@@ -139,6 +166,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "knotP",
+      hint: "The knot winds p times one way and q times the other way round the Clifford torus.",
       visible: (v) => v.scene === "clifford",
       folder: "Scene details",
       label: "Knot p (Clifford torus)",
@@ -150,6 +178,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "knotQ",
+      hint: "The knot winds p times one way and q times the other way round the Clifford torus.",
       visible: (v) => v.scene === "clifford",
       folder: "Scene details",
       label: "Knot q (Clifford torus)",
@@ -161,6 +190,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "hopfRings",
+      hint: "Circles of the Hopf fibration. Any two of them are linked once.",
       visible: (v) => v.scene === "hopf",
       folder: "Scene details",
       label: "Hopf rings",
@@ -172,6 +202,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "hopfFibres",
+      hint: "How many circles are drawn on each ring.",
       visible: (v) => v.scene === "hopf",
       folder: "Scene details",
       label: "Fibres per ring",
@@ -194,11 +225,21 @@ export class S3FlightCase implements Case {
     { kind: "button", key: "reset", label: "Back to start" },
     { kind: "button", key: "export", label: "Export view for gr_raytracer", dev: true },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S forward/back · A/D strafe · Space/C up/down · Q/E roll\n" +
-    "Mouse or arrow keys look · Shift boost\n" +
-    "Fly 2πR in one direction and you are back where you started.";
+  readonly about: About = {
+    title: "S³ flight: inside the 3-sphere",
+    summary:
+      "You are inside S³, the three-dimensional surface of a four-dimensional ball. It is finite but has no edge: every straight line is a great circle of length 2πR. Light goes all the way round too, so you see every object twice, once directly and once from behind, through your antipode.",
+    tryThis: [
+      "Fly straight ahead for 2πR and you come back to where you started.",
+      "Turn on Echo trail and look for your own trail ahead of you.",
+      "Try the Antipodal lamp scene: its light refocuses on the far side of the sphere.",
+      "Switch off the antipodal pass to see what the second image adds.",
+    ],
+  };
+
+  controls(): ControlSet {
+    return FLY;
+  }
 
   private renderer?: CurvedRenderer;
   private items: { mesh: GpuMesh; instances: InstanceSet }[] = [];

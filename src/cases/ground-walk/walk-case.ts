@@ -1,3 +1,4 @@
+import { type About, type ControlSet, WALK } from "../../shell/controls";
 import { agentColour, bobAcceleration } from "../../character/appearance";
 import {
   type CharacterPiece,
@@ -92,6 +93,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     {
       kind: "number",
       key: "g",
+      hint: "Gravity. At 0 a jump never comes down.",
       label: "Gravity g (m/s²)",
       min: 0,
       max: 30,
@@ -101,6 +103,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     {
       kind: "number",
       key: "crowd",
+      hint: "People in each copy of the cell.",
       label: "Crowd size (per domain)",
       min: 0,
       max: MAX_CROWD,
@@ -126,6 +129,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     {
       kind: "number",
       key: "camDistance",
+      hint: "How far behind you the third-person camera floats.",
       visible: (v) => v.view !== "eye",
       label: "Camera distance (m)",
       min: 1.5,
@@ -163,7 +167,8 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     {
       kind: "number",
       key: "renderScale",
-      folder: "Look",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
+      folder: "Quality",
       label: "Render scale",
       min: 0.25,
       max: 1,
@@ -181,7 +186,10 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
  */
 export abstract class GroundWalkCase implements Case {
   abstract readonly knobs: readonly KnobDef[];
-  abstract readonly help: string;
+  abstract readonly about: About;
+  controls(): ControlSet {
+    return WALK;
+  }
   /** Knob values that change the world's geometry (a rebuild). */
   protected abstract setupKey(k: KnobValues): string;
   protected abstract setup(k: KnobValues): WorldSetup;

@@ -10,7 +10,7 @@ const DEV_FOLDER = "Developer";
  */
 export class KnobPanel {
   private pane: Pane;
-  private readonly controls: { def: KnobDef; api: BladeApi }[] = [];
+  private readonly controls: { def: KnobDef; api: BladeApi; marks?: HTMLElement }[] = [];
   private readonly folders = new Map<string, FolderApi>();
 
   constructor(
@@ -24,6 +24,7 @@ export class KnobPanel {
       onCase: (id: string) => void;
       onChange: () => void;
       onButton: (key: string) => void;
+      onAbout: () => void;
       onBenchmark?: () => void;
       onDiagram?: () => void;
       /** The "Show frame rate" developer toggle; `showFps` is its current state. */
@@ -41,6 +42,7 @@ export class KnobPanel {
     this.pane
       .addBinding(caseHolder, "case", { label: "World", options: caseOptions })
       .on("change", (e) => handlers.onCase(e.value));
+    this.pane.addButton({ title: "About this world (I)" }).on("click", handlers.onAbout);
     if (handlers.onDiagram) {
       this.pane.addButton({ title: "Map (M)" }).on("click", handlers.onDiagram);
     }
@@ -87,11 +89,38 @@ export class KnobPanel {
             .addBinding(values, d.key, { label: d.label, options: d.options })
             .on("change", changed(d));
           break;
-        case "button":
-          api = parent.addButton({ title: d.label }).on("click", () => handlers.onButton(d.key));
+        case "button": {
+          const title = d.key === "reset" ? `${d.label} (R)` : d.label;
+          api = parent.addButton({ title }).on("click", () => handlers.onButton(d.key));
           break;
+        }
       }
-      this.controls.push({ def: d, api });
+      const element = api.element;
+      if (d.hint) {
+        element.title = d.hint;
+        element.classList.add("knob-hint");
+      }
+      if (d.primary) element.classList.add("knob-primary");
+      let marks: HTMLElement | undefined;
+      if (d.kind === "number" && d.marks) {
+        marks = document.createElement("div");
+        marks.className = "knob-marks";
+        for (const m of d.marks) {
+          const b = document.createElement("button");
+          b.textContent = m.label;
+          b.title = `${d.label} = ${m.value}`;
+          b.addEventListener("click", () => {
+            values[d.key] = m.value;
+            this.pane.refresh();
+            this.updateVisibility();
+            handlers.onChange();
+          });
+          marks.append(b);
+        }
+        // Inside the value cell, under the slider: Tweakpane owns the order of its rows.
+        (element.querySelector(".tp-lblv_v") ?? element).append(marks);
+      }
+      this.controls.push({ def: d, api, marks });
     }
 
     // Developer tools last, collapsed: frame rate, benchmark view, plus any `dev` knobs above.
@@ -123,9 +152,10 @@ export class KnobPanel {
   /** Hides knobs that do not apply to the current values, and folders left empty. */
   private updateVisibility(): void {
     const shown = new Map<string, boolean>();
-    for (const { def, api } of this.controls) {
+    for (const { def, api, marks } of this.controls) {
       const visible = def.visible ? def.visible(this.values) : true;
       api.hidden = !visible;
+      if (marks) marks.hidden = !visible;
       if (def.folder) shown.set(def.folder, (shown.get(def.folder) ?? false) || visible);
     }
     for (const [name, folder] of this.folders) {

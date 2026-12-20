@@ -1,3 +1,4 @@
+import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
 import { column, identity, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import { vec4 } from "../../math/vec4";
@@ -77,10 +78,26 @@ interface PieceDraw {
  */
 export class S3WorldCase implements Case {
   readonly knobs: readonly KnobDef[] = [
-    { kind: "number", key: "R", label: "Radius R (m)", min: 5, max: 200, step: 0.5, default: 15 },
+    {
+      kind: "number",
+      key: "R",
+      hint: "Radius of the 3-sphere this world lives in.",
+      label: "Radius R (m)",
+      min: 5,
+      max: 200,
+      step: 0.5,
+      default: 15,
+    },
     {
       kind: "number",
       key: "rho",
+      hint: "Radius of the ground's sphere, as a fraction of πR. At 0.5 it is a great sphere and looks flat to the horizon.",
+      primary: true,
+      marks: [
+        { label: "Bowl", value: 0.3 },
+        { label: "Flat", value: 0.5 },
+        { label: "Planet", value: 0.7 },
+      ],
       label: "Sphere radius ρ (× πR)",
       min: 0.08,
       max: 0.98,
@@ -90,6 +107,7 @@ export class S3WorldCase implements Case {
     {
       kind: "number",
       key: "g",
+      hint: "Gravity, pointing away from the sphere's centre. At 0 a jump never comes down.",
       label: "Gravity g (m/s²)",
       min: 0,
       max: 30,
@@ -109,6 +127,7 @@ export class S3WorldCase implements Case {
     {
       kind: "number",
       key: "camDistance",
+      hint: "How far behind you the third-person camera floats.",
       visible: (v) => v.view !== "eye",
       label: "Camera distance (m)",
       min: 1.5,
@@ -123,7 +142,13 @@ export class S3WorldCase implements Case {
       options: { "Third person": "third", "First person (eye)": "eye" },
       default: "third",
     },
-    { kind: "boolean", key: "antipodal", label: "Antipodal pass", default: true },
+    {
+      kind: "boolean",
+      key: "antipodal",
+      hint: "Also draw the second image of everything, seen the long way round the sphere.",
+      label: "Antipodal pass",
+      default: true,
+    },
     {
       kind: "number",
       key: "fog",
@@ -161,7 +186,8 @@ export class S3WorldCase implements Case {
     {
       kind: "number",
       key: "renderScale",
-      folder: "Look",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
+      folder: "Quality",
       label: "Render scale",
       min: 0.25,
       max: 1,
@@ -170,11 +196,22 @@ export class S3WorldCase implements Case {
     },
     { kind: "button", key: "reset", label: "Back to start" },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S/A/D walk · mouse turns · Space jump · Shift run\n" +
-    "F take off / drop to the ground · in flight: W/S/A/D, Space/C, Q/E\n" +
-    "Change ρ to morph the world: bowl, flat, planet.";
+  readonly about: About = {
+    title: "S³ world: people on the inner wall",
+    summary:
+      "A crowd walks on a sphere of radius ρ inside S³, with gravity pointing away from its centre. The ρ slider morphs the ground: below πR/2 it curves up like a bowl, at πR/2 it is a great sphere that looks flat to the horizon, and above it the same wall is the outside of a small planet.",
+    tryThis: [
+      "Drag Sphere radius ρ from Bowl through Flat to Planet.",
+      "Press F to take off, fly up and look down at the world.",
+      "Switch View to First person and look at the horizon.",
+    ],
+  };
+
+  controls(): ControlSet {
+    return this.flying
+      ? { mode: "fly", lines: [...FLY_LINES, { actions: ["toggleFly"], label: "land" }] }
+      : { mode: "walk", lines: [...WALK.lines, { actions: ["toggleFly"], label: "take off" }] };
+  }
 
   private renderer?: CurvedRenderer;
   private world: DrawItem[] = [];
@@ -315,7 +352,7 @@ export class S3WorldCase implements Case {
     this.syncCrowd(k.crowd as number, k.walkSpeed as number);
     this.time += dt;
 
-    if (input.pressed.has("KeyF")) {
+    if (input.actions.has("toggleFly")) {
       if (this.flying) {
         // Drop: become a walker above the ground under us, and fall.
         this.player = poseFromFrame(this.flightFrame, rho);

@@ -1,3 +1,4 @@
+import { type About, type ControlSet, FLY } from "../../shell/controls";
 import {
   type Geom,
   type Lattice,
@@ -40,6 +41,8 @@ export class ThurstonCase implements Case {
     {
       kind: "select",
       key: "geom",
+      hint: "Nil twists sideways motion; Sol stretches one direction and squeezes another.",
+      primary: true,
       label: "Geometry",
       options: { "Nil (Heisenberg)": "nil", Sol: "sol" },
       default: "nil",
@@ -51,6 +54,7 @@ export class ThurstonCase implements Case {
     {
       kind: "number",
       key: "cell",
+      hint: "Size of the box whose faces are glued into a closed manifold.",
       label: "Cell size",
       min: 0.8,
       max: 4,
@@ -66,7 +70,13 @@ export class ThurstonCase implements Case {
       step: 0.01,
       default: 0.22,
     },
-    { kind: "boolean", key: "arms", label: "Arms (e1 red, e2 green, e3 blue)", default: true },
+    {
+      kind: "boolean",
+      key: "arms",
+      hint: "The red, green and blue arms point along the three frame directions e1, e2 and e3.",
+      label: "Arms (e1 red, e2 green, e3 blue)",
+      default: true,
+    },
     {
       kind: "number",
       key: "arm",
@@ -77,12 +87,19 @@ export class ThurstonCase implements Case {
       default: 0.5,
       visible: (v) => v.arms === true,
     },
-    { kind: "boolean", key: "tint", label: "Tint each copy", default: true },
+    {
+      kind: "boolean",
+      key: "tint",
+      hint: "Give each copy its own colour, so you can tell them apart.",
+      label: "Tint each copy",
+      default: true,
+    },
     { kind: "number", key: "fog", label: "Fog", min: 0, max: 1, step: 0.01, default: 0.25 },
     { kind: "number", key: "speed", label: "Speed", min: 0.1, max: 5, step: 0.1, default: 1 },
     {
       kind: "number",
       key: "steps",
+      hint: "Most ray-march steps per pixel. More reaches further copies but is slower.",
       folder: "Quality",
       label: "March steps",
       min: 50,
@@ -93,6 +110,7 @@ export class ThurstonCase implements Case {
     {
       kind: "number",
       key: "maxStep",
+      hint: "Longest single step a ray may take. Smaller is more accurate but slower.",
       folder: "Quality",
       label: "Longest step",
       min: 0.02,
@@ -113,6 +131,7 @@ export class ThurstonCase implements Case {
     {
       kind: "number",
       key: "renderScale",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
       folder: "Quality",
       label: "Render scale",
       min: 0.25,
@@ -132,10 +151,20 @@ export class ThurstonCase implements Case {
     },
     { kind: "button", key: "reset", label: "Back to start" },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S/A/D/Space/C fly · mouse or arrow keys look · Q/E roll · Shift boost\n" +
-    "Nil twists as you move sideways; Sol stretches one way and squeezes the other.";
+  readonly about: About = {
+    title: "Nil and Sol",
+    summary:
+      "Two of Thurston's eight geometries, and neither looks the same in every direction. In Nil, moving sideways twists you; in Sol, space stretches along one axis and squeezes along another. Each is shown as a closed manifold, so one ball with three coloured arms appears again and again along different geodesics.",
+    tryThis: [
+      "Fly sideways in Nil and watch the view twist.",
+      "Switch to Sol and compare the red and green directions.",
+      "Turn on Tint each copy to tell the copies apart.",
+    ],
+  };
+
+  controls(): ControlSet {
+    return FLY;
+  }
 
   private gpu?: Gpu;
   private pipeline?: GPURenderPipeline;

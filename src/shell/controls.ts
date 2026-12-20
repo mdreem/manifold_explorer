@@ -1,0 +1,53 @@
+import type { Action } from "./bindings";
+
+/** How the player is moving right now; shown as a chip above the controls legend. */
+export type Mode = "fly" | "walk" | "ship";
+
+export const MODE_LABEL: Record<Mode, string> = {
+  fly: "Flying",
+  walk: "Walking",
+  ship: "Ship",
+};
+
+/** One row of the legend: key caps for these actions (or the pointer), and what they do. */
+export interface ControlLine {
+  readonly actions?: readonly Action[];
+  /** Mouse look, with the arrow keys as a fallback. */
+  readonly pointer?: boolean;
+  readonly label: string;
+}
+
+/** What a case declares about its controls; the shell renders it and adds the global keys. */
+export interface ControlSet {
+  readonly mode: Mode;
+  readonly lines: readonly ControlLine[];
+}
+
+/** Text of a case's intro card and "About this world" panel. */
+export interface About {
+  readonly title: string;
+  /** Two to four sentences: where you are and why it is interesting. */
+  readonly summary: string;
+  /** Short things to try, each a sentence. */
+  readonly tryThis: readonly string[];
+}
+
+const MOVE: readonly Action[] = ["forward", "left", "back", "right"];
+
+export const FLY_LINES: readonly ControlLine[] = [
+  { actions: MOVE, label: "fly" },
+  { actions: ["up", "down"], label: "up / down" },
+  { pointer: true, label: "look" },
+  { actions: ["rollLeft", "rollRight"], label: "roll" },
+  { actions: ["boost"], label: "faster" },
+];
+
+export const WALK_LINES: readonly ControlLine[] = [
+  { actions: MOVE, label: "walk" },
+  { pointer: true, label: "turn and look" },
+  { actions: ["up"], label: "jump" },
+  { actions: ["boost"], label: "run" },
+];
+
+export const FLY: ControlSet = { mode: "fly", lines: FLY_LINES };
+export const WALK: ControlSet = { mode: "walk", lines: WALK_LINES };
