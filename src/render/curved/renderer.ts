@@ -68,6 +68,16 @@ export class InstanceSet {
   }
 }
 
+/** Part of the target to draw into, for side-by-side views. */
+export interface Pane {
+  /** x, y, width, height in target pixels. */
+  readonly viewport: readonly [number, number, number, number];
+  /** Keep what earlier panes drew (every pane after the first). */
+  readonly load?: boolean;
+  /** Keep the multisampled colour for a later pane (every pane but the last). */
+  readonly store?: boolean;
+}
+
 export interface DrawItem {
   readonly mesh: GpuMesh;
   readonly instances: InstanceSet;
@@ -209,11 +219,13 @@ export class CurvedRenderer {
     target: RenderTarget,
     frame: FrameParams,
     items: readonly DrawItem[],
+    pane?: Pane,
   ): void {
     const f = this.frameData;
     for (let i = 0; i < 16; i++) f[i] = frame.view[i];
     const fy = 1 / Math.tan(frame.fovY / 2);
-    f.set([(fy * target.height) / target.width, fy, frame.radius, frame.time], 16);
+    const [vx, vy, vw, vh] = pane?.viewport ?? [0, 0, target.width, target.height];
+    f.set([(fy * vh) / vw, fy, frame.radius, frame.time], 16);
     f.set([...frame.fogColor, frame.fogDensity], 20);
     if (frame.lamp) {
       f.set(Array.from(frame.lamp.position).slice(0, 4), 24);
@@ -233,8 +245,10 @@ export class CurvedRenderer {
           view: target.colorView,
           resolveTarget: target.resolveView,
           clearValue: { r, g, b, a: 1 },
-          loadOp: "clear",
-          storeOp: "discard",
+          // The first pane clears the whole target (so panes share one background colour);
+          // later panes keep what the earlier ones drew.
+          loadOp: pane?.load ? "load" : "clear",
+          storeOp: pane?.store ? "store" : "discard",
         },
       ],
       depthStencilAttachment: {
@@ -243,9 +257,13 @@ export class CurvedRenderer {
         depthLoadOp: "clear",
         depthStoreOp: "discard",
       },
-      timestampWrites: target.timestampWrites,
+      timestampWrites: pane?.load ? undefined : target.timestampWrites,
     });
     pass.setPipeline(this.pipeline);
+    if (pane) {
+      pass.setViewport(vx, vy, vw, vh, 0, 1);
+      pass.setScissorRect(vx, vy, vw, vh);
+    }
     // Only S³ has a second, antipodal image of every point.
     const passes = frame.antipodal && (frame.curvature ?? 1) === 1 ? 2 : 1;
     for (let k = 0; k < passes; k++) {

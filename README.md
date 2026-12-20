@@ -25,6 +25,12 @@ The fourth case is **Black hole / compact star**, and the fifth is **Wormhole**:
 throat joining two universes, each with its own sky (cool and blue on one side, warm with a red
 nebula on the other). Fly through it and look back at the universe you came from.
 
+**The curvature dial** lays one grid of balls and rods out from a centre in a space whose
+curvature you choose, from H³ (κ = −1) through flat E³ to S³ (κ = 1); "Side by side" shows the
+same flight in all three at once. One family of spaces covers every curvature
+(`spaceOfCurvature` in `src/math/space.ts`), and the viewer's pose is kept in a form all three
+share, so the panes stay in step.
+
 Two more walking worlds use the same crowd and characters as S³ world:
 
 - **H³ horosphere.** A horosphere is flat underfoot, but H³ bends it. Standing inside the
