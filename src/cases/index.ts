@@ -11,6 +11,10 @@ export const cases: readonly CaseEntry[] = [
     group: "Curved space",
     blurb: "S³: fly straight on and come back from behind, in a finite space with no edge.",
     mode: "fly",
+    challenges: [
+      { id: "antipode", text: "Reach your antipode, as far from the start as S³ allows." },
+      { id: "home", text: "Come back to the start without turning round." },
+    ],
     create: async () => new (await import("./s3-flight/flight-case")).S3FlightCase(),
   },
   {
@@ -19,6 +23,11 @@ export const cases: readonly CaseEntry[] = [
     group: "Curved space",
     blurb: "Walk with a crowd on a sphere in S³ that morphs from bowl to flat ground to planet.",
     mode: "walk",
+    challenges: [
+      { id: "flat", text: "Make the ground flat (ρ = 0.5) and look to the horizon." },
+      { id: "planet", text: "Turn the bowl into a planet (ρ above 0.5)." },
+      { id: "flew", text: "Take off with F and see the whole world from above." },
+    ],
     create: async () => new (await import("./s3-world/world-case")).S3WorldCase(),
   },
   {
@@ -28,6 +37,7 @@ export const cases: readonly CaseEntry[] = [
     blurb:
       "A horosphere in H³: perfectly flat underfoot, yet it curves up like a bowl that never closes.",
     mode: "walk",
+    challenges: [{ id: "flew", text: "Take off with F and look down at the horosphere." }],
     create: async () => new (await import("./ground-walk/horosphere-case")).HorosphereCase(),
   },
   {
@@ -36,6 +46,10 @@ export const cases: readonly CaseEntry[] = [
     group: "Closed universes",
     blurb: "Fly through a wall and come back through the opposite one. Every figure is you.",
     mode: "fly",
+    challenges: [
+      { id: "wall", text: "Fly through a wall and come back in through the glued one." },
+      { id: "five", text: "Cross five walls in one trip." },
+    ],
     create: async () => new (await import("./closed/closed-case")).ClosedCase(),
   },
   {
@@ -45,6 +59,10 @@ export const cases: readonly CaseEntry[] = [
     blurb:
       "A floor in a 3-torus: walk off one edge and come back at the other; overhead, the next floor.",
     mode: "walk",
+    challenges: [
+      { id: "mirrored", text: "In the Klein-bottle floor, walk until you come back mirrored." },
+      { id: "flew", text: "Take off with F and fly into the copy above." },
+    ],
     create: async () => new (await import("./ground-walk/torus-case")).TorusFloorCase(),
   },
   {
@@ -54,6 +72,11 @@ export const cases: readonly CaseEntry[] = [
     blurb:
       "Orbit a black hole (or a compact star) with a glowing disc, every light ray bent by gravity.",
     mode: "fly",
+    challenges: [
+      { id: "close", text: "Hover closer than 4 M to the centre." },
+      { id: "orbit", text: "Press “Orbit here” and ride a circular orbit." },
+      { id: "horizon", text: "Switch the ship to free fall and fall through the horizon." },
+    ],
     create: async () => new (await import("./black-hole/bh-case")).BlackHoleCase(),
   },
   {
@@ -62,6 +85,10 @@ export const cases: readonly CaseEntry[] = [
     group: "Gravity",
     blurb: "Fly through a throat into a second universe and look back.",
     mode: "fly",
+    challenges: [
+      { id: "through", text: "Fly through the throat into the other universe." },
+      { id: "back", text: "Come back home through the throat." },
+    ],
     create: async () => new (await import("./wormhole/wormhole-case")).WormholeCase(),
   },
   {
@@ -71,6 +98,10 @@ export const cases: readonly CaseEntry[] = [
     blurb:
       "Nil and Sol, two Thurston geometries: spaces that look different in different directions.",
     mode: "fly",
+    challenges: [
+      { id: "cell", text: "Fly out of the cell and come back in through a glued face." },
+      { id: "sol", text: "Switch to Sol and fly through three cells." },
+    ],
     create: async () => new (await import("./thurston/thurston-case")).ThurstonCase(),
   },
   {

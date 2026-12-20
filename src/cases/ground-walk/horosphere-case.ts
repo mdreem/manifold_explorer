@@ -85,7 +85,6 @@ export class HorosphereCase extends GroundWalkCase {
     },
     ...walkKnobs({ fog: 0.012, fogColor: "#a9c9e6", crowd: 20 }),
   ];
-  readonly challenges = [{ id: "flew", text: "Take off with F and look down at the horosphere." }];
   readonly about: About = {
     title: "H³ horosphere: flat ground in hyperbolic space",
     summary:

@@ -11,10 +11,15 @@ interface KnobBase {
   readonly visible?: (values: KnobValues) => boolean;
   /** A developer tool (export, test settings): shown in the collapsed "Developer" folder. */
   readonly dev?: boolean;
-  /** One plain-language sentence shown as the knob's tooltip. */
+  /** One plain-language sentence, shown under the row while it is hovered or focused. */
   readonly hint?: string;
-  /** The case's headline knob: highlighted in the panel. */
+  /** The case's headline knob: highlighted at the top of the panel. */
   readonly primary?: boolean;
+  /**
+   * Shown at the top level next to the primary knob. Other knobs without a folder go into
+   * "Advanced", so the primary knob stands out.
+   */
+  readonly basic?: boolean;
   /** Number knobs: named values shown as buttons under the slider ("Bowl · Flat · Planet"). */
   readonly marks?: readonly { label: string; value: number }[];
 }
@@ -135,18 +140,20 @@ export interface Mapped {
 /** Role: tells the viewer what is going on. Every member is optional. */
 export interface Narrating {
   /**
-   * A short live readout of where you are ("flown 0.37 × 2πR"). Called every frame; must be
-   * cheap.
+   * A live readout: one number with its unit and at most six words ("r = 8.3 M · free
+   * fall"). Instructions belong in challenges, which the objective chip shows. Called every
+   * frame; must be cheap.
    */
   status?(): string;
   /** Things that just happened ("You passed your antipode"); drained once per frame. */
   events?(): string[];
-  /** Small goals listed in the About card and ticked off when reached (experiments). */
-  readonly challenges?: readonly Challenge[];
-  /** Ids of challenges reached since the last call; drained once per frame. */
+  /**
+   * Ids of the entry's challenges (or tour milestones) reached since the last call; drained
+   * once per frame.
+   */
   achieved?(): string[];
-  /** The challenge to show in the objective chip now, if it is not just the first open one. */
-  objective?(): string | undefined;
+  /** 0..1 progress shown as a small ring by the status line (e.g. a lap of S³). */
+  progress?(): number;
 }
 
 export interface Challenge {
@@ -190,6 +197,11 @@ export interface CaseEntry {
   readonly create: () => Promise<Case>;
   /** Developer-only case (e.g. the test pattern): listed only with `?dev` in the URL. */
   readonly dev?: boolean;
+  /**
+   * Small goals, listed in the About card, the objective chip and the gallery (which knows
+   * only entries, not loaded cases). The case reports each id through `achieved()`.
+   */
+  readonly challenges?: readonly Challenge[];
 }
 
 export function knobDefaults(knobs: readonly KnobDef[]): KnobValues {

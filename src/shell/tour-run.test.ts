@@ -63,4 +63,14 @@ describe("TourRun", () => {
     r.enter(3);
     expect(advance(r, 60).done).toBe(false);
   });
+
+  it("paces captions in real time even when frames are slow", () => {
+    const r = run();
+    r.enter(3 - 1);
+    // 1 s frames, of which the simulation only takes 0.1 s.
+    let done = false;
+    for (let i = 0; i < Math.ceil(readingTime("Morph.")) + 1 && !done; i++)
+      done = r.tick(0.1, 1).done;
+    expect(done).toBe(true);
+  });
 });

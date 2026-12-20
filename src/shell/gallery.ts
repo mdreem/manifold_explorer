@@ -156,6 +156,17 @@ export class Gallery {
       const grid = el("div", "gallery-grid");
       for (const t of tiles.filter((x) => x.group === g)) {
         const b = tile(t.thumb ?? t.caseId, t.title, t.blurb, t.mode === "fly" ? "Fly" : "Walk");
+        const goals = t.highlight
+          ? []
+          : (this.cases.find((c) => c.id === t.caseId)?.challenges ?? []);
+        if (goals.length) {
+          const done = goals.filter((g) => prefs.done(t.caseId, g.id).get()).length;
+          const ticks = el("span", done === goals.length ? "ticks all" : "ticks");
+          ticks.textContent = "●".repeat(done) + "○".repeat(goals.length - done);
+          ticks.title = `${done} of ${goals.length} challenges done`;
+          ticks.setAttribute("aria-label", ticks.title);
+          b.append(ticks);
+        }
         if (t.caseId === currentId && !t.highlight) b.classList.add("current");
         if (t.highlight) b.classList.add("highlight");
         b.addEventListener("click", () => {

@@ -66,8 +66,10 @@ while captions explain. Steps wait for what they describe (the antipode, the thr
 captions stay up long enough to read, Back and Next step through, and knob changes glide. You may
 look around during a tour; moving hands the controls back. The last card suggests a challenge,
 the next tour, or going back to where you were. Until the first input
-the opening world drifts slowly by itself (attract mode). Some worlds list challenges in their
-About card (reach your antipode, cross five walls, come back mirrored…) that tick off when done.
+the opening world drifts slowly by itself (attract mode). Every world has a few challenges
+(reach your antipode, cross five walls, come back mirrored, ride an orbit…): the next open one
+shows as a chip above the status line (click it for the About card), they tick off when done,
+and the gallery shows each world's progress as dots.
 
 **Touch:** drag on the left half of the screen to move, on the right half to look; ▲ and ▼ go
 up and down (or jump). On narrow screens the panel starts folded under the command bar, and the map opens as a

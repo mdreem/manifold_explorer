@@ -2,6 +2,7 @@ import { Input } from "./input";
 import { prefs } from "./prefs";
 import { capsFor, keyLabel } from "./bindings";
 import { type About, type ControlLine, type ControlSet, MODE_LABEL } from "./controls";
+import type { Challenge } from "./case";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -40,9 +41,14 @@ export class Hud {
       about: HTMLElement;
       notice: HTMLElement;
       status: HTMLElement;
+      objective: HTMLElement;
     },
     private readonly onStart: () => void,
   ) {
+    ui.objective.addEventListener("click", () => {
+      ui.objective.blur();
+      this.onObjective();
+    });
     ui.legend.classList.toggle("collapsed", this.collapsed);
     ui.legend.addEventListener("click", () => this.toggleHelp());
   }
@@ -98,13 +104,60 @@ export class Hud {
     root.append(table);
   }
 
-  private statusText = "";
-  /** The case's live readout, at the bottom of the view. */
-  setStatus(text: string): void {
-    if (text === this.statusText) return;
-    this.statusText = text;
-    this.ui.status.textContent = text;
-    this.ui.status.hidden = text === "";
+  private statusKey = "";
+  /** The case's live readout at the bottom of the view, with an optional progress ring. */
+  setStatus(text: string, progress?: number): void {
+    const p = progress === undefined ? -1 : Math.round(Math.min(1, Math.max(0, progress)) * 50);
+    const key = `${p}|${text}`;
+    if (key === this.statusKey) return;
+    this.statusKey = key;
+    const s = this.ui.status;
+    s.replaceChildren();
+    if (p >= 0) {
+      // A 14 px ring filled to the progress, drawn with one stroke-dasharray.
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      svg.setAttribute("class", "ring");
+      svg.setAttribute("aria-hidden", "true");
+      const c = 2 * Math.PI * 6;
+      for (const [cls, dash] of [
+        ["ring-track", `${c} 0`],
+        ["ring-fill", `${(c * p) / 50} ${c}`],
+      ]) {
+        const circle = document.createElementNS(NS, "circle");
+        circle.setAttribute("cx", "8");
+        circle.setAttribute("cy", "8");
+        circle.setAttribute("r", "6");
+        circle.setAttribute("class", cls);
+        circle.setAttribute("stroke-dasharray", dash);
+        svg.append(circle);
+      }
+      s.append(svg);
+    }
+    s.append(text);
+    s.hidden = text === "";
+  }
+
+  private objectiveKey = "";
+  /** Called when the objective chip is clicked (opens the About card). */
+  onObjective: () => void = () => {};
+
+  /** The first open challenge of this world, as a chip above the status line. */
+  setObjective(caseId: string, challenges: readonly Challenge[]): void {
+    const open = challenges.find((c) => !prefs.done(caseId, c.id).get());
+    const text = !challenges.length
+      ? ""
+      : open
+        ? `○ ${open.text}`
+        : `✓ All ${challenges.length} challenges done`;
+    if (text === this.objectiveKey) return;
+    this.objectiveKey = text;
+    const o = this.ui.objective;
+    o.textContent = text;
+    o.title = "Challenges: open the About card";
+    o.classList.toggle("done", !open);
+    o.hidden = text === "";
   }
 
   /** H or the Controls button: open or fold the legend, and remember the choice. */
@@ -191,11 +244,33 @@ export class Hud {
 
   private noticeTimer = 0;
   /** A short message at the top of the view that fades after a few seconds. */
+  private queue: { text: string; seconds: number }[] = [];
+  private showing?: string;
+
+  /**
+   * Shows a short notice. Notices queue rather than replace each other, so a challenge
+   * completed at the same moment as an event is not lost; an identical one is dropped.
+   */
   notify(text: string, seconds = 6): void {
+    if (text === this.showing || this.queue.some((q) => q.text === text)) return;
+    this.queue.push({ text, seconds });
+    if (this.showing === undefined) this.next();
+  }
+
+  private next(): void {
     const n = this.ui.notice;
-    n.textContent = text;
-    n.hidden = false;
+    const item = this.queue.shift();
     clearTimeout(this.noticeTimer);
-    this.noticeTimer = window.setTimeout(() => (n.hidden = true), seconds * 1000);
+    if (!item) {
+      this.showing = undefined;
+      n.hidden = true;
+      return;
+    }
+    this.showing = item.text;
+    n.textContent = item.text;
+    n.hidden = false;
+    // With more waiting, each gets a shorter turn.
+    const secs = this.queue.length ? Math.min(item.seconds, 3) : item.seconds;
+    this.noticeTimer = window.setTimeout(() => this.next(), secs * 1000);
   }
 }

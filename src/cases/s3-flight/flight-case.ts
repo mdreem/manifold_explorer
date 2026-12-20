@@ -119,6 +119,7 @@ export class S3FlightCase implements Case {
     {
       kind: "select",
       key: "view",
+      basic: true,
       hint: "Cockpit sees from the ship; Chase follows behind it, so you can see the ship.",
       label: "View",
       options: { Cockpit: "cockpit", Chase: "chase" },
@@ -127,6 +128,7 @@ export class S3FlightCase implements Case {
     {
       kind: "boolean",
       key: "trail",
+      basic: true,
       hint: "Leave markers behind you. Fly far enough and you see them ahead of you.",
       label: "Echo trail",
       default: false,
@@ -376,18 +378,20 @@ export class S3FlightCase implements Case {
     }
   }
 
+  /** The lap round S³ (2πR), as the ring by the status line. */
+  progress(): number {
+    if (!this.scene || !this.ship) return 0;
+    const R = this.knobs_.R as number;
+    return (this.flown / (2 * Math.PI * R)) % 1;
+  }
+
   status(): string {
     if (!this.scene || !this.ship) return "";
     const R = this.knobs_.R as number;
     const d = this.fromStart() * Math.PI * R;
-    const lap = this.flown / (2 * Math.PI * R);
-    return `${d.toFixed(1)} m from the start (at most πR = ${(Math.PI * R).toFixed(1)} m) · flown ${lap.toFixed(2)} × 2πR`;
+    return `${d.toFixed(1)} m from the start`;
   }
 
-  readonly challenges = [
-    { id: "antipode", text: "Reach your antipode, as far from the start as S³ allows." },
-    { id: "home", text: "Come back to the start without turning round." },
-  ];
   private readonly reached: string[] = [];
 
   achieved(): string[] {

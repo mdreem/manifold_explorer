@@ -158,4 +158,67 @@ export const tours: readonly Tour[] = [
       },
     ],
   },
+  {
+    id: "black-hole",
+    thumb: "tour-black-hole",
+    title: "Round a black hole",
+    blurb: "See the shadow, the lifted disc, and what spin does to both.",
+    caseId: "black-hole",
+    params: { spin: "0" },
+    steps: [
+      {
+        caption:
+          "Every pixel here follows a light ray bent by the hole. The black disc is its shadow: rays that come this close fall in.",
+      },
+      {
+        caption:
+          "The far side of the disc is lifted over the top and folded under the bottom: its light bends round the hole to reach you.",
+        seconds: 6,
+        look: [0, 0.06, 0],
+      },
+      {
+        caption:
+          "One side of the disc is brighter and bluer: it moves towards you, so its light is beamed and blue-shifted.",
+      },
+      {
+        caption:
+          "Now the hole spins faster and faster. Space is dragged round with it, and the shadow flattens on the side turning towards you.",
+        knobs: { spin: 0.9 },
+        tween: 4,
+      },
+    ],
+  },
+  {
+    id: "nil-sol",
+    thumb: "tour-nil-sol",
+    title: "Twisted spaces",
+    blurb: "Fly through Nil and Sol, where straight lines twist and stretch.",
+    caseId: "thurston",
+    params: { geom: "nil" },
+    steps: [
+      {
+        caption:
+          "This is Nil. Each cell holds one ball with three arms, red, green and blue, and the cells repeat in every direction.",
+      },
+      {
+        caption:
+          "We fly straight ahead. In Nil a straight line sideways also climbs, like a screw, so the copies around you seem to twist.",
+        seconds: 8,
+        move: [0, 0, 1],
+      },
+      {
+        caption:
+          "Now Sol: one direction stretches while another squeezes, so the copies smear into long streaks one way and crowd the other.",
+        // Sol's own preset sizes; a cell change rebuilds the lattice, so no glide.
+        knobs: { geom: "sol", cell: 1.5, ball: 0.16, arm: 0.35, fog: 0.3 },
+        tween: 0,
+        seconds: 8,
+        move: [0, 0, 1],
+      },
+      {
+        caption:
+          "Your turn: fly along each arm's colour and watch how differently each direction behaves.",
+      },
+    ],
+  },
 ];

@@ -108,6 +108,7 @@ export class App {
       loading: HTMLElement;
       notice: HTMLElement;
       status: HTMLElement;
+      objective: HTMLElement;
       gallery: HTMLElement;
       tour: HTMLElement;
       commands: HTMLElement;
@@ -142,7 +143,7 @@ export class App {
       },
       endCard: (t) => {
         const r = this.running;
-        const open = r?.instance.challenges?.find((c) => !prefs.done(r.entry.id, c.id).get());
+        const open = r?.entry.challenges?.find((c) => !prefs.done(r.entry.id, c.id).get());
         const next = tours[(tours.indexOf(t) + 1) % tours.length];
         return {
           challenge: open?.text,
@@ -160,6 +161,10 @@ export class App {
     ui.diagram.addEventListener("click", () => ui.diagram.classList.toggle("large"));
     this.input = new Input(ui.canvas);
     this.hud = new Hud(ui, () => this.input.requestLock());
+    this.hud.onObjective = () => {
+      const r = this.running;
+      if (r) this.showAbout(r, true);
+    };
     void loadKeyboardLayout().then((ok) => ok && this.hud.refreshLabels());
     this.commandBar = new CommandBar(ui.commands, (t) => {
       const r = this.running;
@@ -319,7 +324,7 @@ export class App {
   }
 
   private showAbout(r: Running, force: boolean): void {
-    this.hud.showAbout(r.entry.id, r.instance.about, force, r.instance.challenges);
+    this.hud.showAbout(r.entry.id, r.instance.about, force, r.entry.challenges);
   }
 
   private applyPose(instance: Case, tagged: string): boolean {
@@ -469,14 +474,16 @@ export class App {
   };
 
   private step(now: number): void {
-    const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 1 / 60;
+    const realDt = this.last ? Math.min((now - this.last) / 1000, 1) : 1 / 60;
+    // The simulation never steps more than 0.1 s per frame, however slow the frame.
+    const dt = Math.min(realDt, 0.1);
     this.last = now;
     const r = this.running;
     const a = arbitrate(
       this.input.poll(dt),
       {
         modal: this.gallery.isOpen ? "gallery" : this.hud.aboutOpen ? "about" : undefined,
-        tour: this.tour.active ? () => this.tour.tick(dt) : undefined,
+        tour: this.tour.active ? () => this.tour.tick(dt, realDt) : undefined,
         attract: this.attract && r ? { walk: r.instance.controls().mode === "walk" } : undefined,
       },
       dt,
@@ -502,11 +509,13 @@ export class App {
     if (this.tour.active) this.tour.observe(reached);
     if (!this.tour.active && !this.attract) {
       for (const id of reached) {
-        const c = inst.challenges?.find((x) => x.id === id);
-        if (c && this.hud.complete(r.entry.id, id)) this.notify(`Challenge complete: ${c.text}`, 6);
+        const c = r.entry.challenges?.find((x) => x.id === id);
+        if (c && this.hud.complete(r.entry.id, id))
+          this.notify(`✓ Challenge complete: ${c.text}`, 5);
       }
     }
-    this.hud.setStatus(inst.status?.() ?? "");
+    this.hud.setStatus(inst.status?.() ?? "", inst.progress?.());
+    this.hud.setObjective(r.entry.id, r.entry.challenges ?? []);
     this.hud.update(dt, inst.controls(), input.pointerLocked, a.userMoved);
     this.commandBar.update({
       map: isMapped(inst),

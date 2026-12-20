@@ -119,10 +119,10 @@ export class TourPlayer {
   }
 
   /** Advances the clock and returns the autopilot's input for this frame. */
-  tick(dt: number): Pick<InputFrame, "move" | "look" | "boost"> {
+  tick(dt: number, realDt = dt): Pick<InputFrame, "move" | "look" | "boost"> {
     const run = this.run;
     if (!run) return { move: [0, 0, 0], look: [0, 0, 0], boost: false };
-    const r = run.tick(dt);
+    const r = run.tick(dt, realDt);
     if (r.knobs) this.hooks.setKnobs(r.knobs);
     if (this.bar) this.bar.style.width = `${Math.round(run.progress * 100)}%`;
     if (r.done) this.enter(run.step + 1);
