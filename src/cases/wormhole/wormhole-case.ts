@@ -59,6 +59,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "rho",
+      basic: true,
       hint: "Radius of the throat at its narrowest.",
       label: "Throat radius ρ",
       min: 0.2,
@@ -69,6 +70,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "length",
+      basic: true,
       hint: "Half the length of the Interstellar throat's cylinder.",
       label: "Throat half-length a",
       min: 0,
@@ -80,6 +82,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "mass",
+      basic: true,
       hint: "Mass outside the throat that bends light like a star would.",
       label: "Lensing mass M",
       min: 0.02,
@@ -99,6 +102,7 @@ export class WormholeCase implements Case {
     {
       kind: "select",
       key: "object",
+      basic: true,
       hint: "A planet a little way out on the far side, to see through the throat and to fly past.",
       label: "Object",
       options: { None: "none", "Planet on the other side": "planet" },
