@@ -52,7 +52,11 @@ npm run build      # static site in dist/
 
 Needs a browser with WebGPU: current Chrome or Edge, Safari 26+, Firefox 141+ on Windows.
 
-**Worlds:** G (or "Choose a world…") opens a gallery of every world, grouped by subject, with
+**Command bar:** the buttons at the top left (Worlds, About, Map, Restart, Share, Controls) are
+the global actions, the same on desktop and touch; each also has a key (G, I, M, R, L, H). The
+knob panel at the top right holds only the current world's knobs.
+
+**Worlds:** G (or Worlds) opens a gallery of every world, grouped by subject, with
 highlights that open a notable scene directly (the antipodal lamp, the Poincaré space, the
 Klein-bottle floor, a spinning hole). A first visit without a link starts there.
 
@@ -63,12 +67,13 @@ the opening world drifts slowly by itself (attract mode). Some worlds list chall
 About card (reach your antipode, cross five walls, come back mirrored…) that tick off when done.
 
 **Touch:** drag on the left half of the screen to move, on the right half to look; ▲ and ▼ go
-up and down (or jump). On narrow screens the panel starts folded.
+up and down (or jump). On narrow screens the panel starts folded under the command bar, and the map opens as a
+sheet at the bottom only when asked for.
 
 **Controls:** each world opens with a short card on what you are looking at and things to try
 (I brings it back). The legend at the top left lists the keys for the current mode (flying,
 walking, ship) and is generated from the action map in `src/shell/bindings.ts`, so it always
-matches; H hides it. Click the view to capture the mouse (Esc releases it). Flying: W/S/A/D,
+matches; it folds to one line once you have been moving for a few seconds, and H opens or folds it. Click the view to capture the mouse (Esc releases it). Flying: W/S/A/D,
 Space/C up and down, Q/E roll, mouse or arrow keys to look, Shift to boost. Walking: W/S/A/D,
 Space jumps, Shift runs; in every walking world F takes off and lands. M toggles a map inset that shows what
 is going on (a map of the slice through you, the projection of S³ into R³, the unfolded copies of
