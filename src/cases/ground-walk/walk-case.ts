@@ -1,0 +1,518 @@
+import { agentColour, bobAcceleration } from "../../character/appearance";
+import {
+  type CharacterPiece,
+  type CharacterPose,
+  EYE_POINT,
+  HairSpring,
+  characterPieces,
+  partTransforms,
+  pieceMesh,
+} from "../../character/character";
+import { FrameGround, type FramePose, type Surface } from "../../ground/frame-ground";
+import { type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
+import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
+import * as S3 from "../../math/s3";
+import type { Vec4 } from "../../math/vec4";
+import type { MeshData } from "../../render/curved/mesh-data";
+import {
+  CurvedRenderer,
+  type DrawItem,
+  FLOATS_PER_INSTANCE,
+  type GpuMesh,
+  type InstanceSet,
+} from "../../render/curved/renderer";
+import type {
+  Case,
+  DiagramContext,
+  Gpu,
+  KnobDef,
+  KnobValues,
+  RenderTarget,
+} from "../../shell/case";
+import { FixedStep } from "../../shell/fixed-step";
+import type { InputFrame } from "../../shell/input";
+import { legend, title } from "../../render/diagram";
+
+const EYE_HEIGHT = 1.6;
+const JUMP_SPEED = 4.5;
+export const MAX_CROWD = 120;
+
+/** Things placed once per fundamental domain and drawn in every copy. */
+export interface Prop {
+  readonly mesh: MeshData;
+  readonly models: readonly Mat4[];
+  readonly colours: readonly (readonly number[])[];
+  readonly material: number;
+}
+
+/** What a ground world needs from its case: geometry, copies to draw, props, light. */
+export interface WorldSetup {
+  readonly surface: Surface;
+  /** Metres per unit of the space. */
+  readonly unit: number;
+  /** Group elements whose copies are drawn (identity first) and walls crossed to reach them. */
+  readonly copies: readonly { g: Mat4; walls: number }[];
+  readonly props: readonly Prop[];
+  readonly lamp?: { position: Vec4; colour: readonly [number, number, number] };
+  /** Geodesic distance (units) of the far plane. */
+  readonly maxDistance: number;
+  /** Fog per metre at least, so the edge of the drawn copies is hidden. */
+  readonly fogFloor: number;
+  /** Height (units) past which a body is wrapped through the domain's top or bottom. */
+  readonly wrapHeight: number;
+  /** Flat coordinates of a point on the ground, for the diagram, and the domain's side. */
+  coords(p: Vec4): [number, number];
+  readonly size: number;
+  readonly diagramTitle: string;
+  /** The player's frame at the start (on the ground). */
+  readonly start: Mat4;
+}
+
+interface PieceDraw {
+  piece: CharacterPiece;
+  mesh: GpuMesh;
+  instances: InstanceSet;
+  data: Float32Array;
+}
+
+interface PropDraw {
+  prop: Prop;
+  mesh: GpuMesh;
+  instances: InstanceSet;
+  data: Float32Array;
+}
+
+export function hexToRgb(hex: string): [number, number, number] {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+}
+
+/** Knobs every ground world has. */
+export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: number }): KnobDef[] {
+  return [
+    {
+      kind: "number",
+      key: "g",
+      label: "Gravity g (m/s²)",
+      min: 0,
+      max: 30,
+      step: 0.1,
+      default: 9.8,
+    },
+    {
+      kind: "number",
+      key: "crowd",
+      label: "Crowd size (per domain)",
+      min: 0,
+      max: MAX_CROWD,
+      step: 1,
+      default: defaults.crowd,
+    },
+    {
+      kind: "number",
+      key: "walkSpeed",
+      label: "Walk speed (m/s)",
+      min: 0.3,
+      max: 5,
+      step: 0.1,
+      default: 1.4,
+    },
+    {
+      kind: "select",
+      key: "view",
+      label: "View",
+      options: { "Third person": "third", "First person (eye)": "eye" },
+      default: "third",
+    },
+    {
+      kind: "number",
+      key: "camDistance",
+      visible: (v) => v.view !== "eye",
+      label: "Camera distance (m)",
+      min: 1.5,
+      max: 20,
+      step: 0.5,
+      default: 5,
+    },
+    {
+      kind: "number",
+      key: "fog",
+      folder: "Look",
+      label: "Haze (per m)",
+      min: 0,
+      max: 0.1,
+      step: 0.001,
+      default: defaults.fog,
+    },
+    {
+      kind: "color",
+      key: "fogColor",
+      folder: "Look",
+      label: "Sky colour",
+      default: defaults.fogColor,
+    },
+    {
+      kind: "number",
+      key: "fov",
+      folder: "Look",
+      label: "Field of view (°)",
+      min: 40,
+      max: 120,
+      step: 1,
+      default: 70,
+    },
+    {
+      kind: "number",
+      key: "renderScale",
+      folder: "Look",
+      label: "Render scale",
+      min: 0.25,
+      max: 1,
+      step: 0.05,
+      default: 1,
+    },
+    { kind: "button", key: "reset", label: "Back to start" },
+  ];
+}
+
+/**
+ * Walking on a homogeneous ground in E³ or H³, closed up by a lattice: the player, a
+ * computer-controlled crowd, and props, all drawn once per copy of the domain. The geometry
+ * comes from a Surface (src/ground/frame-ground.ts); subclasses only describe their world.
+ */
+export abstract class GroundWalkCase implements Case {
+  abstract readonly knobs: readonly KnobDef[];
+  abstract readonly help: string;
+  /** Knob values that change the world's geometry (a rebuild). */
+  protected abstract setupKey(k: KnobValues): string;
+  protected abstract setup(k: KnobValues): WorldSetup;
+
+  protected k: KnobValues = {};
+  private renderer?: CurvedRenderer;
+  private world?: WorldSetup;
+  private ground?: FrameGround;
+  private key = "";
+  private pieces: PieceDraw[] = [];
+  private props: PropDraw[] = [];
+  private readonly sim = new FixedStep(1 / 60);
+  private readonly rnd = seeded(42);
+  private agents: Walker<FramePose>[] = [];
+  private player: FramePose = { frame: identity(), h: 0 };
+  private heightM = 0;
+  private vh = 0;
+  private playerSpeed = 0;
+  private playerPhase = 0;
+  private playerPrevSpeed = 0;
+  private camPitch = 0.35;
+  private time = 0;
+  private readonly playerHair = new HairSpring();
+  private readonly agentHair = new Map<Walker<FramePose>, HairSpring>();
+
+  init(gpu: Gpu): void {
+    this.renderer = new CurvedRenderer(gpu);
+  }
+
+  private rebuild(): void {
+    const r = this.renderer!;
+    for (const d of [...this.pieces, ...this.props]) {
+      r.destroyMesh(d.mesh);
+      d.instances.destroy();
+    }
+    const w = this.setup(this.k);
+    this.world = w;
+    this.ground = new FrameGround(w.surface);
+    const n = w.copies.length;
+    this.props = w.props.map((prop) => ({
+      prop,
+      mesh: r.createMesh(prop.mesh),
+      instances: r.createInstances(Math.max(1, prop.models.length * n)),
+      data: new Float32Array(prop.models.length * n * FLOATS_PER_INSTANCE),
+    }));
+    const cap = (MAX_CROWD + 1) * n;
+    this.pieces = characterPieces.map((piece) => ({
+      piece,
+      mesh: r.createMesh(pieceMesh(piece, w.unit, w.surface.space)),
+      instances: r.createInstances(cap),
+      data: new Float32Array(cap * FLOATS_PER_INSTANCE),
+    }));
+    this.agents = [];
+    this.resetPlayer();
+  }
+
+  private resetPlayer(): void {
+    this.player = { frame: this.world ? this.world.start.slice() : identity(), h: 0 };
+    this.heightM = 0;
+    this.vh = 0;
+    this.camPitch = 0.35;
+  }
+
+  benchmark(): void {
+    this.resetPlayer();
+    this.agents = [];
+    const rnd = seeded(1234);
+    for (let i = 0; i < (this.k.crowd as number); i++)
+      this.agents.push(spawnWalker(this.ground!, rnd, this.k.walkSpeed as number));
+  }
+
+  onButton(key: string): void {
+    if (key === "reset") this.resetPlayer();
+  }
+
+  update(dt: number, input: InputFrame, k: KnobValues): void {
+    this.k = k;
+    const key = this.setupKey(k);
+    if (key !== this.key) {
+      this.key = key;
+      this.rebuild();
+    }
+    const w = this.world!;
+    const ground = this.ground!;
+    const R = w.unit;
+    const n = k.crowd as number;
+    while (this.agents.length < n)
+      this.agents.push(spawnWalker(ground, this.rnd, k.walkSpeed as number));
+    if (this.agents.length > n) this.agents.length = n;
+    this.time += dt;
+
+    const [yaw, pitch] = input.look;
+    ground.turn(this.player, yaw);
+    this.camPitch = Math.max(-0.5, Math.min(1.3, this.camPitch - pitch));
+    const run = input.boost ? 3 : 1;
+    const g = k.g as number;
+    const speed = (k.walkSpeed as number) * run;
+    const [mr, mu, mf] = input.move;
+    if (mu > 0 && this.heightM <= 0 && g > 0) this.vh = JUMP_SPEED;
+    if (mu > 0 && g === 0) this.vh = Math.min(this.vh + 4 * dt, 3);
+    this.sim.advance(dt, (h) => {
+      ground.walk(this.player, (mf * speed * h) / R, (mr * speed * h) / R);
+      const before = this.heightM;
+      this.heightM += this.vh * h;
+      this.vh -= g * h;
+      // Land when coming down onto the ground from above.
+      if (this.heightM <= 0 && before >= 0 && this.vh <= 0) {
+        this.heightM = 0;
+        this.vh = 0;
+      }
+      this.player.h = this.heightM / R;
+      // Through the top (or bottom) of a closed universe: back in through the other side.
+      if (Math.abs(this.player.h) > w.wrapHeight) {
+        this.player = ground.fromBody(ground.bodyFrame(this.player));
+        this.heightM = this.player.h * R;
+      }
+      const moving = Math.hypot(mf, mr) * speed;
+      this.playerSpeed = moving;
+      this.playerPhase += (moving * h) / 0.7;
+      const airborne = this.heightM !== 0;
+      const stride = airborne ? 0 : Math.min(1, moving / 1.4);
+      this.playerHair.step(
+        h,
+        (moving - this.playerPrevSpeed) / h,
+        (moving * yaw) / Math.max(dt, 1e-3),
+        airborne ? 0 : bobAcceleration(this.playerPhase, stride, moving),
+      );
+      this.playerPrevSpeed = moving;
+      stepCrowd(ground, this.agents, [this.player], { R, personal: 1.2 }, h, this.rnd);
+      for (const a of this.agents) {
+        let spring = this.agentHair.get(a);
+        if (!spring) {
+          spring = new HairSpring();
+          this.agentHair.set(a, spring);
+        }
+        const st = Math.min(1, a.speed / 1.4);
+        spring.step(h, 0, a.speed * a.turnRate, bobAcceleration(a.phase, st, a.speed));
+      }
+    });
+    if (this.agentHair.size > this.agents.length * 2) {
+      const live = new Set(this.agents);
+      for (const a of this.agentHair.keys()) if (!live.has(a)) this.agentHair.delete(a);
+    }
+  }
+
+  private playerPose(): CharacterPose {
+    const stride = this.heightM !== 0 ? 0 : Math.min(1, this.playerSpeed / 1.4);
+    return {
+      phase: this.playerPhase,
+      stride,
+      headYaw: 0,
+      headPitch: 0.04 * stride * Math.cos(2 * this.playerPhase),
+      hairBack: this.playerHair.back,
+      hairSide: this.playerHair.side,
+    };
+  }
+
+  private agentPose(a: Walker<FramePose>): CharacterPose {
+    const stride = Math.min(1, a.speed / 1.4);
+    const t = this.time;
+    const seed = a.hue * 100;
+    const hair = this.agentHair.get(a);
+    return {
+      phase: a.phase,
+      stride,
+      headYaw: 0.5 * Math.sin(0.31 * t + seed) * Math.sin(0.13 * t + 0.7 * seed),
+      headPitch:
+        0.05 + 0.04 * stride * Math.cos(2 * a.phase) + 0.08 * Math.sin(0.23 * t + 1.3 * seed),
+      hairBack: hair?.back ?? 0,
+      hairSide: hair?.side ?? 0,
+    };
+  }
+
+  /** Third person behind and above, pulled in so it stays above the ground; or at the eye. */
+  private cameraFrame(): Mat4 {
+    const w = this.world!;
+    const space = w.surface.space;
+    const R = w.unit;
+    const body = this.ground!.bodyFrame(this.player);
+    if (this.k.view === "eye") {
+      const [x, y, z] = EYE_POINT;
+      const head = multiply(body, partTransforms(this.playerPose(), R, space).head);
+      const eye = multiply(head, space.translation(x / R, y / R, z / R));
+      return multiply(eye, S3.axisRotation(2, 1, this.camPitch - 0.35));
+    }
+    let dist = this.k.camDistance as number;
+    for (let i = 0; i < 12; i++) {
+      const cam = multiply(
+        multiply(
+          multiply(body, space.translation(0, EYE_HEIGHT / R, 0)),
+          S3.axisRotation(2, 1, this.camPitch),
+        ),
+        space.translation(0, 0, dist / R),
+      );
+      if (w.surface.settle(cam).h * R > 0.4 || dist < 0.6) return cam;
+      dist *= 0.8;
+    }
+    return body;
+  }
+
+  render(encoder: GPUCommandEncoder, target: RenderTarget): void {
+    const r = this.renderer;
+    const w = this.world;
+    if (!r || !w) return;
+    const k = this.k;
+    const space = w.surface.space;
+    const R = w.unit;
+    const ground = this.ground!;
+    const view = space.inverse(this.cameraFrame());
+    // view · g composed in f64 once per copy; then · model per instance, also in f64.
+    const viewCopies = w.copies.map((c) => multiply(view, c.g));
+    const dims = w.copies.map((c) => Math.pow(0.9, c.walls));
+
+    for (const p of this.props) {
+      let i = 0;
+      for (let c = 0; c < viewCopies.length; c++)
+        p.prop.models.forEach((m, j) => {
+          const off = i++ * FLOATS_PER_INSTANCE;
+          p.data.set(multiply(viewCopies[c], m), off);
+          const col = p.prop.colours[j];
+          p.data.set(
+            [col[0] * dims[c], col[1] * dims[c], col[2] * dims[c], p.prop.material],
+            off + 16,
+          );
+        });
+      p.instances.write(p.data, i);
+    }
+
+    const bodies: { frame: Mat4; pose: CharacterPose; hue?: number }[] = [
+      { frame: ground.bodyFrame(this.player), pose: this.playerPose() },
+      ...this.agents.map((a) => ({
+        frame: ground.bodyFrame(a.pose),
+        pose: this.agentPose(a),
+        hue: a.hue,
+      })),
+    ];
+    const poses = bodies.map((b) => partTransforms(b.pose, R, space));
+    for (const p of this.pieces) {
+      let i = 0;
+      const models = bodies.map((b, j) => multiply(b.frame, poses[j][p.piece.part]));
+      const colours = bodies.map((b) => agentColour(p.piece, b.hue));
+      for (let c = 0; c < viewCopies.length; c++)
+        for (let j = 0; j < bodies.length; j++) {
+          const off = i++ * FLOATS_PER_INSTANCE;
+          p.data.set(multiply(viewCopies[c], models[j]), off);
+          const col = colours[j];
+          p.data.set([col[0] * dims[c], col[1] * dims[c], col[2] * dims[c], 0], off + 16);
+        }
+      p.instances.write(p.data, i);
+    }
+
+    r.render(
+      encoder,
+      target,
+      {
+        view: identity(),
+        fovY: ((k.fov as number) * Math.PI) / 180,
+        radius: R,
+        time: this.time,
+        fogColor: hexToRgb(k.fogColor as string),
+        fogDensity: Math.max(k.fog as number, w.fogFloor),
+        lamp: w.lamp && {
+          position: transformVec(view, w.lamp.position),
+          color: w.lamp.colour,
+          atInfinity: true,
+        },
+        headlight: 0.25,
+        ambient: 0.3,
+        antipodal: false,
+        curvature: space.curvature,
+        maxDistance: w.maxDistance,
+      },
+      [...this.props, ...this.pieces].map((d): DrawItem => ({
+        mesh: d.mesh,
+        instances: d.instances,
+      })),
+    );
+  }
+
+  /** A map of the domain from above: the crowd, you, and where you look. */
+  diagram(d: DiagramContext): void {
+    const w = this.world;
+    if (!w) return;
+    const { ctx, width, height } = d;
+    title(ctx, w.diagramTitle);
+    const side = Math.min(width, height - 60) - 20;
+    const x0 = (width - side) / 2,
+      y0 = 28;
+    const toScreen = (c: [number, number]): [number, number] => [
+      x0 + (c[0] / w.size + 0.5) * side,
+      y0 + (c[1] / w.size + 0.5) * side,
+    ];
+    ctx.fillStyle = "#0b0f1a";
+    ctx.strokeStyle = "#3a4660";
+    ctx.fillRect(x0, y0, side, side);
+    ctx.strokeRect(x0, y0, side, side);
+    const pos = (m: Mat4): Vec4 => [m[12], m[13], m[14], m[15]] as unknown as Vec4;
+    for (const a of this.agents) {
+      const [x, y] = toScreen(w.coords(pos(a.pose.frame)));
+      ctx.fillStyle = "rgba(160,200,255,0.85)";
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    const f = this.player.frame;
+    const p = pos(f);
+    const [px, py] = toScreen(w.coords(p));
+    // Heading: a point a little ahead, in flat coordinates.
+    const ahead = multiply(f, w.surface.space.translation(0, 0, -0.05 * w.size));
+    const [ax, ay] = toScreen(w.coords(pos(ahead)));
+    const dx = ax - px,
+      dy = ay - py;
+    const l = Math.hypot(dx, dy) || 1;
+    ctx.strokeStyle = "#ffd25a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px + (14 * dx) / l, py + (14 * dy) / l);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#ff7a50";
+    ctx.beginPath();
+    ctx.arc(px, py, 4.5, 0, 2 * Math.PI);
+    ctx.fill();
+    legend(ctx, 10, height - 22, [
+      ["#ff7a50", "you"],
+      ["rgba(160,200,255,0.85)", "crowd (one domain; the rest are copies)"],
+    ]);
+  }
+
+  dispose(): void {
+    this.renderer?.dispose();
+  }
+}

@@ -84,7 +84,12 @@ export interface FrameParams {
   /** Fog density per unit of geodesic length (scaled by the radius). */
   readonly fogDensity: number;
   /** Lamp position in camera coordinates and its colour·power, or undefined. */
-  readonly lamp?: { position: ArrayLike<number>; color: readonly [number, number, number] };
+  readonly lamp?: {
+    position: ArrayLike<number>;
+    color: readonly [number, number, number];
+    /** At infinity: an ideal point (null vector) in H³, a direction (w = 0) in E³. */
+    atInfinity?: boolean;
+  };
   /** Lower bound for sin²(d) in the lamp falloff, so light near the lamp stays finite. */
   readonly lampFloor?: number;
   readonly headlight: number;
@@ -212,7 +217,7 @@ export class CurvedRenderer {
     f.set([...frame.fogColor, frame.fogDensity], 20);
     if (frame.lamp) {
       f.set(Array.from(frame.lamp.position).slice(0, 4), 24);
-      f.set([...frame.lamp.color, 1], 28);
+      f.set([...frame.lamp.color, frame.lamp.atInfinity ? 2 : 1], 28);
     } else {
       f.fill(0, 24, 32);
     }

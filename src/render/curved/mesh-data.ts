@@ -175,7 +175,7 @@ export function fromEuclidean(
 }
 
 /** Icosphere-like rock of size `size` (angle), jittered by a seeded random function. */
-export function rock(size: number, rnd: () => number): MeshData {
+export function rock(size: number, rnd: () => number, space?: Space): MeshData {
   // Icosahedron, subdivided once, vertices pushed in/out.
   const t = (1 + Math.sqrt(5)) / 2;
   let verts: number[][] = [
@@ -254,7 +254,7 @@ export function rock(size: number, rnd: () => number): MeshData {
       idx.push(idx.length);
     }
   }
-  return fromEuclidean(pos, nor, idx);
+  return space ? fromEuclideanIn(space, pos, nor, idx) : fromEuclidean(pos, nor, idx);
 }
 
 /** Small dart-shaped ship pointing along −z, `size` long (angle). */

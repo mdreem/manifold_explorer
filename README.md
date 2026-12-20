@@ -25,6 +25,17 @@ The fourth case is **Black hole / compact star**, and the fifth is **Wormhole**:
 throat joining two universes, each with its own sky (cool and blue on one side, warm with a red
 nebula on the other). Fly through it and look back at the universe you came from.
 
+Two more walking worlds use the same crowd and characters as S³ world:
+
+- **H³ horosphere.** A horosphere is flat underfoot, but H³ bends it. Standing inside the
+  horoball, the ground rises all round like a bowl that never closes. Standing outside, it
+  falls away like a small planet that never ends. A lattice of parabolic isometries closes it
+  into a torus (the cusp of a hyperbolic manifold), so the crowd and the trees repeat.
+- **3-torus floor.** You walk on the floor of a closed flat universe: walk off one edge and
+  you come back at the other, and overhead you see the next copy's floor from below. In the
+  half-turn space the copies above are turned round. With the mirror flip the floor is a Klein
+  bottle, so walk far enough and you come back mirrored.
+
 The sixth case is **Nil and Sol**, two of Thurston's eight geometries, which are not isotropic:
 the space looks different along different directions. Each is shown as a closed manifold (a
 box glued by a lattice), with one ball and three coloured arms that you see again and again
@@ -63,6 +74,8 @@ src/character/      the gr_raytracer character, decimated and split into rigid p
 src/bh/             Kerr–Schild geodesics (CPU f64 and WGSL), black-body colours
 src/wormhole/       wormhole geometry, ship transport, and the ray-table shaders
 src/thurston/       Nil and Sol as Lie groups: geodesic flow, parallel transport, lattices
+src/ground/         walking on a ground in any space: the Ground interface, the crowd,
+                    planes and horospheres (frame · slide), closed up by lattices
 src/cases/<name>/   one folder per case: its own simulation, camera, scenes and knobs
 ```
 
@@ -120,6 +133,26 @@ hole, or a compact star, with a thin accretion disc and a starry sky, all bent b
   aberration from its motion is included.
 - **Checks.** The tests find the Schwarzschild shadow edge at impact parameter √27 M, the
   asymmetric Kerr shadow, the ISCO radii, and a circular orbit that stays circular.
+
+## How walking works in any space
+
+- **Ground** (`src/ground/ground.ts`). The crowd, the player and the characters only see an
+  interface: a body frame for a pose, walk, turn, where another walker is (nearest image in a
+  closed space), and a random place. S³ world's sphere wall, the horosphere and the flat floor
+  implement it.
+- **Pose = frame on the ground.** On a homogeneous ground a walker's pose is its frame
+  (right, up, back, position) plus a height. Walking is frame ← frame · slide(forward, right),
+  where slide is an isometry of the whole space that keeps the ground and moves along it: a
+  translation in E³, a parabolic in H³, a rotation about the centre in S³. It moves along a
+  surface geodesic, so the heading is parallel-transported. After each step the frame is
+  settled back onto the surface (the Busemann function gives the height above a horosphere)
+  and wrapped into the domain.
+- **Horosphere.** For the ideal point ξ = e_w ± e_y, the parabolic is T = I + N + N²/2 with
+  N p = ξ⟨v, p⟩ − v⟨ξ, p⟩. A lamp at ξ lights every point of the horosphere equally (the
+  shader takes a lamp at infinity).
+- **Closed floors.** The floor is perpendicular to the axis the gluings twist about, so
+  gravity survives every crossing. A mirror crossing makes the walker's frame left-handed:
+  settling keeps that handedness instead of flipping it back, so the view does not jump.
 
 ## How the wormhole is drawn
 

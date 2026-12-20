@@ -1,7 +1,8 @@
-import { type MeshData, fromEuclidean } from "../../render/curved/mesh-data";
+import type { Space } from "../../math/space";
+import { type MeshData, fromEuclidean, fromEuclideanIn } from "../../render/curved/mesh-data";
 
-/** Flat-shaded Euclidean triangles (metres) mapped onto S³ for a space of radius R. */
-function flat(tris: number[][][], R: number): MeshData {
+/** Flat-shaded Euclidean triangles (metres) mapped into a space of radius R (S³ by default). */
+function flat(tris: number[][][], R: number, space?: Space): MeshData {
   const pos: number[] = [];
   const nor: number[] = [];
   const idx: number[] = [];
@@ -16,7 +17,7 @@ function flat(tris: number[][][], R: number): MeshData {
       idx.push(idx.length);
     }
   }
-  return fromEuclidean(pos, nor, idx);
+  return space ? fromEuclideanIn(space, pos, nor, idx) : fromEuclidean(pos, nor, idx);
 }
 
 /** Cone (or frustum with top radius r1) standing on y = y0. */
@@ -34,22 +35,23 @@ function frustum(r0: number, r1: number, y0: number, y1: number, sides: number):
 }
 
 /** A tree of height `height` metres: trunk and two stacked cones. */
-export function treeTrunk(height: number, R: number): MeshData {
-  return flat(frustum((0.12 * height) / 6, (0.09 * height) / 6, 0, height * 0.35, 7), R);
+export function treeTrunk(height: number, R: number, space?: Space): MeshData {
+  return flat(frustum((0.12 * height) / 6, (0.09 * height) / 6, 0, height * 0.35, 7), R, space);
 }
 
-export function treeCrown(height: number, R: number): MeshData {
+export function treeCrown(height: number, R: number, space?: Space): MeshData {
   return flat(
     [
       ...frustum(height * 0.28, 0, height * 0.25, height * 0.75, 9),
       ...frustum(height * 0.2, 0, height * 0.55, height, 9),
     ],
     R,
+    space,
   );
 }
 
 /** A small house: box with a pitched roof, footprint w × d metres. */
-export function houseWalls(w: number, d: number, h: number, R: number): MeshData {
+export function houseWalls(w: number, d: number, h: number, R: number, space?: Space): MeshData {
   const x = w / 2;
   const z = d / 2;
   const q = (a: number[], b: number[], c: number[], e: number[]): number[][][] => [
@@ -74,10 +76,11 @@ export function houseWalls(w: number, d: number, h: number, R: number): MeshData
       ],
     ],
     R,
+    space,
   );
 }
 
-export function houseRoof(w: number, d: number, h: number, R: number): MeshData {
+export function houseRoof(w: number, d: number, h: number, R: number, space?: Space): MeshData {
   const x = w / 2 + 0.2;
   const z = d / 2 + 0.2;
   const top = h + 0.4 * w;
@@ -105,5 +108,6 @@ export function houseRoof(w: number, d: number, h: number, R: number): MeshData 
       ],
     ],
     R,
+    space,
   );
 }
