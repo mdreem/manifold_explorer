@@ -12,7 +12,8 @@ struct Params {
   proj: vec4f,   // fx, fy, pixel angle (rad), time
   shape: vec4f,  // kind (0 Ellis, 1 Dneg), ρ, a, M
   trace: vec4f,  // step scale, max steps, escape distance, table size
-  look: vec4f,   // sky (0 stars, 1 grid), exposure, 0, 0
+  look: vec4f,   // sky (0 stars, 1 grid), exposure, ℓ of the object's centre, 0
+  obj: vec4f,    // the object's direction m (picture), its radius (0: no object)
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
