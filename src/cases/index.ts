@@ -41,6 +41,18 @@ export const cases: readonly CaseEntry[] = [
     create: async () => new (await import("./ground-walk/horosphere-case")).HorosphereCase(),
   },
   {
+    id: "curvature",
+    title: "The curvature dial",
+    group: "Curved space",
+    blurb: "One slider from hyperbolic through flat to spherical space: watch the same grid bend.",
+    mode: "fly",
+    challenges: [
+      { id: "sweep", text: "Turn the dial all the way from H³ to S³ (or back)." },
+      { id: "compare", text: "Switch to side by side and see all three spaces at once." },
+    ],
+    create: async () => new (await import("./curvature/curvature-case")).CurvatureCase(),
+  },
+  {
     id: "closed",
     title: "Closed universes",
     group: "Closed universes",

@@ -114,11 +114,14 @@ export interface ViewState {
   readonly mapOnStart: boolean;
   /** A tagged pose (`encodePose`), only in copied links. */
   readonly pose?: string;
+  /** The second world of a side-by-side comparison: its own hash, without the `#`. */
+  readonly vs?: string;
 }
 
 export function hashFor(s: ViewState): string {
   const extra: Record<string, string> = {};
   if (s.mapOn !== s.mapOnStart) extra.map = s.mapOn ? "1" : "0";
   if (s.pose) extra.at = s.pose;
+  if (s.vs) extra.vs = s.vs;
   return encodeHash(s.caseId, s.defs, s.values, extra);
 }

@@ -378,8 +378,17 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   // The boost alone: the light's energy for the camera (1) over that for the unboosted ship.
   // A pixel covers D times the sky angle the ship would see there (dΩ_ship = D² dΩ_camera).
   let boost_d = 1.0 / max(dot(p, P.ship_u), 1e-3);
-  if (SCHWARZSCHILD) {
+  // Light from the sky at infinity has positive energy there, −p_t > 0 for the photon, which is
+  // p_t > 0 for this backwards k. Rays with p_t ≤ 0 exist only inside the horizon (or the
+  // ergosphere): traced back they come from the far side of the eternal hole (the white hole
+  // and the other universe), which these coordinates do not reach. Draw them black.
+  if (P.body.y == 0.0 && p.x <= 0.0) {
+    return shade(vec3f(0.0));
+  }
+  // The Binet tracer assumes a camera outside the horizon; inside, use the general one.
+  if (SCHWARZSCHILD && (P.body.y > 0.0 || dot(x, x) > 2.05 * 2.05)) {
     return shade(trace_schwarzschild(x, p, g_sky, boost_d));
+  }
   }
   let rh = P.body.x;
   let surface = P.body.y;
@@ -393,11 +402,14 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     if (surface > 0.0 && r < surface) {
       return shade(star_light(x, p.x, a));
     }
-    if (r < rh * 1.01) {
-      return shade(vec3f(0.0));
-    }
     // dr/dλ, exact also off the equator of a spinning hole.
     let outward = dot(d1.gr, d1.dx);
+    // Falling into the horizon (traced backwards): captured. From a camera inside the horizon
+    // every ray traced back moves outwards, since r only decreases to the future there, and
+    // crosses the horizon out to the light that fell in after you.
+    if (r < rh * 1.01 && outward <= 0.0) {
+      return shade(vec3f(0.0));
+    }
     if (surface == 0.0 && r < r_ph && outward < 0.0) {
       return shade(vec3f(0.0));
     }

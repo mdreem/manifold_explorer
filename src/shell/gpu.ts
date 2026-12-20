@@ -43,17 +43,32 @@ export class GpuSurface implements Gpu {
     return new GpuSurface(adapter, device, context, format, canvas);
   }
 
-  /** Resizes the canvas to its CSS size times `scale` and returns this frame's target. */
-  acquire(scale: number): RenderTarget {
+  /** Resizes the canvas to its CSS size times `scale`; returns the size in pixels. */
+  private fit(scale: number): [number, number] {
     const dpr = Math.min(window.devicePixelRatio || 1, 2) * scale;
     const max = this.device.limits.maxTextureDimension2D;
     const w = Math.max(1, Math.min(max, Math.round(this.canvas.clientWidth * dpr)));
     const h = Math.max(1, Math.min(max, Math.round(this.canvas.clientHeight * dpr)));
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
+    return [w, h];
+  }
+
+  /**
+   * The bare canvas texture at full resolution, for the compositor (split screen); the panes
+   * then draw into their own offscreen targets.
+   */
+  acquireCanvas(): { view: GPUTextureView; width: number; height: number } {
+    const [width, height] = this.fit(1);
+    return { view: this.context.getCurrentTexture().createView(), width, height };
+  }
+
+  /** Resizes the canvas to its CSS size times `scale` and returns this frame's target. */
+  acquire(scale: number): RenderTarget {
+    const [w, h] = this.fit(scale);
     if (w !== this.width || h !== this.height || !this.msaa || !this.depth) {
       this.width = w;
       this.height = h;
-      this.canvas.width = w;
-      this.canvas.height = h;
       this.msaa?.destroy();
       this.depth?.destroy();
       const size = { width: w, height: h };
