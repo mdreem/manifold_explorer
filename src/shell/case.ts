@@ -210,10 +210,20 @@ export interface Highlight {
 /** One step of a guided tour: a caption, and what the autopilot does meanwhile. */
 export interface TourStep {
   readonly caption: string;
-  readonly seconds: number;
-  /** Knob values set when the step starts (e.g. morph ρ). */
+  /**
+   * How long the autopilot drives (seconds). Without `until`, the step lasts this long or
+   * as long as the caption takes to read, whichever is longer.
+   */
+  readonly seconds?: number;
+  /**
+   * A milestone the world reports (a challenge id such as "antipode"): the autopilot drives
+   * until it happens, so the caption that follows is true. `seconds` is then a time limit.
+   */
+  readonly until?: string;
+  /** Knob values for this step; numbers glide there over `tween` seconds (the morph). */
   readonly knobs?: KnobValues;
-  /** Autopilot move input (right, up, forward in −1..1), held for the step. */
+  readonly tween?: number;
+  /** Autopilot move input (right, up, forward in −1..1). */
   readonly move?: readonly [number, number, number];
   /** Autopilot turn rates in radians per second (yaw, pitch, roll). */
   readonly look?: readonly [number, number, number];

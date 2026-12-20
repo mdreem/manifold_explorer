@@ -85,6 +85,8 @@ export class App {
    */
   private attract = false;
   private diagramOn = false;
+  /** The link to the viewer's own view before the current tour, for "Back to where I was". */
+  private beforeTour?: string;
   private diagramAge = 1;
   private showFps: boolean;
   private frameFailed = false;
@@ -126,19 +128,35 @@ export class App {
         if (!picked && r) this.showAbout(r, false);
       },
     );
-    this.tour = new TourPlayer(
-      ui.tour,
-      (step) => {
+    this.tour = new TourPlayer(ui.tour, {
+      setKnobs: (values) => {
         const r = this.running;
-        if (!r || !step.knobs) return;
-        Object.assign(r.values, step.knobs);
+        if (!r) return;
+        Object.assign(r.values, values);
         this.panel?.refresh();
         this.writeUrl();
       },
-      (finished) => {
+      current: (key) => this.running?.values[key],
+      onEnd: (finished) => {
         if (!finished) this.notify("You have the controls.", 3);
       },
-    );
+      endCard: (t) => {
+        const r = this.running;
+        const open = r?.instance.challenges?.find((c) => !prefs.done(r.entry.id, c.id).get());
+        const next = tours[(tours.indexOf(t) + 1) % tours.length];
+        return {
+          challenge: open?.text,
+          next: next !== t ? next : undefined,
+          canGoBack: this.beforeTour !== undefined,
+        };
+      },
+      startTour: (t) => void this.startTour(t),
+      goBack: () => {
+        const hash = this.beforeTour;
+        this.beforeTour = undefined;
+        if (hash) location.hash = hash;
+      },
+    });
     ui.diagram.addEventListener("click", () => ui.diagram.classList.toggle("large"));
     this.input = new Input(ui.canvas);
     this.hud = new Hud(ui, () => this.input.requestLock());
@@ -222,6 +240,9 @@ export class App {
 
   private async startTour(t: Tour): Promise<void> {
     this.attract = false;
+    // Remember where the viewer was (world, knobs and view), unless a tour already ran.
+    const r0 = this.running;
+    if (!this.tour.active && r0) this.beforeTour = this.hashOf(r0, true);
     this.tour.stop(true);
     await this.switchTo(t.caseId, "tour", new URLSearchParams(t.params ?? {}));
     const r = this.running;
@@ -410,16 +431,26 @@ export class App {
   private writeUrl(push = false, pose?: string): void {
     const r = this.running;
     if (!r) return;
-    const hash = hashFor({
+    const hash = this.hashOf(r, false, pose);
+    if (push) history.pushState(null, "", hash);
+    else history.replaceState(null, "", hash);
+  }
+
+  /** The link to a running world's state, with its current pose if `withPose`. */
+  private hashOf(r: Running, withPose: boolean, pose?: string): string {
+    const p =
+      pose ??
+      (withPose && isPosable(r.instance)
+        ? encodePose(r.instance.poseVersion, r.instance.getPose())
+        : undefined);
+    return hashFor({
       caseId: r.entry.id,
       defs: r.instance.knobs,
       values: r.values,
       mapOn: this.diagramOn,
       mapOnStart: mapDefault(r.instance),
-      pose,
+      pose: p,
     });
-    if (push) history.pushState(null, "", hash);
-    else history.replaceState(null, "", hash);
   }
 
   private frame = (now: number): void => {
@@ -468,6 +499,7 @@ export class App {
     for (const e of inst.events?.() ?? []) this.notify(e, 5);
     // Achievements count only when the viewer is flying, not the tour or attract autopilot.
     const reached = inst.achieved?.() ?? [];
+    if (this.tour.active) this.tour.observe(reached);
     if (!this.tour.active && !this.attract) {
       for (const id of reached) {
         const c = inst.challenges?.find((x) => x.id === id);

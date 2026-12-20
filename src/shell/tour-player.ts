@@ -1,73 +1,118 @@
-import type { Tour, TourStep } from "./case";
+import type { KnobValue, KnobValues, Tour } from "./case";
 import type { InputFrame } from "./input";
+import { TourRun } from "./tour-run";
+
+export interface TourHooks {
+  /** Set knob values (once, or every frame of a glide). */
+  setKnobs(values: KnobValues): void;
+  /** The world's current value of a knob. */
+  current(key: string): KnobValue | undefined;
+  /** The tour ended: finished (closed at the end) or handed over mid-way. */
+  onEnd(finished: boolean): void;
+  /** What the end card offers. */
+  endCard(tour: Tour): { challenge?: string; next?: Tour; canGoBack: boolean };
+  startTour(tour: Tour): void;
+  /** Back to the world and view the viewer had before the tour. */
+  goBack(): void;
+}
+
+function button(text: string, onClick: () => void, primary = false): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = text;
+  if (primary) b.className = "primary";
+  b.addEventListener("click", onClick);
+  return b;
+}
 
 /**
- * Plays a guided tour: steps through its captions on a timer and supplies the autopilot's
- * input. The caption box has "Next" and "I'll take over"; the app stops the tour as soon as
- * the viewer moves, looks or presses a key.
+ * Shows a guided tour: the caption box with progress, Back / Next, and an end card that hands
+ * over ("Your turn"). The timing and autopilot live in `TourRun`.
  */
 export class TourPlayer {
-  private tour?: Tour;
-  private step = 0;
-  private t = 0;
+  private run?: TourRun;
+  private bar?: HTMLElement;
 
   constructor(
     private readonly box: HTMLElement,
-    /** Called when a step starts, to apply its knobs. */
-    private readonly onStep: (step: TourStep) => void,
-    private readonly onEnd: (finished: boolean) => void,
+    private readonly hooks: TourHooks,
   ) {}
 
   get active(): boolean {
-    return this.tour !== undefined;
+    return this.run !== undefined;
   }
 
   start(tour: Tour): void {
     // The tour's buttons need the mouse.
     if (document.pointerLockElement) document.exitPointerLock();
-    this.tour = tour;
+    this.run = new TourRun(tour, (k) => this.hooks.current(k));
     this.enter(0);
   }
 
   stop(finished = false): void {
-    if (!this.tour) return;
-    this.tour = undefined;
+    if (!this.run) return;
+    this.run = undefined;
     this.box.hidden = true;
-    this.onEnd(finished);
+    this.hooks.onEnd(finished);
+  }
+
+  /** Milestones the world reported this frame (they end steps that wait for them). */
+  observe(ids: readonly string[]): void {
+    this.run?.observe(ids);
   }
 
   private enter(i: number): void {
-    const tour = this.tour!;
-    if (i >= tour.steps.length) {
-      this.stop(true);
-      return;
-    }
-    this.step = i;
-    this.t = 0;
-    const s = tour.steps[i];
-    this.onStep(s);
-    this.render(tour, s, i);
+    const run = this.run!;
+    const now = run.enter(i);
+    if (Object.keys(now).length) this.hooks.setKnobs(now);
+    this.render(run);
   }
 
-  private render(tour: Tour, s: TourStep, i: number): void {
+  private render(run: TourRun): void {
+    const { tour, step: i } = run;
+    const s = run.stepDef;
     const box = this.box;
     box.replaceChildren();
+    box.setAttribute("aria-live", "polite");
     const head = document.createElement("div");
     head.className = "tour-head";
     head.textContent = `${tour.title} · ${i + 1} / ${tour.steps.length}`;
+    const track = document.createElement("div");
+    track.className = "tour-progress";
+    this.bar = document.createElement("div");
+    track.append(this.bar);
     const text = document.createElement("p");
     text.textContent = s.caption;
-    box.setAttribute("aria-live", "polite");
     const buttons = document.createElement("div");
     buttons.className = "tour-buttons";
-    const next = document.createElement("button");
-    next.textContent = i + 1 < tour.steps.length ? "Next ›" : "Finish";
-    next.addEventListener("click", () => this.enter(this.step + 1));
-    const take = document.createElement("button");
-    take.textContent = "I'll take over";
-    take.addEventListener("click", () => this.stop());
-    buttons.append(next, take);
-    box.append(head, text, buttons);
+    if (i > 0) buttons.append(button("‹ Back", () => this.enter(i - 1)));
+    box.append(head, track, text);
+    if (run.isLast) {
+      const end = this.hooks.endCard(tour);
+      if (end.challenge) {
+        const turn = document.createElement("p");
+        turn.className = "tour-turn";
+        turn.textContent = `Your turn: ${end.challenge}`;
+        box.append(turn);
+      }
+      buttons.append(button("Explore this world", () => this.stop(true), true));
+      if (end.next) {
+        const next = end.next;
+        buttons.append(button(`Next tour: ${next.title}`, () => this.hooks.startTour(next)));
+      }
+      if (end.canGoBack) {
+        buttons.append(
+          button("Back to where I was", () => {
+            this.stop(true);
+            this.hooks.goBack();
+          }),
+        );
+      }
+    } else {
+      buttons.append(button("Next ›", () => this.enter(i + 1), true));
+      buttons.append(button("I'll take over", () => this.stop()));
+    }
+    box.append(buttons);
     box.hidden = false;
     // Lets the touch buttons sit above the tour box.
     document.body.style.setProperty("--tour-h", `${box.offsetHeight}px`);
@@ -75,20 +120,12 @@ export class TourPlayer {
 
   /** Advances the clock and returns the autopilot's input for this frame. */
   tick(dt: number): Pick<InputFrame, "move" | "look" | "boost"> {
-    const idle = { move: [0, 0, 0] as const, look: [0, 0, 0] as const, boost: false };
-    if (!this.tour) return idle;
-    const s = this.tour.steps[this.step];
-    this.t += dt;
-    if (this.t >= s.seconds) {
-      // The last step stays on screen until the viewer closes it or takes over.
-      if (this.step + 1 < this.tour.steps.length) this.enter(this.step + 1);
-      return idle;
-    }
-    const look = s.look ?? [0, 0, 0];
-    return {
-      move: s.move ?? [0, 0, 0],
-      look: [look[0] * dt, look[1] * dt, look[2] * dt],
-      boost: s.boost ?? false,
-    };
+    const run = this.run;
+    if (!run) return { move: [0, 0, 0], look: [0, 0, 0], boost: false };
+    const r = run.tick(dt);
+    if (r.knobs) this.hooks.setKnobs(r.knobs);
+    if (this.bar) this.bar.style.width = `${Math.round(run.progress * 100)}%`;
+    if (r.done) this.enter(run.step + 1);
+    return r.autopilot;
   }
 }
