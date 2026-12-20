@@ -17,6 +17,7 @@ struct Params {
   body: vec4f,   // horizon r+, surface radius (0: black hole), surface T (K), exposure
   steps: vec4f,  // max steps, step scale, escape radius, sky (0 stars, 1 grid)
   shift: vec4f,  // redshift on (1/0), disc brightness, star brightness, sky brightness
+  ship_u: vec4f, // the ship's own (unboosted) 4-velocity: equals e0 when there is no boost
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -119,9 +120,10 @@ fn hash3(p: vec3f) -> vec3f {
 }
 
 // Stars on a cube-map grid: each cell may hold one star, jittered, with a power-law brightness
-// and a black-body colour; drawn as a Gaussian about a pixel wide. Their light is shifted by of their light
-// `shift` (1 for an observer at rest far away).
-fn stars(d: vec3f, shift: f32) -> vec3f {
+// and a black-body colour; drawn as a Gaussian about a pixel wide. Their light is shifted by
+// `shift` (1 for an observer at rest far away). `wide` is how many times the sky angle at rest
+// one pixel covers compared to without a boost (the boost's Doppler factor D).
+fn stars(d: vec3f, shift: f32, wide: f32) -> vec3f {
   let ad = abs(d);
   var face: f32;
   var uv: vec2f;
@@ -139,7 +141,7 @@ fn stars(d: vec3f, shift: f32) -> vec3f {
   let g = (uv * 0.5 + 0.5) * n;
   let cell = floor(g);
   var col = vec3f(0.0);
-  let px = max(P.proj.z * n * 0.45, 0.3); // pixel size in cells
+  let px = max(P.proj.z * wide * n * 0.45, 0.3); // pixel size in cells
   for (var dy = -1; dy <= 1; dy++) {
     for (var dx = -1; dx <= 1; dx++) {
       let c = cell + vec2f(f32(dx), f32(dy));
@@ -178,11 +180,11 @@ fn grid(d: vec3f) -> vec3f {
 }
 
 // The grid stays unshifted so it stays readable; it still shows aberration.
-fn sky(d: vec3f, g: f32) -> vec3f {
+fn sky(d: vec3f, g: f32, wide: f32) -> vec3f {
   if (P.steps.w > 0.5) {
     return grid(d) * P.shift.w;
   }
-  return stars(d, g) * P.shift.w;
+  return stars(d, g, wide) * P.shift.w;
 }
 
 fn shade(c: vec3f) -> vec4f {
@@ -202,6 +204,9 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   // Sky light comes from observers at rest far away, u = ∂_t, so its shift is 1/p_t: the
   // camera's own motion (Doppler, beaming) and depth in the potential (gravitational blueshift).
   let g_sky = select(1.0, 1.0 / max(p.x, 1e-3), P.shift.x > 0.5);
+  // The boost alone: the light's energy for the camera (1) over that for the unboosted ship.
+  // A pixel covers D times the sky angle the ship would see there (dΩ_ship = D² dΩ_camera).
+  let boost_d = 1.0 / max(dot(p, P.ship_u), 1e-3);
   let rh = P.body.x;
   let surface = P.body.y;
   let max_steps = i32(P.steps.x);
@@ -222,7 +227,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     }
     let d1 = deriv(x, p, a);
     if (r > P.steps.z && dot(x, d1.dx) > 0.0) {
-      return shade(sky(normalize(d1.dx), g_sky));
+      return shade(sky(normalize(d1.dx), g_sky, boost_d));
     }
     // Step grows with r and shrinks near the horizon where rays wind. It is a coordinate length:
     // traced backwards, rays falling in move ever faster in these coordinates near r₊.
@@ -269,5 +274,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   if (bl_radius(x, a) < 2.0 * rh) {
     return shade(vec3f(0.0));
   }
-  return shade(sky(normalize(deriv(x, p, a).dx), g_sky));
+  return shade(sky(normalize(deriv(x, p, a).dx), g_sky, boost_d));
 }

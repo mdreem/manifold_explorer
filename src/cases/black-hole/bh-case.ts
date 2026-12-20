@@ -275,7 +275,7 @@ export class BlackHoleCase implements Case {
   private discBuffer?: GPUBuffer;
   private lutBuffer?: GPUBuffer;
   private bindGroup?: GPUBindGroup;
-  private readonly data = new Float32Array(40);
+  private readonly data = new Float32Array(44);
   private k: KnobValues = {};
   private state!: State;
   /** Ship axes as coordinate 3-vectors (right, up, back), Gram–Schmidt'ed each frame. */
@@ -574,6 +574,7 @@ export class BlackHoleCase implements Case {
     const k = this.k;
     const a = this.spin();
     const e = this.cameraFrame();
+    const ship = this.frame()[0];
     const d = this.data;
     const fy = 1 / Math.tan(((k.fov as number) * Math.PI) / 360);
     const fx = (fy * target.height) / target.width;
@@ -604,6 +605,7 @@ export class BlackHoleCase implements Case {
       ],
       36,
     );
+    d.set(Array.from(ship), 40);
     this.gpu!.device.queue.writeBuffer(this.uniforms!, 0, d);
     const pass = encoder.beginRenderPass({
       colorAttachments: [

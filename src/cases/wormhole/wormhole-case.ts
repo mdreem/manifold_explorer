@@ -125,7 +125,7 @@ export class WormholeCase implements Case {
       visible: (v) => v.object === "planet",
     },
     { kind: "number", key: "speed", label: "Speed", min: 0.1, max: 10, step: 0.1, default: 1 },
-    ...boostKnobs({ "Where you look": "view", "Towards the throat": "throat" }),
+    ...boostKnobs({ "Where you look": "view", "Along −ℓ (home → other side)": "throat" }),
     {
       kind: "boolean",
       key: "doppler",
@@ -197,7 +197,7 @@ export class WormholeCase implements Case {
       "Fly through the throat and look back at the universe you came from.",
       "Compare the Ellis wormhole with the longer one built for Interstellar.",
       "Open the map (M) to see where you are on the embedding diagram.",
-      "Under Observer boost, rush at the throat at 0.9 c: the other universe shrinks to a small disc ahead while your sky crowds forward and turns blue.",
+      "Under Observer boost, boost along −ℓ at 0.9 c: the other universe shrinks to a small disc ahead while your sky crowds forward and turns blue.",
     ],
   };
 
@@ -446,14 +446,15 @@ export class WormholeCase implements Case {
    * axes; boosted by the Observer boost knobs. The ship itself does not move with the boost.
    */
   private cameraFrame(): Float64Array[] {
-    const { axes, n, l } = this.ship;
+    const { axes, n } = this.ship;
     const e = [[0, 0, 0, 1], ...axes.map((a) => [...a, 0])];
     const beta = (this.k.beta as number) ?? 0;
     if (!beta) return e.map((v) => Float64Array.from(v));
     let dir = [0, 0, -1]; // forward = −back
     if (this.k.boostDir === "throat") {
-      // Towards the throat is −n on the upper side (ℓ > 0) and +n on the lower one.
-      const towards = n.map((c) => (l >= 0 ? -c : c));
+      // −n, the direction of decreasing ℓ: towards the throat from home, and on away from it
+      // once through, so the boost does not flip as you cross.
+      const towards = n.map((c) => -c);
       dir = axes.map((a) => a[0] * towards[0] + a[1] * towards[1] + a[2] * towards[2]);
     }
     return boostFrame(e, dir, beta);

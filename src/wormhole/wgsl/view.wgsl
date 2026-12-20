@@ -197,7 +197,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   }
   var entry = select(b.xy, a.xy, f < 0.5);
   // How fast the sky angle turns with α here (a ray differential), times the pixel's size.
-  // Under a boost a pixel covers 1/D times the angle at rest (D = boost_d).
+  // Under a boost a pixel covers D times the angle at rest (dΩ_rest = D² dΩ_seen; D = boost_d).
   var fp = P.proj.z * boost_d;
   if (a.y == b.y) {
     entry = vec2f(mix(a.x, b.x, f), a.y);
