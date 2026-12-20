@@ -127,7 +127,10 @@ export class Gallery {
     }
     this.root.replaceChildren(box);
     this.root.hidden = false;
-    (box.querySelector<HTMLButtonElement>(".tile.current") ?? first)?.focus();
+    this.root.scrollTop = 0;
+    (box.querySelector<HTMLButtonElement>(".tile.current") ?? first)?.focus({
+      preventScroll: true,
+    });
   }
 
   close(): void {
