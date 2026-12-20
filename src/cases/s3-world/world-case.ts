@@ -1,3 +1,4 @@
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
 import { column, identity, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
@@ -317,6 +318,47 @@ export class S3WorldCase implements Case {
     while (this.agents.length < n)
       this.agents.push(spawnWalker(this.ground(), this.rnd, walkSpeed));
     if (this.agents.length > n) this.agents.length = n;
+  }
+
+  status(): string {
+    const rho = this.k.rho as number;
+    const shape =
+      Math.abs(rho - 0.5) < 0.02
+        ? "flat: a great sphere"
+        : rho < 0.5
+          ? "a bowl curving up"
+          : "a planet curving away";
+    const where = this.flying ? `flying, ${this.heightM.toFixed(0)} m up · ` : "";
+    return `${where}Ground ρ = ${rho.toFixed(2)} πR: ${shape}`;
+  }
+
+  getPose(): string {
+    if (this.flying) return encodeNumbers([1, ...this.flightFrame, this.camPitch]);
+    const { u, t } = this.player;
+    return encodeNumbers([0, ...u, ...t, this.heightM, this.camPitch]);
+  }
+
+  setPose(pose: string): boolean {
+    const fly = decodeNumbers(pose, 18);
+    if (fly && fly[0] === 1) {
+      this.flightFrame = S3.reorthonormalize(Float64Array.from(fly.slice(1, 17)));
+      this.flightVel = [0, 0, 0];
+      this.flying = true;
+      this.camPitch = Math.max(-0.5, Math.min(1.3, fly[17]));
+      return true;
+    }
+    const walk = decodeNumbers(pose, 9);
+    if (!walk || walk[0] !== 0) return false;
+    const u = norm3([walk[1], walk[2], walk[3]]);
+    const t0: [number, number, number] = [walk[4], walk[5], walk[6]];
+    const d = t0[0] * u[0] + t0[1] * u[1] + t0[2] * u[2];
+    const t = norm3([t0[0] - d * u[0], t0[1] - d * u[1], t0[2] - d * u[2]]);
+    this.player = { u, t, h: 0 };
+    this.heightM = Math.max(0, walk[7]);
+    this.vh = 0;
+    this.flying = false;
+    this.camPitch = Math.max(-0.5, Math.min(1.3, walk[8]));
+    return true;
   }
 
   private resetPlayer(): void {

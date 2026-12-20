@@ -37,6 +37,8 @@ export class App {
   private readonly fps: FpsOverlay;
   private readonly hud: Hud;
   private diagramOn = false;
+  /** A camera pose from the link, applied after the case's first update has built its world. */
+  private pendingPose?: string;
   private diagramAge = 1;
   private showFps: boolean;
 
@@ -52,8 +54,10 @@ export class App {
       diagram: HTMLCanvasElement;
       loading: HTMLElement;
       notice: HTMLElement;
+      status: HTMLElement;
     },
   ) {
+    ui.diagram.addEventListener("click", () => ui.diagram.classList.toggle("large"));
     this.input = new Input(ui.canvas);
     this.hud = new Hud(ui, () => this.input.requestLock());
     void loadKeyboardLayout().then((ok) => ok && this.hud.refreshLabels());
@@ -88,7 +92,7 @@ export class App {
    * Builds the new case while the old one keeps running, then swaps them. If a later switch
    * was requested meanwhile, this one is dropped; if the new case fails, the old one stays.
    */
-  private async switchTo(id: string, params?: URLSearchParams): Promise<void> {
+  private async switchTo(id: string, params?: URLSearchParams, push = false): Promise<void> {
     const entry = this.cases.find((c) => c.id === id);
     if (!entry) return;
     const gen = ++this.generation;
@@ -113,7 +117,12 @@ export class App {
       }
       const panel = this.buildPanel(entry, instance, values);
       this.running = { entry, instance, values, panel };
-      this.writeUrl();
+      const map = params?.get("map");
+      this.diagramOn = map ? map === "1" : (instance.mapOnStart ?? false);
+      this.diagramAge = 1;
+      this.pendingPose = params?.get("at") ?? undefined;
+      this.hud.setStatus("");
+      this.writeUrl(push);
       this.showLoading();
       this.hud.showAbout(entry.id, instance.about);
     } catch (e) {
@@ -144,10 +153,11 @@ export class App {
       instance.knobs,
       values,
       {
-        onCase: (next) => void this.switchTo(next),
+        onCase: (next) => void this.switchTo(next, undefined, true),
         onChange: () => this.writeUrl(),
         onButton: (key) => instance.onButton?.(key),
         onAbout: () => this.hud.showAbout(entry.id, instance.about, true),
+        onCopyLink: () => this.copyLink(),
         onDiagram: instance.diagram ? () => this.toggleDiagram() : undefined,
         onBenchmark: instance.benchmark ? () => this.startBenchmark(instance) : undefined,
         onFps: (on) => {
@@ -179,6 +189,20 @@ export class App {
   private toggleDiagram(): void {
     this.diagramOn = !this.diagramOn;
     this.diagramAge = 1;
+    this.writeUrl();
+  }
+
+  /** Puts the current view (knobs, map and camera pose) in the URL and on the clipboard. */
+  private copyLink(): void {
+    const r = this.running;
+    if (!r) return;
+    const pose = r.instance.getPose?.();
+    this.writeUrl(false, pose);
+    const done = pose ? "Link to this view copied" : "Link to these settings copied";
+    navigator.clipboard?.writeText(location.href).then(
+      () => this.notify(done, 3),
+      () => this.notify("Copy the address bar: it now links to this view.", 4),
+    );
   }
 
   /** Redraws the diagram inset at about 30 Hz while it is on and the case has one. */
@@ -204,10 +228,19 @@ export class App {
     instance.diagram?.({ ctx, width: w, height: h });
   }
 
-  private writeUrl(): void {
+  /**
+   * Writes the case, its knobs and the map state to the URL. A new world is a new history
+   * entry (Back returns to the previous one); knob changes replace the current entry.
+   */
+  private writeUrl(push = false, pose?: string): void {
     const r = this.running;
     if (!r) return;
-    history.replaceState(null, "", encodeHash(r.entry.id, r.instance.knobs, r.values));
+    const extra: Record<string, string> = {};
+    if (this.diagramOn !== (r.instance.mapOnStart ?? false)) extra.map = this.diagramOn ? "1" : "0";
+    if (pose) extra.at = pose;
+    const hash = encodeHash(r.entry.id, r.instance.knobs, r.values, extra);
+    if (push) history.pushState(null, "", hash);
+    else history.replaceState(null, "", hash);
   }
 
   private frame = (now: number): void => {
@@ -226,6 +259,7 @@ export class App {
       else this.hud.showAbout(r.entry.id, r.instance.about, true);
     }
     if (r && act.has("reset") && hasReset(r.instance)) r.instance.onButton?.("reset");
+    if (act.has("copyLink")) this.copyLink();
     if (this.hud.aboutOpen && input.move.some((v) => v !== 0)) this.hud.closeAbout(r?.entry.id);
     if (r && act.has("benchmark") && r.instance.benchmark) {
       this.startBenchmark(r.instance);
@@ -236,6 +270,13 @@ export class App {
     if (r) {
       const scale = typeof r.values.renderScale === "number" ? r.values.renderScale : 1;
       r.instance.update(dt, input, r.values);
+      if (this.pendingPose !== undefined) {
+        const ok = r.instance.setPose?.(this.pendingPose) ?? false;
+        if (!ok) this.notify("The view in this link could not be restored; starting fresh.", 4);
+        this.pendingPose = undefined;
+      }
+      for (const e of r.instance.events?.() ?? []) this.notify(e, 5);
+      this.hud.setStatus(r.instance.status?.() ?? "");
       this.hud.update(
         dt,
         r.instance.controls(),

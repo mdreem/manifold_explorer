@@ -1,3 +1,4 @@
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, WALK } from "../../shell/controls";
 import { agentColour, bobAcceleration } from "../../character/appearance";
 import {
@@ -11,7 +12,7 @@ import {
 } from "../../character/character";
 import { FrameGround, type FramePose, type Surface } from "../../ground/frame-ground";
 import { type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
-import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
+import { type Mat4, determinant, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import type { Vec4 } from "../../math/vec4";
 import type { MeshData } from "../../render/curved/mesh-data";
@@ -246,11 +247,55 @@ export abstract class GroundWalkCase implements Case {
     this.resetPlayer();
   }
 
+  private walked = 0;
+  private handed = 1;
+  private readonly news: string[] = [];
+
+  status(): string {
+    const mirrored = this.handed < 0 ? " · you are mirrored" : "";
+    return `Walked ${this.walked.toFixed(0)} m${mirrored}`;
+  }
+
+  events(): string[] {
+    return this.news.splice(0);
+  }
+
+  /** In a mirror-glued floor, notice when the player comes back as their mirror image. */
+  private watchHandedness(): void {
+    const h = Math.sign(determinant(this.player.frame)) || 1;
+    if (h === this.handed) return;
+    this.handed = h;
+    this.news.push(
+      h < 0
+        ? "You came back mirrored: your left and right are swapped compared with the start."
+        : "Mirrored twice: you are the right way round again.",
+    );
+  }
+
+  getPose(): string {
+    return encodeNumbers([...this.player.frame, this.heightM, this.camPitch]);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 18);
+    if (!xs || !this.ground || !this.world) return false;
+    const frame = Float64Array.from(xs.slice(0, 16));
+    this.player = this.ground.fromBody(
+      this.ground.bodyFrame({ frame, h: xs[16] / this.world.unit }),
+    );
+    this.heightM = this.player.h * this.world.unit;
+    this.camPitch = Math.max(-0.5, Math.min(1.3, xs[17]));
+    this.handed = Math.sign(determinant(this.player.frame)) || 1;
+    return true;
+  }
+
   private resetPlayer(): void {
     this.player = { frame: this.world ? this.world.start.slice() : identity(), h: 0 };
     this.heightM = 0;
     this.vh = 0;
     this.camPitch = 0.35;
+    this.walked = 0;
+    this.handed = Math.sign(determinant(this.player.frame)) || 1;
   }
 
   benchmark(): void {
@@ -307,6 +352,7 @@ export abstract class GroundWalkCase implements Case {
         this.heightM = this.player.h * R;
       }
       const moving = Math.hypot(mf, mr) * speed;
+      this.walked += moving * h;
       this.playerSpeed = moving;
       this.playerPhase += (moving * h) / 0.7;
       const airborne = this.heightM !== 0;
@@ -329,6 +375,7 @@ export abstract class GroundWalkCase implements Case {
         spring.step(h, 0, a.speed * a.turnRate, bobAcceleration(a.phase, st, a.speed));
       }
     });
+    this.watchHandedness();
     if (this.agentHair.size > this.agents.length * 2) {
       const live = new Set(this.agents);
       for (const a of this.agentHair.keys()) if (!live.has(a)) this.agentHair.delete(a);

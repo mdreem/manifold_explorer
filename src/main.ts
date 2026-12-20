@@ -31,6 +31,7 @@ async function main(): Promise<void> {
       diagram: byId("diagram") as HTMLCanvasElement,
       loading: byId("loading"),
       notice: byId("notice"),
+      status: byId("status"),
     }).start();
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

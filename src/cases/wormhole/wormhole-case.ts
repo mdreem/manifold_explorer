@@ -1,3 +1,4 @@
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Shape, type Ship, escapeDistance, move, radius } from "../../wormhole/geometry";
 import { buildShader, viewShader } from "../../wormhole/shaders";
@@ -244,11 +245,52 @@ export class WormholeCase implements Case {
     const back: Vec3 = [1, 0, 0];
     const up: Vec3 = [0, 0, 1];
     this.ship = { l: 6 * rho + (this.k.length as number), n, axes: [cross(up, back), up, back] };
+    this.side = 1;
     this.trail = [];
   }
 
   benchmark(): void {
     this.reset();
+  }
+
+  readonly mapOnStart = true;
+  private readonly news: string[] = [];
+  private side = 1;
+
+  status(): string {
+    if (!this.ship) return "";
+    const l = this.ship.l;
+    const where = l >= 0 ? "home universe (cool sky)" : "other universe (warm sky)";
+    return `${Math.abs(l).toFixed(2)} from the throat · ${where}`;
+  }
+
+  events(): string[] {
+    return this.news.splice(0);
+  }
+
+  private watchSide(): void {
+    const side = this.ship.l >= 0 ? 1 : -1;
+    if (side === this.side) return;
+    this.side = side;
+    this.news.push(
+      side < 0
+        ? "Through the throat: this is the other universe. Look back at the one you left."
+        : "Back through the throat, in your home universe.",
+    );
+  }
+
+  getPose(): string {
+    const { l, n, axes } = this.ship;
+    return encodeNumbers([l, ...n, ...axes.flat()]);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 13);
+    if (!xs) return false;
+    const v = (i: number): Vec3 => norm([xs[i], xs[i + 1], xs[i + 2]]);
+    this.ship = { l: xs[0], n: v(1), axes: [v(4), v(7), v(10)] };
+    this.side = xs[0] >= 0 ? 1 : -1;
+    return true;
   }
 
   onButton(key: string): void {
@@ -281,6 +323,7 @@ export class WormholeCase implements Case {
       const scale = Math.max(s.rho, 0.25 * radius(s, this.ship.l)[0]);
       const dist = (k.speed as number) * (input.boost ? 4 : 1) * dt * scale * Math.min(len, 1);
       this.ship = move(s, this.ship, norm(v), dist);
+      this.watchSide();
     }
     this.trailClock += dt;
     if (this.trailClock > 0.1) {

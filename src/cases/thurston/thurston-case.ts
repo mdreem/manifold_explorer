@@ -1,3 +1,4 @@
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import {
   type Geom,
@@ -225,6 +226,27 @@ export class ThurstonCase implements Case {
 
   benchmark(): void {
     this.reset();
+  }
+
+  getPose(): string {
+    return encodeNumbers([...this.p, ...this.axes.flat()]);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 12);
+    if (!xs) return false;
+    const v = (i: number): Vec3 => [xs[i], xs[i + 1], xs[i + 2]];
+    const b = norm(v(9));
+    const u0 = v(6);
+    const u = norm([
+      u0[0] - dot(u0, b) * b[0],
+      u0[1] - dot(u0, b) * b[1],
+      u0[2] - dot(u0, b) * b[2],
+    ]);
+    this.p = v(0);
+    this.p = wrap(this.lattice(), this.p).p;
+    this.axes = [cross(u, b), u, b];
+    return true;
   }
 
   onButton(key: string): void {

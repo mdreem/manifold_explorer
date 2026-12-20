@@ -61,8 +61,12 @@ Space jumps, Shift runs; in S³ world F takes off and lands. M toggles a map ins
 is going on (a map of the slice through you, the projection of S³ into R³, the unfolded copies of
 a closed universe, or the orbital plane around the hole). R goes back to the start. A gamepad
 works too (sticks, bumpers roll, triggers up/down, A boosts). Knobs have tooltips; each world's
-headline knob is marked, some with quick buttons (Bowl · Flat · Planet). Every knob value is
-stored in the URL, so a link reproduces a view's settings.
+headline knob is marked, some with quick buttons (Bowl · Flat · Planet). Every knob value and
+the map state are stored in the URL; L (or "Copy link to this view") also stores where you are
+and what you face, so a link reproduces the view itself. A new world is a new history entry, so
+Back returns to the previous one. A line at the bottom reads out where you are (distance from
+the start in S³, r in units of M near the hole, walls crossed in a closed universe), and notices
+mark events such as reaching your antipode or coming back mirrored. Click the map to enlarge it.
 
 Add `?dev` to the page URL (before the `#`) for developer tools: the frame-rate line, the test
 pattern case and the gr_raytracer export. The benchmark view (B) and "Show frame rate" are

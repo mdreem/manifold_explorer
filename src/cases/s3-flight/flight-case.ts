@@ -11,6 +11,7 @@ import type {
 } from "../../shell/case";
 import { drawFlightDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import type { InputFrame } from "../../shell/input";
 import { sphere, ship } from "../../render/curved/mesh-data";
 import {
@@ -247,6 +248,10 @@ export class S3FlightCase implements Case {
   private geometryKey = "";
   private ship!: S3.S3Isometry;
   private velocity = [0, 0, 0];
+  /** Metres flown since the start, and whether we have been near the antipode since. */
+  private flown = 0;
+  private wentFar = false;
+  private readonly news: string[] = [];
   private readonly sim = new FixedStep(1 / 120);
   private time = 0;
   private knobs_: KnobValues = {};
@@ -304,6 +309,8 @@ export class S3FlightCase implements Case {
   private resetShip(): void {
     this.ship = this.scene!.start;
     this.velocity = [0, 0, 0];
+    this.flown = 0;
+    this.wentFar = false;
     this.crumbCount = 0;
     this.crumbNext = 0;
     this.lastCrumb = undefined;
@@ -339,9 +346,52 @@ export class S3FlightCase implements Case {
     const target = input.move.map((m) => m * top);
     this.sim.advance(dt, (h) => {
       f = flyStep(f, this.velocity, target, R, h);
+      this.flown += Math.hypot(...this.velocity) * h;
     });
     this.ship = S3.reorthonormalize(f);
+    this.watchJourney();
     if (k.trail) this.dropCrumbs(R);
+  }
+
+  /** Geodesic distance from the start, as a fraction of πR (1 = the antipode). */
+  private fromStart(): number {
+    const d = S3.distance(S3.framePosition(this.ship), S3.framePosition(this.scene!.start));
+    return d / Math.PI;
+  }
+
+  private watchJourney(): void {
+    const x = this.fromStart();
+    if (!this.wentFar && x > 0.97) {
+      this.wentFar = true;
+      this.news.push("You are at your antipode: as far from the start as S³ allows.");
+    } else if (this.wentFar && x < 0.03) {
+      this.wentFar = false;
+      this.news.push("Back where you started, without ever turning round.");
+    }
+  }
+
+  status(): string {
+    if (!this.scene || !this.ship) return "";
+    const R = this.knobs_.R as number;
+    const d = this.fromStart() * Math.PI * R;
+    const lap = this.flown / (2 * Math.PI * R);
+    return `${d.toFixed(1)} m from the start (at most πR = ${(Math.PI * R).toFixed(1)} m) · flown ${lap.toFixed(2)} × 2πR`;
+  }
+
+  events(): string[] {
+    return this.news.splice(0);
+  }
+
+  getPose(): string {
+    return encodeNumbers(this.ship);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 16);
+    if (!xs) return false;
+    this.ship = S3.reorthonormalize(Float64Array.from(xs));
+    this.velocity = [0, 0, 0];
+    return true;
   }
 
   private dropCrumbs(R: number): void {

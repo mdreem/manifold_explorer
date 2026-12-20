@@ -42,6 +42,7 @@ export class Hud {
       legend: HTMLElement;
       about: HTMLElement;
       notice: HTMLElement;
+      status: HTMLElement;
     },
     private readonly onStart: () => void,
   ) {
@@ -78,6 +79,7 @@ export class Hud {
     const global: { actions: Action[]; label: string }[] = [];
     if (globals.map) global.push({ actions: ["map"], label: "map" });
     if (globals.reset) global.push({ actions: ["reset"], label: "back to start" });
+    global.push({ actions: ["copyLink"], label: "copy a link to this view" });
     global.push({ actions: ["about"], label: "about this world" });
     global.push({ actions: ["hideHelp"], label: "hide this help" });
     const table = el("div", "legend-rows");
@@ -91,6 +93,15 @@ export class Hud {
     table.append(el("span", "sep"), el("span", "sep"));
     for (const g of global) row(capsFor(g.actions), g.label);
     root.append(table);
+  }
+
+  private statusText = "";
+  /** The case's live readout, at the bottom of the view. */
+  setStatus(text: string): void {
+    if (text === this.statusText) return;
+    this.statusText = text;
+    this.ui.status.textContent = text;
+    this.ui.status.hidden = text === "";
   }
 
   toggleHidden(): void {

@@ -25,6 +25,7 @@ export class KnobPanel {
       onChange: () => void;
       onButton: (key: string) => void;
       onAbout: () => void;
+      onCopyLink: () => void;
       onBenchmark?: () => void;
       onDiagram?: () => void;
       /** The "Show frame rate" developer toggle; `showFps` is its current state. */
@@ -46,6 +47,7 @@ export class KnobPanel {
     if (handlers.onDiagram) {
       this.pane.addButton({ title: "Map (M)" }).on("click", handlers.onDiagram);
     }
+    this.pane.addButton({ title: "Copy link to this view (L)" }).on("click", handlers.onCopyLink);
     this.pane.addBlade({ view: "separator" });
 
     const changed = (d: KnobDef) => () => {

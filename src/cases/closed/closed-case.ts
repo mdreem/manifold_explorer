@@ -21,6 +21,7 @@ import type {
   RenderTarget,
 } from "../../shell/case";
 import { drawClosedDiagram } from "./diagram";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
 import { applyLook } from "../s3-flight/flight-step";
@@ -356,10 +357,38 @@ export class ClosedCase implements Case {
     const d = this.inradius;
     this.camera = multiply(space.translation(0, 0.12 * d, 0.55 * d), S3.axisRotation(2, 1, 0.12));
     this.velocity = [0, 0, 0];
+    this.crossed = 0;
   }
 
   benchmark(): void {
     this.resetCamera();
+  }
+
+  readonly mapOnStart = true;
+  private crossed = 0;
+  private readonly news: string[] = [];
+
+  status(): string {
+    return this.crossed === 0 ? "Fly into a wall to cross it" : `Walls crossed: ${this.crossed}`;
+  }
+
+  events(): string[] {
+    return this.news.splice(0);
+  }
+
+  getPose(): string {
+    return encodeNumbers(this.camera);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 16);
+    if (!xs || !this.quotient) return false;
+    this.camera = wrap(
+      this.quotient,
+      this.quotient.space.reorthonormalize(Float64Array.from(xs)),
+    ).frame;
+    this.velocity = [0, 0, 0];
+    return true;
   }
 
   onButton(key: string): void {
@@ -387,7 +416,14 @@ export class ClosedCase implements Case {
       const [vr, vu, vf] = this.velocity;
       if (vr || vu || vf) {
         f = multiply(f, space.translation((vr * h) / unit, (vu * h) / unit, (-vf * h) / unit));
-        f = wrap(q, f).frame;
+        const w = wrap(q, f);
+        if (w.frame !== f) {
+          this.crossed++;
+          if (this.crossed === 1) {
+            this.news.push("Through a wall: you came back in through the face glued to it.");
+          }
+        }
+        f = w.frame;
       }
     });
     this.camera = space.reorthonormalize(f);

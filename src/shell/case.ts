@@ -96,6 +96,21 @@ export interface Case {
   benchmark?(): void;
   /** A button knob was pressed. A button with key "reset" is also pressed by the R key. */
   onButton?(key: string): void;
+  /** Open the map when this case starts (it explains this case better than the view). */
+  readonly mapOnStart?: boolean;
+  /**
+   * A one-line live readout of where you are ("2.1 m from the start · flown 0.37 × 2πR").
+   * Called every frame; must be cheap.
+   */
+  status?(): string;
+  /** Things that just happened ("You passed your antipode"); drained once per frame. */
+  events?(): string[];
+  /**
+   * The camera pose as a compact string for a link (a memento), and back. `setPose` is called
+   * after the first update, once the world is built, and returns false for a bad string.
+   */
+  getPose?(): string;
+  setPose?(pose: string): boolean;
   /**
    * Draws the optional diagram inset (toggled with M): what is going on, with geodesics as
    * circles and lines, from the case's current state. Called at about 30 Hz; must be cheap.

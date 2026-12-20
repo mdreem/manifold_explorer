@@ -25,6 +25,7 @@ import type {
 } from "../../shell/case";
 import { drawBhDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import type { InputFrame } from "../../shell/input";
 
 const DISC_SAMPLES = 256;
@@ -406,6 +407,39 @@ export class BlackHoleCase implements Case {
     this.reset();
   }
 
+  readonly mapOnStart = true;
+  private readonly news: string[] = [];
+
+  status(): string {
+    if (!this.state) return "";
+    const a = this.spin();
+    const r = field(a, ...this.position()).r;
+    const edge =
+      this.k.body === "star"
+        ? `star surface ${(this.k.starRadius as number).toFixed(2)} M`
+        : `horizon ${horizon(a).toFixed(2)} M`;
+    const moving = this.k.motion === "fall" || this.falling ? "free fall" : "hovering";
+    return `r = ${r.toFixed(1)} M · ${edge} · ISCO ${isco(a).toFixed(2)} M · ${moving}`;
+  }
+
+  events(): string[] {
+    return this.news.splice(0);
+  }
+
+  getPose(): string {
+    return encodeNumbers([...this.state, ...this.axes.flat(), this.falling ? 1 : 0]);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 18);
+    if (!xs) return false;
+    this.state = Float64Array.from(xs.slice(0, 8));
+    const [r, u, b] = [xs.slice(8, 11), xs.slice(11, 14), xs.slice(14, 17)] as Vec3[];
+    this.axes = [norm(r), norm(u), norm(b)];
+    this.falling = xs[17] === 1;
+    return true;
+  }
+
   onButton(key: string): void {
     if (key === "reset") this.reset();
     if (key === "orbit") this.orbitHere();
@@ -460,7 +494,14 @@ export class BlackHoleCase implements Case {
           for (let i = 0; i < 4; i++) out[4 + i] += accLow[i];
         });
       });
-      if (field(a, ...this.position()).r < rh * 1.02) this.reset();
+      if (field(a, ...this.position()).r < rh * 1.02) {
+        this.news.push(
+          k.body === "star"
+            ? "You hit the star's surface. Back to the start."
+            : "You reached the horizon, where nothing gets back out. Back to the start.",
+        );
+        this.reset();
+      }
     } else {
       // Hover: move the static observer directly (slowly, ignoring the motion's own aberration).
       const e = this.axes;
