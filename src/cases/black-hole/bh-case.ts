@@ -1,3 +1,4 @@
+import { FLY_BOOST, lookAxes, orthonormalAxes } from "../../shell/motion";
 import { type About, type ControlSet, FLY_LINES } from "../../shell/controls";
 import { blackbodyRgb, blackbodyTable } from "../../bh/blackbody";
 import {
@@ -40,14 +41,6 @@ const cross = (u: Vec3, v: Vec3): Vec3 => [
 const norm = (u: Vec3): Vec3 => {
   const l = Math.hypot(...u);
   return [u[0] / l, u[1] / l, u[2] / l];
-};
-const rotate = (u: Vec3, v: Vec3, t: number): [Vec3, Vec3] => {
-  const c = Math.cos(t),
-    s = Math.sin(t);
-  return [
-    [c * u[0] + s * v[0], c * u[1] + s * v[1], c * u[2] + s * v[2]],
-    [c * v[0] - s * u[0], c * v[1] - s * u[1], c * v[2] - s * u[2]],
-  ];
 };
 
 function luminance(c: readonly number[]): number {
@@ -290,11 +283,11 @@ export class BlackHoleCase implements Case {
   /** Set by the orbit button: free fall regardless of the Ship knob, until that knob changes. */
   private falling = false;
 
-  init(gpu: Gpu): void {
+  async init(gpu: Gpu): Promise<void> {
     this.gpu = gpu;
     const device = gpu.device;
     const module = device.createShaderModule({ label: "kerr", code: kerrShader });
-    this.pipeline = device.createRenderPipeline({
+    this.pipeline = await device.createRenderPipelineAsync({
       label: "kerr",
       layout: "auto",
       vertex: { module, entryPoint: "vs" },
@@ -434,8 +427,8 @@ export class BlackHoleCase implements Case {
     const xs = decodeNumbers(pose, 18);
     if (!xs) return false;
     this.state = Float64Array.from(xs.slice(0, 8));
-    const [r, u, b] = [xs.slice(8, 11), xs.slice(11, 14), xs.slice(14, 17)] as Vec3[];
-    this.axes = [norm(r), norm(u), norm(b)];
+    // Right follows from up and back.
+    this.axes = orthonormalAxes(xs.slice(11, 14) as Vec3, xs.slice(14, 17) as Vec3);
     this.falling = xs[17] === 1;
     return true;
   }
@@ -468,15 +461,10 @@ export class BlackHoleCase implements Case {
       if (this.trail.length > 400) this.trail.shift();
     }
     // Look: rotate the axes about each other.
-    const [yaw, pitch, roll] = input.look;
-    let [r, u, b] = this.axes;
-    if (yaw) [b, r] = rotate(b, r, -yaw);
-    if (pitch) [b, u] = rotate(b, u, -pitch);
-    if (roll) [u, r] = rotate(u, r, roll);
-    this.axes = [norm(r), norm(u), norm(b)];
+    this.axes = lookAxes(this.axes, input.look);
 
     const a = this.spin();
-    const boost = input.boost ? 4 : 1;
+    const boost = input.boost ? FLY_BOOST : 1;
     const speed = (k.speed as number) * boost;
     const [mr, mu, mf] = input.move;
     const rh = k.body === "star" ? (k.starRadius as number) : horizon(a);

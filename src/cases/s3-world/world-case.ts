@@ -1,3 +1,5 @@
+import { settings } from "../../shell/settings";
+import { FLY_SPEED_KNOB, RUN_BOOST, flyTarget } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
 import { column, identity, transformVec } from "../../math/mat4";
@@ -125,6 +127,7 @@ export class S3WorldCase implements Case {
       step: 0.1,
       default: 1.4,
     },
+    FLY_SPEED_KNOB,
     {
       kind: "number",
       key: "camDistance",
@@ -408,12 +411,11 @@ export class S3WorldCase implements Case {
       }
     }
 
-    const run = input.boost ? 3 : 1;
+    const run = input.boost ? RUN_BOOST : 1;
     const g = k.g as number;
     if (this.flying) {
       let f = applyLook(this.flightFrame, input.look);
-      const top = 6 * run;
-      const target = input.move.map((m) => m * top);
+      const target = flyTarget(input, k.flySpeed as number);
       this.sim.advance(dt, (h) => {
         f = flyStep(f, this.flightVel, target, R, h);
         stepCrowd(this.ground(), this.agents, [], this.crowdParams(R), h, this.rnd);
@@ -483,6 +485,12 @@ export class S3WorldCase implements Case {
     }
   }
 
+  /** The pose the first-person camera rides on: still, if the viewer asked for less motion. */
+  private eyePose(): CharacterPose {
+    const pose = this.playerPose();
+    return settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
+  }
+
   private playerPose(): CharacterPose {
     const stride = this.flying || this.heightM > 0 ? 0 : Math.min(1, this.playerSpeed / 1.4);
     return {
@@ -537,7 +545,7 @@ export class S3WorldCase implements Case {
       // At the character's eye, 1 cm in front of the face, as in gr_raytracer's self-portrait.
       // The camera rides on the head, so steps bob it and the gait nods it.
       const [x, y, z] = EYE_POINT;
-      const head = S3.compose(body, partTransforms(this.playerPose(), R).head);
+      const head = S3.compose(body, partTransforms(this.eyePose(), R).head);
       const eye = S3.compose(head, S3.translation(S3.tangentAtOrigin(x / R, y / R, z / R)));
       return S3.compose(eye, S3.axisRotation(2, 1, this.camPitch - 0.35));
     }

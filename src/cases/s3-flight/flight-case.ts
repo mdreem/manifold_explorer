@@ -1,3 +1,4 @@
+import { flyTarget } from "../../shell/motion";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Mat4, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
@@ -342,8 +343,7 @@ export class S3FlightCase implements Case {
 
     // Rotation straight from this frame's input (mouse deltas are per frame, not per step).
     let f = applyLook(this.ship, input.look);
-    const top = (k.speed as number) * (input.boost ? 4 : 1);
-    const target = input.move.map((m) => m * top);
+    const target = flyTarget(input, k.speed as number);
     this.sim.advance(dt, (h) => {
       f = flyStep(f, this.velocity, target, R, h);
       this.flown += Math.hypot(...this.velocity) * h;

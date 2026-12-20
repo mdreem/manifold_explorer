@@ -1,3 +1,5 @@
+import { FixedStep } from "../../shell/fixed-step";
+import { easeVelocity, flyTarget, inAxes, lookAxes } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import {
@@ -22,14 +24,6 @@ const dot = (u: Vec3, v: Vec3) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
 const norm = (u: Vec3): Vec3 => {
   const l = Math.hypot(...u);
   return [u[0] / l, u[1] / l, u[2] / l];
-};
-const rotate = (u: Vec3, v: Vec3, t: number): [Vec3, Vec3] => {
-  const c = Math.cos(t),
-    s = Math.sin(t);
-  return [
-    [c * u[0] + s * v[0], c * u[1] + s * v[1], c * u[2] + s * v[2]],
-    [c * v[0] - s * u[0], c * v[1] - s * u[1], c * v[2] - s * u[2]],
-  ];
 };
 
 /**
@@ -183,11 +177,11 @@ export class ThurstonCase implements Case {
   private geomKey = "";
   private time = 0;
 
-  init(gpu: Gpu): void {
+  async init(gpu: Gpu): Promise<void> {
     this.gpu = gpu;
     const device = gpu.device;
     const module = device.createShaderModule({ label: "thurston", code: marchShader });
-    this.pipeline = device.createRenderPipeline({
+    this.pipeline = await device.createRenderPipelineAsync({
       label: "thurston",
       layout: "auto",
       vertex: { module, entryPoint: "vs" },
@@ -222,11 +216,15 @@ export class ThurstonCase implements Case {
     const back = norm(this.p);
     const up = norm(cross(back, cross([0, 0, 1], back)));
     this.axes = [cross(up, back), up, back];
+    this.velocity = [0, 0, 0];
   }
 
   benchmark(): void {
     this.reset();
   }
+
+  private velocity = [0, 0, 0];
+  private readonly sim = new FixedStep(1 / 60);
 
   getPose(): string {
     return encodeNumbers([...this.p, ...this.axes.flat()]);
@@ -261,22 +259,14 @@ export class ThurstonCase implements Case {
       this.reset();
     }
     this.time += dt;
-    const [yaw, pitch, roll] = input.look;
-    let [r, u, b] = this.axes;
-    if (yaw) [b, r] = rotate(b, r, -yaw);
-    if (pitch) [b, u] = rotate(b, u, -pitch);
-    if (roll) [u, r] = rotate(u, r, roll);
-    b = norm(b);
-    u = norm([u[0] - dot(u, b) * b[0], u[1] - dot(u, b) * b[1], u[2] - dot(u, b) * b[2]]);
-    r = cross(u, b);
-    this.axes = [r, u, b];
-
-    const [mr, mu, mf] = input.move;
-    if (mr || mu || mf) {
-      const v: Vec3 = [0, 1, 2].map((i) => mr * r[i] + mu * u[i] - mf * b[i]) as Vec3;
-      const len = Math.min(Math.hypot(...v), 1);
-      const dist = (k.speed as number) * (input.boost ? 4 : 1) * dt * len * 0.6;
-      const out = travel(this.geom(), { p: this.p, t: norm(v), vs: [r, u, b] }, dist);
+    this.axes = lookAxes(this.axes, input.look);
+    const target = flyTarget(input, (k.speed as number) * 0.6);
+    this.sim.advance(dt, (h) => {
+      easeVelocity(this.velocity, target, h);
+      const v = inAxes(this.axes, this.velocity);
+      const len = Math.hypot(...v);
+      if (len < 1e-4) return;
+      const out = travel(this.geom(), { p: this.p, t: norm(v), vs: this.axes }, len * h);
       this.p = wrap(this.lattice(), out.p).p;
       // Parallel transport keeps the frame orthonormal; Gram–Schmidt mops up rounding.
       const nb = norm(out.vs[2]);
@@ -287,7 +277,7 @@ export class ThurstonCase implements Case {
         nu0[2] - dot(nu0, nb) * nb[2],
       ]);
       this.axes = [cross(nu, nb), nu, nb];
-    }
+    });
   }
 
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {

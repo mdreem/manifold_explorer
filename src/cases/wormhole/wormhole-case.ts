@@ -1,3 +1,5 @@
+import { FixedStep } from "../../shell/fixed-step";
+import { easeVelocity, flyTarget, inAxes, lookAxes, orthonormalAxes } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Shape, type Ship, escapeDistance, move, radius } from "../../wormhole/geometry";
@@ -20,18 +22,9 @@ const cross = (u: Vec3, v: Vec3): Vec3 => [
   u[2] * v[0] - u[0] * v[2],
   u[0] * v[1] - u[1] * v[0],
 ];
-const dot = (u: Vec3, v: Vec3) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
 const norm = (u: Vec3): Vec3 => {
   const l = Math.hypot(...u);
   return [u[0] / l, u[1] / l, u[2] / l];
-};
-const rotate = (u: Vec3, v: Vec3, t: number): [Vec3, Vec3] => {
-  const c = Math.cos(t),
-    s = Math.sin(t);
-  return [
-    [c * u[0] + s * v[0], c * u[1] + s * v[1], c * u[2] + s * v[2]],
-    [c * v[0] - s * u[0], c * v[1] - s * u[1], c * v[2] - s * u[2]],
-  ];
 };
 
 /**
@@ -180,14 +173,14 @@ export class WormholeCase implements Case {
   private trail: { l: number; n: Vec3 }[] = [];
   private trailClock = 0;
 
-  init(gpu: Gpu): void {
+  async init(gpu: Gpu): Promise<void> {
     this.gpu = gpu;
     const device = gpu.device;
     this.uniforms = device.createBuffer({
       size: this.data.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
-    this.buildPipeline = device.createComputePipeline({
+    this.buildPipeline = await device.createComputePipelineAsync({
       label: "wormhole table",
       layout: "auto",
       compute: {
@@ -196,7 +189,7 @@ export class WormholeCase implements Case {
       },
     });
     const module = device.createShaderModule({ label: "wormhole view", code: viewShader });
-    this.viewPipeline = device.createRenderPipeline({
+    this.viewPipeline = await device.createRenderPipelineAsync({
       label: "wormhole view",
       layout: "auto",
       vertex: { module, entryPoint: "vs" },
@@ -246,6 +239,7 @@ export class WormholeCase implements Case {
     const up: Vec3 = [0, 0, 1];
     this.ship = { l: 6 * rho + (this.k.length as number), n, axes: [cross(up, back), up, back] };
     this.side = 1;
+    this.velocity = [0, 0, 0];
     this.trail = [];
   }
 
@@ -254,6 +248,8 @@ export class WormholeCase implements Case {
   }
 
   readonly mapOnStart = true;
+  private velocity = [0, 0, 0];
+  private readonly sim = new FixedStep(1 / 60);
   private readonly news: string[] = [];
   private side = 1;
 
@@ -288,7 +284,8 @@ export class WormholeCase implements Case {
     const xs = decodeNumbers(pose, 13);
     if (!xs) return false;
     const v = (i: number): Vec3 => norm([xs[i], xs[i + 1], xs[i + 2]]);
-    this.ship = { l: xs[0], n: v(1), axes: [v(4), v(7), v(10)] };
+    this.ship = { l: xs[0], n: v(1), axes: orthonormalAxes(v(7), v(10)) };
+    this.velocity = [0, 0, 0];
     this.side = xs[0] >= 0 ? 1 : -1;
     return true;
   }
@@ -304,27 +301,20 @@ export class WormholeCase implements Case {
       this.reset();
     }
     this.time += dt;
-    const [yaw, pitch, roll] = input.look;
-    let [r, u, b] = this.ship.axes;
-    if (yaw) [b, r] = rotate(b, r, -yaw);
-    if (pitch) [b, u] = rotate(b, u, -pitch);
-    if (roll) [u, r] = rotate(u, r, roll);
-    // Gram–Schmidt against drift.
-    b = norm(b);
-    u = norm([u[0] - dot(u, b) * b[0], u[1] - dot(u, b) * b[1], u[2] - dot(u, b) * b[2]]);
-    r = cross(u, b);
-    this.ship = { ...this.ship, axes: [r, u, b] };
-
-    const [mr, mu, mf] = input.move;
-    if (mr || mu || mf) {
-      const s = this.shape();
-      const v: Vec3 = [0, 1, 2].map((i) => mr * r[i] + mu * u[i] - mf * b[i]) as Vec3;
+    this.ship = { ...this.ship, axes: lookAxes(this.ship.axes, input.look) };
+    // Speed is in throat radii per second (or a quarter of the local radius, far out), eased
+    // like every other flight.
+    const target = flyTarget(input, k.speed as number);
+    const s = this.shape();
+    this.sim.advance(dt, (h) => {
+      easeVelocity(this.velocity, target, h);
+      const v = inAxes(this.ship.axes, this.velocity);
       const len = Math.hypot(...v);
+      if (len < 1e-4) return;
       const scale = Math.max(s.rho, 0.25 * radius(s, this.ship.l)[0]);
-      const dist = (k.speed as number) * (input.boost ? 4 : 1) * dt * scale * Math.min(len, 1);
-      this.ship = move(s, this.ship, norm(v), dist);
-      this.watchSide();
-    }
+      this.ship = move(s, this.ship, norm(v), len * h * scale);
+    });
+    this.watchSide();
     this.trailClock += dt;
     if (this.trailClock > 0.1) {
       this.trailClock = 0;

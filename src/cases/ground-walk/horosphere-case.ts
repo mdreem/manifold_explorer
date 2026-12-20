@@ -93,6 +93,7 @@ export class HorosphereCase extends GroundWalkCase {
       "Switch Stand between inside and outside the horoball.",
       "Make the curvature radius R small to exaggerate the bending.",
       "Walk in one direction until you meet the same trees again.",
+      "Press F to take off and look down: the ground keeps curving away.",
     ],
   };
 

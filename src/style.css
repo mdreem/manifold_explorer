@@ -436,3 +436,15 @@ kbd {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
 }
+#panel {
+  --tp-label-foreground-color: rgba(222, 228, 242, 0.82);
+  --tp-container-foreground-color: rgba(222, 228, 242, 0.85);
+}
+#panel .tp-rotv {
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #legend {
+    transition: none;
+  }
+}

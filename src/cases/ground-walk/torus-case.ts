@@ -86,6 +86,7 @@ export class TorusFloorCase extends GroundWalkCase {
       "Look up to see the next copy's floor and its people from below.",
       "Pick the mirror flip and walk until you come back mirrored.",
       "Set gravity to 0, jump, and float up into the copy above.",
+      "Press F to take off and fly up through the ceiling into the next copy.",
     ],
   };
 

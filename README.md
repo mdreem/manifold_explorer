@@ -64,10 +64,12 @@ up and down (or jump). On narrow screens the panel starts folded.
 walking, ship) and is generated from the action map in `src/shell/bindings.ts`, so it always
 matches; H hides it. Click the view to capture the mouse (Esc releases it). Flying: W/S/A/D,
 Space/C up and down, Q/E roll, mouse or arrow keys to look, Shift to boost. Walking: W/S/A/D,
-Space jumps, Shift runs; in S³ world F takes off and lands. M toggles a map inset that shows what
+Space jumps, Shift runs; in every walking world F takes off and lands. M toggles a map inset that shows what
 is going on (a map of the slice through you, the projection of S³ into R³, the unfolded copies of
 a closed universe, or the orbital plane around the hole). R goes back to the start. A gamepad
-works too (sticks, bumpers roll, triggers up/down, A boosts). Knobs have tooltips; each world's
+works too (sticks, bumpers roll, triggers up/down, A boosts). The panel's Settings folder holds look sensitivity, invert
+look, and reduce motion (on by default when the system asks for it: the first-person camera then
+stops bobbing). Knobs have tooltips; each world's
 headline knob is marked, some with quick buttons (Bowl · Flat · Planet). Every knob value and
 the map state are stored in the URL; L (or "Copy link to this view") also stores where you are
 and what you face, so a link reproduces the view itself. A new world is a new history entry, so
@@ -82,8 +84,10 @@ also in the panel's collapsed Developer folder.
 ## Layout
 
 ```
-src/shell/          thin shared shell: WebGPU device, frame loop, case switcher, input,
-                    knob panel (Tweakpane) + URL state, fps/GPU-time overlay, WGSL includes
+src/shell/          thin shared shell: WebGPU device, frame loop, case switcher and gallery,
+                    input action map (keyboard, mouse, gamepad, touch), shared flight
+                    controller, HUD (legend, about card, status), knob panel (Tweakpane),
+                    URL state, settings, fps/GPU-time overlay, WGSL includes
 src/math/           pure, tested math: vec4/mat4/quaternions, S³ and H³ (points, tangents,
                     isometries, exp/log, distance, Gram–Schmidt), gr_raytracer's chart, and
                     `space.ts`, one interface over S³, E³ and H³
@@ -98,8 +102,11 @@ src/ground/         walking on a ground in any space: the Ground interface, the 
 src/cases/<name>/   one folder per case: its own simulation, camera, scenes and knobs
 ```
 
-Each case implements `knobs`, `init(gpu)`, `update(dt, input, knobs)`, `render(encoder, target)`
-and `dispose()`. Code is shared only where sharing costs nothing at runtime.
+Each case implements `knobs`, `about`, `controls()`, `init(gpu)`, `update(dt, input, knobs)`,
+`render(encoder, target)` and `dispose()`, and optionally `diagram`, `status`, `events` and
+`getPose`/`setPose`. Cases are loaded on first use (one chunk each). Rendering is shared only
+where sharing costs nothing at runtime; interaction (bindings, legend, flight controller) is
+shared everywhere, so every world handles the same way.
 
 ## How S³ is drawn
 

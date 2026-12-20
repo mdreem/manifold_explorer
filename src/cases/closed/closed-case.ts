@@ -1,3 +1,4 @@
+import { easeVelocity, flyTarget } from "../../shell/motion";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { EYE_POINT, characterPieces } from "../../character/character";
 import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
@@ -408,11 +409,9 @@ export class ClosedCase implements Case {
     const unit = this.unit();
     // Rotations of the camera's own axes are the same matrices in all three models.
     let f = applyLook(this.camera as S3.S3Isometry, input.look) as Mat4;
-    const top = (k.speed as number) * (input.boost ? 4 : 1);
-    const target = input.move.map((m) => m * top);
+    const target = flyTarget(input, k.speed as number);
     this.sim.advance(dt, (h) => {
-      const a = 1 - Math.exp(-6 * h);
-      for (let i = 0; i < 3; i++) this.velocity[i] += (target[i] - this.velocity[i]) * a;
+      easeVelocity(this.velocity, target, h);
       const [vr, vu, vf] = this.velocity;
       if (vr || vu || vf) {
         f = multiply(f, space.translation((vr * h) / unit, (vu * h) / unit, (-vf * h) / unit));

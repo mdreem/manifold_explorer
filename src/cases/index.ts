@@ -1,15 +1,9 @@
 import type { CaseEntry, Highlight } from "../shell/case";
-import { BlackHoleCase } from "./black-hole/bh-case";
-import { ClosedCase } from "./closed/closed-case";
-import { S3FlightCase } from "./s3-flight/flight-case";
-import { S3WorldCase } from "./s3-world/world-case";
-import { HorosphereCase } from "./ground-walk/horosphere-case";
-import { TorusFloorCase } from "./ground-walk/torus-case";
-import { TestCase } from "./test/test-case";
-import { ThurstonCase } from "./thurston/thurston-case";
-import { WormholeCase } from "./wormhole/wormhole-case";
 
-/** Every case the shell can switch to. The first one is the default. */
+/**
+ * Every case the shell can switch to. The first one is the default. Each is loaded on first
+ * use (a separate chunk), so the page starts with only the shell and the first world.
+ */
 export const cases: readonly CaseEntry[] = [
   {
     id: "s3-flight",
@@ -17,7 +11,7 @@ export const cases: readonly CaseEntry[] = [
     group: "Curved space",
     blurb: "Fly straight on and come back from behind: a finite space with no edge.",
     mode: "fly",
-    create: () => new S3FlightCase(),
+    create: async () => new (await import("./s3-flight/flight-case")).S3FlightCase(),
   },
   {
     id: "s3-world",
@@ -25,7 +19,7 @@ export const cases: readonly CaseEntry[] = [
     group: "Curved space",
     blurb: "Walk with a crowd on a ground that morphs from bowl to flat to planet.",
     mode: "walk",
-    create: () => new S3WorldCase(),
+    create: async () => new (await import("./s3-world/world-case")).S3WorldCase(),
   },
   {
     id: "horosphere",
@@ -33,7 +27,7 @@ export const cases: readonly CaseEntry[] = [
     group: "Curved space",
     blurb: "Flat ground in hyperbolic space: a bowl that never closes.",
     mode: "walk",
-    create: () => new HorosphereCase(),
+    create: async () => new (await import("./ground-walk/horosphere-case")).HorosphereCase(),
   },
   {
     id: "closed",
@@ -41,7 +35,7 @@ export const cases: readonly CaseEntry[] = [
     group: "Closed universes",
     blurb: "Fly through a wall and come back through the opposite one. Every figure is you.",
     mode: "fly",
-    create: () => new ClosedCase(),
+    create: async () => new (await import("./closed/closed-case")).ClosedCase(),
   },
   {
     id: "torus-floor",
@@ -49,7 +43,7 @@ export const cases: readonly CaseEntry[] = [
     group: "Closed universes",
     blurb: "Walk off the edge and come back at the other; overhead, the next floor.",
     mode: "walk",
-    create: () => new TorusFloorCase(),
+    create: async () => new (await import("./ground-walk/torus-case")).TorusFloorCase(),
   },
   {
     id: "black-hole",
@@ -57,7 +51,7 @@ export const cases: readonly CaseEntry[] = [
     group: "Gravity",
     blurb: "Orbit a black hole with a glowing disc, every light ray bent by gravity.",
     mode: "fly",
-    create: () => new BlackHoleCase(),
+    create: async () => new (await import("./black-hole/bh-case")).BlackHoleCase(),
   },
   {
     id: "wormhole",
@@ -65,7 +59,7 @@ export const cases: readonly CaseEntry[] = [
     group: "Gravity",
     blurb: "Fly through a throat into a second universe and look back.",
     mode: "fly",
-    create: () => new WormholeCase(),
+    create: async () => new (await import("./wormhole/wormhole-case")).WormholeCase(),
   },
   {
     id: "thurston",
@@ -73,7 +67,7 @@ export const cases: readonly CaseEntry[] = [
     group: "Thurston geometries",
     blurb: "Spaces that look different in different directions.",
     mode: "fly",
-    create: () => new ThurstonCase(),
+    create: async () => new (await import("./thurston/thurston-case")).ThurstonCase(),
   },
   {
     id: "test",
@@ -81,7 +75,7 @@ export const cases: readonly CaseEntry[] = [
     group: "Developer",
     blurb: "A smoke test for the renderer.",
     mode: "fly",
-    create: () => new TestCase(),
+    create: async () => new (await import("./test/test-case")).TestCase(),
     dev: true,
   },
 ];

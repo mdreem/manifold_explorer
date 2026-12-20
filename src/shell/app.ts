@@ -4,7 +4,7 @@ import { FpsOverlay } from "./fps";
 import { GpuSurface } from "./gpu";
 import { loadKeyboardLayout } from "./bindings";
 import { Hud } from "./hud";
-import { Input } from "./input";
+import { Input, type InputFrame } from "./input";
 import { KnobPanel } from "./knob-panel";
 import { decodeKnobs, encodeHash, readHash } from "./url-state";
 
@@ -14,6 +14,14 @@ interface Running {
   values: KnobValues;
   panel: KnobPanel;
 }
+
+const IDLE_INPUT: InputFrame = {
+  move: [0, 0, 0],
+  look: [0, 0, 0],
+  boost: false,
+  actions: new Set(),
+  pointerLocked: false,
+};
 
 const FPS_STORAGE_KEY = "manifold-explorer.showFps";
 
@@ -127,7 +135,7 @@ export class App {
     this.showLoading(`Loading ${entry.title}…`);
     let instance: Case | undefined;
     try {
-      instance = entry.create();
+      instance = await entry.create();
       const values = params
         ? decodeKnobs(params, instance.knobs)
         : { ...decodeKnobs(new URLSearchParams(), instance.knobs), ...this.remembered.get(id) };
@@ -143,6 +151,14 @@ export class App {
         for (const key of params.keys()) if (key in explicit) values[key] = explicit[key];
       }
       await instance.init(this.gpu);
+      if (gen !== this.generation) {
+        instance.dispose();
+        return;
+      }
+      // Build the world now, behind the loading veil, rather than in the first visible frame:
+      // let the veil paint, then run one update with no input.
+      await new Promise((r) => requestAnimationFrame(r));
+      instance.update(0, IDLE_INPUT, values);
       if (gen !== this.generation) {
         instance.dispose();
         return;
@@ -164,6 +180,8 @@ export class App {
       this.writeUrl(push);
       this.showLoading();
       if (!skipAbout) this.hud.showAbout(entry.id, instance.about);
+      this.ui.canvas.setAttribute("aria-label", `3D view: ${instance.about.title}`);
+      document.title = `${entry.title} · Manifold Explorer`;
     } catch (e) {
       instance?.dispose();
       if (gen !== this.generation) return;

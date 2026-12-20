@@ -128,7 +128,8 @@ export interface CaseEntry {
   readonly blurb: string;
   /** How you move there, shown as a badge. */
   readonly mode: "fly" | "walk";
-  readonly create: () => Case;
+  /** Loads the case's code (code-split) and makes an instance. */
+  readonly create: () => Promise<Case>;
   /** Developer-only case (e.g. the test pattern): listed only with `?dev` in the URL. */
   readonly dev?: boolean;
 }

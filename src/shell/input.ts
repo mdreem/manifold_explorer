@@ -1,3 +1,4 @@
+import { settings } from "./settings";
 import { type Action, BINDINGS, TRIGGERS, type Trigger, actionsFor } from "./bindings";
 
 /** Input for one frame, already mapped from devices to actions. */
@@ -231,16 +232,21 @@ export class Input {
     let up = this.axis("down", "up");
     let forward = this.axis("back", "forward");
     const keyLook = KEY_LOOK_RADIANS_PER_SECOND * dt;
-    let yaw = this.mouseDx * MOUSE_RADIANS_PER_PIXEL + this.axis("lookLeft", "lookRight") * keyLook;
-    let pitch = -this.mouseDy * MOUSE_RADIANS_PER_PIXEL + this.axis("lookDown", "lookUp") * keyLook;
+    const sens = settings.lookSensitivity;
+    const flipY = settings.invertY ? -1 : 1;
+    let yaw =
+      this.mouseDx * MOUSE_RADIANS_PER_PIXEL * sens + this.axis("lookLeft", "lookRight") * keyLook;
+    let pitch =
+      -this.mouseDy * MOUSE_RADIANS_PER_PIXEL * sens * flipY +
+      this.axis("lookDown", "lookUp") * keyLook;
     let roll = this.axis("rollLeft", "rollRight") * keyLook;
     let boost = this.down("boost");
     const [sx, sy] = this.stickOffset();
     right += sx;
     forward -= sy;
     up += this.touchUp;
-    yaw += this.touchDx * TOUCH_RADIANS_PER_PIXEL;
-    pitch -= this.touchDy * TOUCH_RADIANS_PER_PIXEL;
+    yaw += this.touchDx * TOUCH_RADIANS_PER_PIXEL * sens;
+    pitch -= this.touchDy * TOUCH_RADIANS_PER_PIXEL * sens * flipY;
     this.touchDx = 0;
     this.touchDy = 0;
 

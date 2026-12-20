@@ -1,6 +1,7 @@
 import type { BladeApi } from "@tweakpane/core";
 import { type FolderApi, Pane } from "tweakpane";
 import type { KnobDef, KnobValues } from "./case";
+import { saveSettings, settings } from "./settings";
 
 const DEV_FOLDER = "Developer";
 
@@ -128,6 +129,23 @@ export class KnobPanel {
       }
       this.controls.push({ def: d, api, marks });
     }
+
+    // The viewer's own preferences, the same in every world.
+    const prefs = this.pane.addFolder({ title: "Settings", expanded: false });
+    prefs
+      .addBinding(settings, "lookSensitivity", {
+        label: "Look sensitivity",
+        min: 0.2,
+        max: 3,
+        step: 0.05,
+      })
+      .on("change", saveSettings);
+    prefs
+      .addBinding(settings, "invertY", { label: "Invert look up/down" })
+      .on("change", saveSettings);
+    prefs
+      .addBinding(settings, "reduceMotion", { label: "Reduce motion" })
+      .on("change", saveSettings);
 
     // Developer tools last, collapsed: frame rate, benchmark view, plus any `dev` knobs above.
     let dev = this.folders.get(DEV_FOLDER);
