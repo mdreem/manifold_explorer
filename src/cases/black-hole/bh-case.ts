@@ -200,13 +200,13 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "stepScale",
-      hint: "Step length as a fraction of the distance from the centre. Smaller is slower and more accurate.",
+      hint: "Step length as a fraction of the distance from the centre (up to 3× that far out, where gravity is weak). Smaller is slower and more accurate.",
       folder: "Quality",
       label: "Step size (× r)",
       min: 0.01,
-      max: 0.3,
+      max: 0.2,
       step: 0.005,
-      default: 0.06,
+      default: 0.14,
     },
     {
       kind: "number",
@@ -273,10 +273,12 @@ export class BlackHoleCase implements Case {
 
   private gpu?: Gpu;
   private pipeline?: GPURenderPipeline;
+  private pipelineA0?: GPURenderPipeline;
   private uniforms?: GPUBuffer;
   private discBuffer?: GPUBuffer;
   private lutBuffer?: GPUBuffer;
   private bindGroup?: GPUBindGroup;
+  private bindGroupA0?: GPUBindGroup;
   private readonly data = new Float32Array(44);
   private k: KnobValues = {};
   private state!: State;
@@ -298,14 +300,23 @@ export class BlackHoleCase implements Case {
     this.gpu = gpu;
     const device = gpu.device;
     const module = device.createShaderModule({ label: "kerr", code: kerrShader });
-    this.pipeline = await device.createRenderPipelineAsync({
-      label: "kerr",
-      layout: "auto",
-      vertex: { module, entryPoint: "vs" },
-      fragment: { module, entryPoint: "fs", targets: [{ format: gpu.format }] },
-      primitive: { topology: "triangle-list" },
-      multisample: { count: gpu.sampleCount },
-    });
+    // Two specialisations of one shader: a = 0 folds the Kerr field down to Schwarzschild's at
+    // compile time. Both draw straight into the single-sampled target: every pixel is one ray,
+    // so MSAA would only store the same colour four times.
+    const make = (schwarzschild: boolean) =>
+      device.createRenderPipelineAsync({
+        label: schwarzschild ? "schwarzschild" : "kerr",
+        layout: "auto",
+        vertex: { module, entryPoint: "vs" },
+        fragment: {
+          module,
+          entryPoint: "fs",
+          targets: [{ format: gpu.format }],
+          constants: { SCHWARZSCHILD: schwarzschild ? 1 : 0 },
+        },
+        primitive: { topology: "triangle-list" },
+      });
+    [this.pipeline, this.pipelineA0] = await Promise.all([make(false), make(true)]);
     this.uniforms = device.createBuffer({
       size: this.data.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -320,14 +331,17 @@ export class BlackHoleCase implements Case {
       size: DISC_SAMPLES * 4,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
-    this.bindGroup = device.createBindGroup({
-      layout: this.pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.uniforms } },
-        { binding: 1, resource: { buffer: this.lutBuffer } },
-        { binding: 2, resource: { buffer: this.discBuffer } },
-      ],
-    });
+    const group = (pipeline: GPURenderPipeline) =>
+      device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.uniforms! } },
+          { binding: 1, resource: { buffer: this.lutBuffer! } },
+          { binding: 2, resource: { buffer: this.discBuffer! } },
+        ],
+      });
+    this.bindGroup = group(this.pipeline);
+    this.bindGroupA0 = group(this.pipelineA0);
   }
 
   private spin(): number {
@@ -607,7 +621,9 @@ export class BlackHoleCase implements Case {
       [
         k.steps as number,
         k.stepScale as number,
-        Math.max(60, 1.5 * rCam),
+        // Escape radius: rays heading out past it keep their direction to well under a pixel,
+        // and the disc is behind them.
+        Math.max(60, 1.5 * rCam, k.disc ? 1.02 * rout : 0),
         k.sky === "grid" ? 1 : 0,
       ],
       32,
@@ -626,17 +642,17 @@ export class BlackHoleCase implements Case {
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         {
-          view: target.colorView,
-          resolveTarget: target.resolveView,
+          view: target.resolveView,
           clearValue: { r: 0, g: 0, b: 0, a: 1 },
           loadOp: "clear",
-          storeOp: "discard",
+          storeOp: "store",
         },
       ],
       timestampWrites: target.timestampWrites,
     });
-    pass.setPipeline(this.pipeline);
-    pass.setBindGroup(0, this.bindGroup!);
+    const a0 = a === 0;
+    pass.setPipeline(a0 ? this.pipelineA0! : this.pipeline);
+    pass.setBindGroup(0, a0 ? this.bindGroupA0! : this.bindGroup!);
     pass.draw(3);
     pass.end();
   }
