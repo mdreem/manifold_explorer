@@ -4,10 +4,10 @@ Headless tooling used to tune `src/bh/wgsl/kerr.wgsl`. Not part of the app build
 
 - `bench/bh.html` + `bh.ts`: renders the black-hole case's benchmark view (optionally with a
   variant shader) into an offscreen texture, times it with timestamp queries and reads it back.
-- `score.mjs`: GPU time and image error over a set of views, against a reference traced with tiny
-  steps out to r = 3000 M (`reference.wgsl`). `HELDOUT=1` switches to views the tuning never saw.
+- `score.mjs`: GPU time and image error over a set of views, against a reference: the same
+  shader with tiny steps, followed out to r = 3000 M. `HELDOUT=1` switches to views the tuning never saw.
 - `hill.mjs`: hill climbing over the shader's tunable constants and the step-size knob. A move is
-  kept if it is at least 3% faster and every view stays within the quality budget (mean error up
+  kept if it is at least 3% faster (SwiftShader timings are noisy: re-check close calls) and every view stays within the quality budget (mean error up
   at most 0.4 of 255, at most 0.3% more pixels off by more than 24).
 
 ```sh

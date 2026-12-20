@@ -195,13 +195,13 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "stepScale",
-      hint: "Step length as a fraction of the distance from the centre. Smaller is slower and more accurate.",
+      hint: "Step length as a fraction of the distance from the centre (up to 3× that far out, where gravity is weak). Smaller is slower and more accurate.",
       folder: "Quality",
       label: "Step size (× r)",
       min: 0.01,
-      max: 0.3,
+      max: 0.2,
       step: 0.005,
-      default: 0.17,
+      default: 0.14,
     },
     {
       kind: "number",

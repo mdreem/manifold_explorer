@@ -3,6 +3,7 @@
 //   node bench/score.mjs <shader.wgsl|base> [knobs-json]
 import { withBench, diff, savePng } from "./run.mjs";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 
 export const W = 320,
   H = 172;
@@ -24,9 +25,12 @@ export const HELDOUT = [
   { name: "nodisc", knobs: { disc: false, sky: "grid", spin: 0.6 }, forward: 10 },
 ];
 if (process.env.HELDOUT === "1") VIEWS.splice(0, VIEWS.length, ...HELDOUT);
-const REF_DIR = process.env.HELDOUT === "1" ? "/tmp/bh-ref5h" : "/tmp/bh-ref5";
-// The reference: tiny steps, rays followed out to r = 3000 M plus the weak-field remainder.
-const REF_SHADER = fs.readFileSync(new URL("./reference.wgsl", import.meta.url), "utf8");
+// The reference: the shipped shader with tiny steps (knobs below), followed out to r = 3000 M
+// instead of the usual escape radius. Cached per shader text.
+const REF_SHADER = fs
+  .readFileSync(new URL("../src/bh/wgsl/kerr.wgsl", import.meta.url), "utf8")
+  .replace("let esc = P.steps.z;", "let esc = 3000.0;");
+const REF_DIR = `/tmp/bh-ref-${createHash("sha1").update(REF_SHADER).digest("hex").slice(0, 8)}${process.env.HELDOUT === "1" ? "-heldout" : ""}`;
 
 export async function reference(run) {
   fs.mkdirSync(REF_DIR, { recursive: true });

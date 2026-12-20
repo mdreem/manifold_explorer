@@ -19,7 +19,7 @@ struct Params {
 @group(0) @binding(0) var<uniform> P: Params;
 
 // Step length h = stepScale · r · near · far / |dx/dλ|, with values found by hill climbing
-// (bench/hill.mjs) against a reference traced with tiny steps out to r = 3000 M:
+// (bench/hill.mjs) against tiny steps traced out to r = 3000 M, then given margin:
 //   near = clamp(NEAR_K (r − r₊), NEAR_LO, 1) shortens steps close to the horizon;
 //   far = min((r / 10)^GROW, GROW_CAP) lengthens them where the field is weak, ~ M / r.
 const NEAR_LO: f32 = 0.2;
@@ -88,6 +88,7 @@ struct Deriv {
   dx: vec3f,  // dx^i/dλ
   dp: vec3f,  // dp_i/dλ (p_t is conserved)
   r: f32,
+  gr: vec3f,  // ∇r, so that dot(gr, dx) = dr/dλ
 };
 
 // a = 0: r = |x|, f = 2/r, l = x/r, so ∂f = −2x/r³ and ∂_i(l·p) = (p_i − l_i l·p)/r.
@@ -99,6 +100,7 @@ fn deriv0(x: vec3f, p: vec4f) -> Deriv {
   let L = -p.x + lp;
   var o: Deriv;
   o.r = 1.0 / ir;
+  o.gr = l;
   o.dx = p.yzw - f * L * l;
   o.dp = -L * L * ir * ir * l + f * L * ir * (p.yzw - l * lp);
   return o;
@@ -131,6 +133,7 @@ fn deriv(x: vec3f, p: vec4f, a: f32) -> Deriv {
   let L = -p.x + dot(fl.l, p.yzw);
   var o: Deriv;
   o.r = r;
+  o.gr = dr;
   o.dx = p.yzw - f * L * fl.l;
   let dL = p.y * dlx + p.z * dly + p.w * dlz;
   o.dp = 0.5 * L * L * df + f * L * dL;
@@ -259,7 +262,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     if (r < rh * 1.01) {
       return shade(vec3f(0.0));
     }
-    let outward = dot(x, d1.dx);
+    let outward = dot(d1.gr, d1.dx);
     if (surface == 0.0 && r < r_ph && outward < 0.0) {
       return shade(vec3f(0.0));
     }

@@ -18,7 +18,7 @@ const SPACE = {
 };
 // The shipped settings: the quality budget is measured from them.
 const SHIPPED = {
-  stepScale: 0.17,
+  stepScale: 0.14,
   NEAR_LO: 0.2,
   NEAR_K: 0.7,
   GROW: 1.25,
