@@ -350,8 +350,8 @@ export class App {
     const r = this.running;
     let input = this.input.poll(dt);
     const act = input.actions;
-    const userActive =
-      input.move.some((v) => v !== 0) || input.look.some((v) => v !== 0) || act.size > 0;
+    const userMoved = input.move.some((v) => v !== 0);
+    const userActive = userMoved || input.look.some((v) => v !== 0) || act.size > 0;
     if (userActive || input.pointerLocked) this.attract = false;
     if (this.tour.active && (input.move.some((v) => v !== 0) || input.look.some((v) => v !== 0))) {
       this.tour.stop();
@@ -381,7 +381,8 @@ export class App {
       if (this.gallery.isOpen) this.gallery.close();
       else this.gallery.open(r.entry.id, devMode());
     }
-    if (this.hud.aboutOpen && input.move.some((v) => v !== 0)) this.hud.closeAbout(r?.entry.id);
+    // Only the viewer's own movement closes the card, not the attract-mode autopilot.
+    if (this.hud.aboutOpen && userMoved) this.hud.closeAbout(r?.entry.id);
     if (r && act.has("benchmark") && r.instance.benchmark) {
       this.startBenchmark(r.instance);
     } else if (input.move.some((v) => v !== 0) || input.look.some((v) => v !== 0)) {
