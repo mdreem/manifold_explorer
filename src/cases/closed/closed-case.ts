@@ -1,3 +1,5 @@
+import { easeVelocity, flyTarget } from "../../shell/motion";
+import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { EYE_POINT, characterPieces } from "../../character/character";
 import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
@@ -20,6 +22,7 @@ import type {
   RenderTarget,
 } from "../../shell/case";
 import { drawClosedDiagram } from "./diagram";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
 import { applyLook } from "../s3-flight/flight-step";
@@ -74,6 +77,8 @@ export class ClosedCase implements Case {
     {
       kind: "select",
       key: "space",
+      hint: "Which cell and how its faces are glued. The first three are flat, the next three are made from S³, the last two from hyperbolic space.",
+      primary: true,
       label: "Space",
       options: SPACES,
       default: "poincare",
@@ -92,6 +97,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "R",
+      hint: "Radius of the 3-sphere the spherical spaces are made from.",
       visible: (v) => ["quaternionic", "poincare", "lens"].includes(v.space as string),
       label: "Radius R (m, S³)",
       min: 3,
@@ -102,6 +108,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "size",
+      hint: "Side of the cube for the flat spaces.",
       visible: (v) => ["three-torus", "half-turn", "mirror-flip"].includes(v.space as string),
       label: "Cube side (m, flat)",
       min: 2,
@@ -112,6 +119,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "RH",
+      hint: "Curvature radius of hyperbolic space, for the last two spaces.",
       visible: (v) => ["seifert-weber", "right-angled"].includes(v.space as string),
       label: "Curvature radius (m, H³)",
       min: 1,
@@ -122,6 +130,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "p",
+      hint: "L(p,1) is S³ divided by p turns along the Hopf circles, so you see p copies along each.",
       label: "Lens p",
       min: 2,
       max: 12,
@@ -129,8 +138,20 @@ export class ClosedCase implements Case {
       default: 5,
       visible: (v) => v.space === "lens",
     },
-    { kind: "boolean", key: "self", label: "Show yourself", default: true },
-    { kind: "boolean", key: "lattice", label: "Show domain lattice", default: true },
+    {
+      kind: "boolean",
+      key: "self",
+      hint: "Draw your own ship, so every copy of it shows you where you are.",
+      label: "Show yourself",
+      default: true,
+    },
+    {
+      kind: "boolean",
+      key: "lattice",
+      hint: "Draw the edges of the cell and of its copies.",
+      label: "Show domain lattice",
+      default: true,
+    },
     {
       kind: "number",
       key: "speed",
@@ -143,6 +164,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "reach",
+      hint: "How far out copies are drawn, in cube sides.",
       visible: (v) => ["three-torus", "half-turn", "mirror-flip"].includes(v.space as string),
       folder: "Scene details",
       label: "Copies out to (cube sides, flat)",
@@ -154,6 +176,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "hReach",
+      hint: "How far out copies are drawn in hyperbolic space.",
       visible: (v) => ["seifert-weber", "right-angled"].includes(v.space as string),
       folder: "Scene details",
       label: "Copies out to (R, hyperbolic)",
@@ -175,6 +198,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "wallFade",
+      hint: "How much darker a copy gets for each wall the light crosses, so near copies stand out.",
       folder: "Scene details",
       label: "Dimming per wall crossed",
       min: 0.5,
@@ -206,19 +230,31 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "renderScale",
-      folder: "Look",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
+      folder: "Quality",
       label: "Render scale",
       min: 0.25,
       max: 1,
       step: 0.05,
       default: 1,
     },
-    { kind: "button", key: "reset", label: "Back to the centre" },
+    { kind: "button", key: "reset", label: "Back to start" },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S forward/back · A/D strafe · Space/C up/down · Q/E roll · Shift boost\n" +
-    "You are the figure at the centre: every other one is you, seen through the glued walls.";
+  readonly about: About = {
+    title: "Closed universes",
+    summary:
+      "Each space here is finite with no edge, made by gluing the faces of one cell. Fly through a wall and you come back in through the glued one. Light does the same, so the space looks like an endless lattice of copies, and every other figure you see is you.",
+    tryThis: [
+      "Find yourself: look for the figure that turns when you turn.",
+      "Compare the 3-torus with the half-turn space, where every other copy is rotated.",
+      "Try the Poincaré dodecahedral space, S³ divided by a group of 120 rotations.",
+      "Turn on Show domain lattice to see the glued walls.",
+    ],
+  };
+
+  controls(): ControlSet {
+    return FLY;
+  }
 
   private renderer?: CurvedRenderer;
   private items: Item[] = [];
@@ -322,10 +358,48 @@ export class ClosedCase implements Case {
     const d = this.inradius;
     this.camera = multiply(space.translation(0, 0.12 * d, 0.55 * d), S3.axisRotation(2, 1, 0.12));
     this.velocity = [0, 0, 0];
+    this.crossed = 0;
   }
 
   benchmark(): void {
     this.resetCamera();
+  }
+
+  readonly mapOnStart = true;
+  private crossed = 0;
+  private readonly news: string[] = [];
+
+  status(): string {
+    return this.crossed === 0 ? "Fly into a wall to cross it" : `Walls crossed: ${this.crossed}`;
+  }
+
+  readonly challenges = [
+    { id: "wall", text: "Fly through a wall and come back in through the glued one." },
+    { id: "five", text: "Cross five walls in one trip." },
+  ];
+  private readonly reached: string[] = [];
+
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
+  events(): string[] {
+    return this.news.splice(0);
+  }
+
+  getPose(): string {
+    return encodeNumbers(this.camera);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 16);
+    if (!xs || !this.quotient) return false;
+    this.camera = wrap(
+      this.quotient,
+      this.quotient.space.reorthonormalize(Float64Array.from(xs)),
+    ).frame;
+    this.velocity = [0, 0, 0];
+    return true;
   }
 
   onButton(key: string): void {
@@ -345,15 +419,22 @@ export class ClosedCase implements Case {
     const unit = this.unit();
     // Rotations of the camera's own axes are the same matrices in all three models.
     let f = applyLook(this.camera as S3.S3Isometry, input.look) as Mat4;
-    const top = (k.speed as number) * (input.boost ? 4 : 1);
-    const target = input.move.map((m) => m * top);
+    const target = flyTarget(input, k.speed as number);
     this.sim.advance(dt, (h) => {
-      const a = 1 - Math.exp(-6 * h);
-      for (let i = 0; i < 3; i++) this.velocity[i] += (target[i] - this.velocity[i]) * a;
+      easeVelocity(this.velocity, target, h);
       const [vr, vu, vf] = this.velocity;
       if (vr || vu || vf) {
         f = multiply(f, space.translation((vr * h) / unit, (vu * h) / unit, (-vf * h) / unit));
-        f = wrap(q, f).frame;
+        const w = wrap(q, f);
+        if (w.frame !== f) {
+          this.crossed++;
+          if (this.crossed === 1) this.reached.push("wall");
+          if (this.crossed === 5) this.reached.push("five");
+          if (this.crossed === 1) {
+            this.news.push("Through a wall: you came back in through the face glued to it.");
+          }
+        }
+        f = w.frame;
       }
     });
     this.camera = space.reorthonormalize(f);

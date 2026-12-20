@@ -1,3 +1,8 @@
+import { settings } from "../../shell/settings";
+import { FLY_SPEED_KNOB, RUN_BOOST, easeVelocity, flyTarget } from "../../shell/motion";
+import { applyLook } from "../s3-flight/flight-step";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
+import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
 import { agentColour, bobAcceleration } from "../../character/appearance";
 import {
   type CharacterPiece,
@@ -10,7 +15,7 @@ import {
 } from "../../character/character";
 import { FrameGround, type FramePose, type Surface } from "../../ground/frame-ground";
 import { type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
-import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
+import { type Mat4, determinant, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import type { Vec4 } from "../../math/vec4";
 import type { MeshData } from "../../render/curved/mesh-data";
@@ -92,6 +97,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     {
       kind: "number",
       key: "g",
+      hint: "Gravity. At 0 a jump never comes down.",
       label: "Gravity g (m/s²)",
       min: 0,
       max: 30,
@@ -101,6 +107,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     {
       kind: "number",
       key: "crowd",
+      hint: "People in each copy of the cell.",
       label: "Crowd size (per domain)",
       min: 0,
       max: MAX_CROWD,
@@ -116,6 +123,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
       step: 0.1,
       default: 1.4,
     },
+    FLY_SPEED_KNOB,
     {
       kind: "select",
       key: "view",
@@ -126,6 +134,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     {
       kind: "number",
       key: "camDistance",
+      hint: "How far behind you the third-person camera floats.",
       visible: (v) => v.view !== "eye",
       label: "Camera distance (m)",
       min: 1.5,
@@ -163,7 +172,8 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     {
       kind: "number",
       key: "renderScale",
-      folder: "Look",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
+      folder: "Quality",
       label: "Render scale",
       min: 0.25,
       max: 1,
@@ -181,7 +191,59 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
  */
 export abstract class GroundWalkCase implements Case {
   abstract readonly knobs: readonly KnobDef[];
-  abstract readonly help: string;
+  abstract readonly about: About;
+  controls(): ControlSet {
+    return this.flying
+      ? { mode: "fly", lines: [...FLY_LINES, { actions: ["toggleFly"], label: "land" }] }
+      : { mode: "walk", lines: [...WALK.lines, { actions: ["toggleFly"], label: "take off" }] };
+  }
+
+  /** Flying (F): a free frame moved by the space's own translations, wrapped by the lattice. */
+  private flying = false;
+  private flightFrame: Mat4 = identity();
+  private flightVel = [0, 0, 0];
+
+  private toggleFlight(): void {
+    const ground = this.ground!;
+    if (this.flying) {
+      // Drop: back to a walker above the ground under us, falling.
+      this.player = ground.fromBody(this.flightFrame);
+      this.heightM = Math.max(0, this.player.h * this.world!.unit);
+      this.vh = 0;
+      this.flying = false;
+    } else {
+      this.flightFrame = ground.bodyFrame(this.player);
+      this.flightVel = [0, 4, 0];
+      this.flying = true;
+      this.reached.push("flew");
+    }
+  }
+
+  private fly(dt: number, input: InputFrame, k: KnobValues): void {
+    const w = this.world!;
+    const ground = this.ground!;
+    const space = w.surface.space;
+    const R = w.unit;
+    let f = applyLook(this.flightFrame as S3.S3Isometry, input.look) as Mat4;
+    const target = flyTarget(input, k.flySpeed as number);
+    this.sim.advance(dt, (h) => {
+      easeVelocity(this.flightVel, target, h);
+      const [vr, vu, vf] = this.flightVel;
+      f = multiply(f, space.translation((vr * h) / R, (vu * h) / R, (-vf * h) / R));
+      f = multiply(w.surface.wrap(f), f);
+      stepCrowd(ground, this.agents, [], { R, personal: 1.2 }, h, this.rnd);
+      this.playerHair.step(h, 0.6 * this.flightVel[2], 0.6 * this.flightVel[0], 0);
+    });
+    this.flightFrame = space.reorthonormalize(f);
+    // Touching the ground from above lands.
+    const settled = w.surface.settle(this.flightFrame);
+    if (settled.h <= 0 && settled.h > -0.5 / R && this.flightVel[1] <= 0.5) {
+      this.player = { frame: settled.frame, h: 0 };
+      this.heightM = 0;
+      this.vh = 0;
+      this.flying = false;
+    }
+  }
   /** Knob values that change the world's geometry (a rebuild). */
   protected abstract setupKey(k: KnobValues): string;
   protected abstract setup(k: KnobValues): WorldSetup;
@@ -238,11 +300,75 @@ export abstract class GroundWalkCase implements Case {
     this.resetPlayer();
   }
 
+  private walked = 0;
+  private handed = 1;
+  private readonly news: string[] = [];
+
+  status(): string {
+    const mirrored = this.handed < 0 ? " · you are mirrored" : "";
+    const flying = this.flying ? "Flying · " : "";
+    return `${flying}Walked ${this.walked.toFixed(0)} m${mirrored}`;
+  }
+
+  events(): string[] {
+    return this.news.splice(0);
+  }
+
+  protected readonly reached: string[] = [];
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
+  /** In a mirror-glued floor, notice when the player comes back as their mirror image. */
+  private watchHandedness(): void {
+    const h = Math.sign(determinant(this.player.frame)) || 1;
+    if (h === this.handed) return;
+    this.handed = h;
+    if (h < 0) this.reached.push("mirrored");
+    this.news.push(
+      h < 0
+        ? "You came back mirrored: your left and right are swapped compared with the start."
+        : "Mirrored twice: you are the right way round again.",
+    );
+  }
+
+  getPose(): string {
+    if (this.flying) return encodeNumbers([1, ...this.flightFrame, 0, this.camPitch]);
+    return encodeNumbers([0, ...this.player.frame, this.heightM, this.camPitch]);
+  }
+
+  setPose(pose: string): boolean {
+    const all = decodeNumbers(pose, 19);
+    if (!all || !this.ground || !this.world) return false;
+    if (all[0] === 1) {
+      this.flightFrame = this.world.surface.space.reorthonormalize(
+        Float64Array.from(all.slice(1, 17)),
+      );
+      this.flightVel = [0, 0, 0];
+      this.flying = true;
+      this.camPitch = Math.max(-0.5, Math.min(1.3, all[18]));
+      return true;
+    }
+    this.flying = false;
+    const xs = all.slice(1);
+    const frame = Float64Array.from(xs.slice(0, 16));
+    this.player = this.ground.fromBody(
+      this.ground.bodyFrame({ frame, h: xs[16] / this.world.unit }),
+    );
+    this.heightM = this.player.h * this.world.unit;
+    this.camPitch = Math.max(-0.5, Math.min(1.3, xs[17]));
+    this.handed = Math.sign(determinant(this.player.frame)) || 1;
+    return true;
+  }
+
   private resetPlayer(): void {
     this.player = { frame: this.world ? this.world.start.slice() : identity(), h: 0 };
     this.heightM = 0;
     this.vh = 0;
     this.camPitch = 0.35;
+    this.walked = 0;
+    this.flying = false;
+    this.handed = Math.sign(determinant(this.player.frame)) || 1;
   }
 
   benchmark(): void {
@@ -273,10 +399,16 @@ export abstract class GroundWalkCase implements Case {
     if (this.agents.length > n) this.agents.length = n;
     this.time += dt;
 
+    if (input.actions.has("toggleFly")) this.toggleFlight();
+    if (this.flying) {
+      this.fly(dt, input, k);
+      return;
+    }
+
     const [yaw, pitch] = input.look;
     ground.turn(this.player, yaw);
     this.camPitch = Math.max(-0.5, Math.min(1.3, this.camPitch - pitch));
-    const run = input.boost ? 3 : 1;
+    const run = input.boost ? RUN_BOOST : 1;
     const g = k.g as number;
     const speed = (k.walkSpeed as number) * run;
     const [mr, mu, mf] = input.move;
@@ -299,6 +431,7 @@ export abstract class GroundWalkCase implements Case {
         this.heightM = this.player.h * R;
       }
       const moving = Math.hypot(mf, mr) * speed;
+      this.walked += moving * h;
       this.playerSpeed = moving;
       this.playerPhase += (moving * h) / 0.7;
       const airborne = this.heightM !== 0;
@@ -321,14 +454,21 @@ export abstract class GroundWalkCase implements Case {
         spring.step(h, 0, a.speed * a.turnRate, bobAcceleration(a.phase, st, a.speed));
       }
     });
+    this.watchHandedness();
     if (this.agentHair.size > this.agents.length * 2) {
       const live = new Set(this.agents);
       for (const a of this.agentHair.keys()) if (!live.has(a)) this.agentHair.delete(a);
     }
   }
 
+  /** The pose the first-person camera rides on: still, if the viewer asked for less motion. */
+  private eyePose(): CharacterPose {
+    const pose = this.playerPose();
+    return settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
+  }
+
   private playerPose(): CharacterPose {
-    const stride = this.heightM !== 0 ? 0 : Math.min(1, this.playerSpeed / 1.4);
+    const stride = this.flying || this.heightM !== 0 ? 0 : Math.min(1, this.playerSpeed / 1.4);
     return {
       phase: this.playerPhase,
       stride,
@@ -360,10 +500,15 @@ export abstract class GroundWalkCase implements Case {
     const w = this.world!;
     const space = w.surface.space;
     const R = w.unit;
+    if (this.flying) {
+      const eye = multiply(this.flightFrame, space.translation(0, EYE_HEIGHT / R, 0));
+      if (this.k.view === "eye") return eye;
+      return multiply(eye, space.translation(0, 0.3 / R, (this.k.camDistance as number) / R));
+    }
     const body = this.ground!.bodyFrame(this.player);
     if (this.k.view === "eye") {
       const [x, y, z] = EYE_POINT;
-      const head = multiply(body, partTransforms(this.playerPose(), R, space).head);
+      const head = multiply(body, partTransforms(this.eyePose(), R, space).head);
       const eye = multiply(head, space.translation(x / R, y / R, z / R));
       return multiply(eye, S3.axisRotation(2, 1, this.camPitch - 0.35));
     }
@@ -411,7 +556,10 @@ export abstract class GroundWalkCase implements Case {
     }
 
     const bodies: { frame: Mat4; pose: CharacterPose; hue?: number }[] = [
-      { frame: ground.bodyFrame(this.player), pose: this.playerPose() },
+      {
+        frame: this.flying ? this.flightFrame : ground.bodyFrame(this.player),
+        pose: this.playerPose(),
+      },
       ...this.agents.map((a) => ({
         frame: ground.bodyFrame(a.pose),
         pose: this.agentPose(a),

@@ -1,5 +1,6 @@
 import * as S3 from "../../math/s3";
 import type { InputFrame } from "../../shell/input";
+import { easeVelocity } from "../../shell/motion";
 
 /** Rotation from this frame's look input: yaw, pitch, roll in the frame's own axes. */
 export function applyLook(f: S3.S3Isometry, look: InputFrame["look"]): S3.S3Isometry {
@@ -22,8 +23,7 @@ export function flyStep(
   R: number,
   h: number,
 ): S3.S3Isometry {
-  const a = 1 - Math.exp(-6 * h);
-  for (let i = 0; i < 3; i++) velocity[i] += (target[i] - velocity[i]) * a;
+  easeVelocity(velocity, target, h);
   const [vr, vu, vf] = velocity;
   if (!vr && !vu && !vf) return f;
   return S3.compose(

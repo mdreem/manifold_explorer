@@ -33,8 +33,16 @@ export function decodeKnobs(params: URLSearchParams, defs: readonly KnobDef[]): 
   return values;
 }
 
-/** Hash for a case and its knob values; values equal to the default are left out. */
-export function encodeHash(caseId: string, defs: readonly KnobDef[], values: KnobValues): string {
+/**
+ * Hash for a case and its knob values; values equal to the default are left out. `extra`
+ * holds shell state such as the map toggle and a camera pose, written after the knobs.
+ */
+export function encodeHash(
+  caseId: string,
+  defs: readonly KnobDef[],
+  values: KnobValues,
+  extra: Record<string, string> = {},
+): string {
   const params = new URLSearchParams({ case: caseId });
   for (const d of defs) {
     if (d.kind === "button") continue;
@@ -44,5 +52,17 @@ export function encodeHash(caseId: string, defs: readonly KnobDef[], values: Kno
     else if (typeof v === "number") params.set(d.key, String(Number(v.toPrecision(6))));
     else params.set(d.key, v);
   }
+  for (const [k, v] of Object.entries(extra)) params.set(k, v);
   return "#" + params.toString();
+}
+
+/** Numbers as a short list joined by "_" (URL-safe) (6 significant digits), for poses in a link. */
+export function encodeNumbers(xs: ArrayLike<number>): string {
+  return Array.from(xs, (x) => String(Number(x.toPrecision(6)))).join("_");
+}
+
+/** The inverse of encodeNumbers; undefined unless there are exactly `n` finite numbers. */
+export function decodeNumbers(s: string, n: number): number[] | undefined {
+  const xs = s.split(/[_,]/).map(Number);
+  return xs.length === n && xs.every(Number.isFinite) ? xs : undefined;
 }

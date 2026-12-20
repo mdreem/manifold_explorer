@@ -1,3 +1,7 @@
+import { FixedStep } from "../../shell/fixed-step";
+import { easeVelocity, flyTarget, inAxes, lookAxes, orthonormalAxes } from "../../shell/motion";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
+import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Shape, type Ship, escapeDistance, move, radius } from "../../wormhole/geometry";
 import { buildShader, viewShader } from "../../wormhole/shaders";
 import type {
@@ -18,18 +22,9 @@ const cross = (u: Vec3, v: Vec3): Vec3 => [
   u[2] * v[0] - u[0] * v[2],
   u[0] * v[1] - u[1] * v[0],
 ];
-const dot = (u: Vec3, v: Vec3) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
 const norm = (u: Vec3): Vec3 => {
   const l = Math.hypot(...u);
   return [u[0] / l, u[1] / l, u[2] / l];
-};
-const rotate = (u: Vec3, v: Vec3, t: number): [Vec3, Vec3] => {
-  const c = Math.cos(t),
-    s = Math.sin(t);
-  return [
-    [c * u[0] + s * v[0], c * u[1] + s * v[1], c * u[2] + s * v[2]],
-    [c * v[0] - s * u[0], c * v[1] - s * u[1], c * v[2] - s * u[2]],
-  ];
 };
 
 /**
@@ -42,6 +37,8 @@ export class WormholeCase implements Case {
     {
       kind: "select",
       key: "shape",
+      hint: "Ellis: the simplest throat. Interstellar: a longer throat with mass outside it, as built for the film.",
+      primary: true,
       label: "Wormhole",
       options: { "Ellis (r² = ρ² + ℓ²)": "ellis", "Interstellar (Dneg)": "dneg" },
       default: "dneg",
@@ -53,6 +50,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "rho",
+      hint: "Radius of the throat at its narrowest.",
       label: "Throat radius ρ",
       min: 0.2,
       max: 5,
@@ -62,6 +60,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "length",
+      hint: "Half the length of the Interstellar throat's cylinder.",
       label: "Throat half-length a",
       min: 0,
       max: 5,
@@ -72,6 +71,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "mass",
+      hint: "Mass outside the throat that bends light like a star would.",
       label: "Lensing mass M",
       min: 0.02,
       max: 2,
@@ -90,6 +90,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "table",
+      hint: "Rays traced each frame; every pixel looks up the nearest one. More is sharper.",
       folder: "Quality",
       label: "Rays in the table",
       min: 256,
@@ -100,6 +101,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "stepScale",
+      hint: "Step length as a fraction of the radius. Smaller is slower and more accurate.",
       folder: "Quality",
       label: "Step size (× r)",
       min: 0.005,
@@ -120,6 +122,7 @@ export class WormholeCase implements Case {
     {
       kind: "number",
       key: "renderScale",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
       folder: "Quality",
       label: "Render scale",
       min: 0.25,
@@ -139,10 +142,20 @@ export class WormholeCase implements Case {
     },
     { kind: "button", key: "reset", label: "Back to start" },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S/A/D/Space/C fly · mouse or arrow keys look · Q/E roll · Shift boost · B benchmark view\n" +
-    "The throat leads to a second universe with a warmer sky: fly through and look back.";
+  readonly about: About = {
+    title: "Wormhole",
+    summary:
+      "A traversable throat joins two universes, each with its own sky: cool and blue on this side, warm with a red nebula on the other. Light passing through or near the throat is bent, so the other universe appears as a lensed disc, and once through, your own universe does.",
+    tryThis: [
+      "Fly through the throat and look back at the universe you came from.",
+      "Compare the Ellis wormhole with the longer one built for Interstellar.",
+      "Open the map (M) to see where you are on the embedding diagram.",
+    ],
+  };
+
+  controls(): ControlSet {
+    return FLY;
+  }
 
   private gpu?: Gpu;
   private buildPipeline?: GPUComputePipeline;
@@ -160,14 +173,14 @@ export class WormholeCase implements Case {
   private trail: { l: number; n: Vec3 }[] = [];
   private trailClock = 0;
 
-  init(gpu: Gpu): void {
+  async init(gpu: Gpu): Promise<void> {
     this.gpu = gpu;
     const device = gpu.device;
     this.uniforms = device.createBuffer({
       size: this.data.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
-    this.buildPipeline = device.createComputePipeline({
+    this.buildPipeline = await device.createComputePipelineAsync({
       label: "wormhole table",
       layout: "auto",
       compute: {
@@ -176,7 +189,7 @@ export class WormholeCase implements Case {
       },
     });
     const module = device.createShaderModule({ label: "wormhole view", code: viewShader });
-    this.viewPipeline = device.createRenderPipeline({
+    this.viewPipeline = await device.createRenderPipelineAsync({
       label: "wormhole view",
       layout: "auto",
       vertex: { module, entryPoint: "vs" },
@@ -225,11 +238,67 @@ export class WormholeCase implements Case {
     const back: Vec3 = [1, 0, 0];
     const up: Vec3 = [0, 0, 1];
     this.ship = { l: 6 * rho + (this.k.length as number), n, axes: [cross(up, back), up, back] };
+    this.side = 1;
+    this.velocity = [0, 0, 0];
     this.trail = [];
   }
 
   benchmark(): void {
     this.reset();
+  }
+
+  readonly mapOnStart = true;
+  private velocity = [0, 0, 0];
+  private readonly sim = new FixedStep(1 / 60);
+  private readonly news: string[] = [];
+  private side = 1;
+
+  status(): string {
+    if (!this.ship) return "";
+    const l = this.ship.l;
+    const where = l >= 0 ? "home universe (cool sky)" : "other universe (warm sky)";
+    return `${Math.abs(l).toFixed(2)} from the throat · ${where}`;
+  }
+
+  readonly challenges = [
+    { id: "through", text: "Fly through the throat into the other universe." },
+    { id: "back", text: "Come back home through the throat." },
+  ];
+  private readonly reached: string[] = [];
+
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
+  events(): string[] {
+    return this.news.splice(0);
+  }
+
+  private watchSide(): void {
+    const side = this.ship.l >= 0 ? 1 : -1;
+    if (side === this.side) return;
+    this.side = side;
+    this.reached.push(side < 0 ? "through" : "back");
+    this.news.push(
+      side < 0
+        ? "Through the throat: this is the other universe. Look back at the one you left."
+        : "Back through the throat, in your home universe.",
+    );
+  }
+
+  getPose(): string {
+    const { l, n, axes } = this.ship;
+    return encodeNumbers([l, ...n, ...axes.flat()]);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 13);
+    if (!xs) return false;
+    const v = (i: number): Vec3 => norm([xs[i], xs[i + 1], xs[i + 2]]);
+    this.ship = { l: xs[0], n: v(1), axes: orthonormalAxes(v(7), v(10)) };
+    this.velocity = [0, 0, 0];
+    this.side = xs[0] >= 0 ? 1 : -1;
+    return true;
   }
 
   onButton(key: string): void {
@@ -243,26 +312,20 @@ export class WormholeCase implements Case {
       this.reset();
     }
     this.time += dt;
-    const [yaw, pitch, roll] = input.look;
-    let [r, u, b] = this.ship.axes;
-    if (yaw) [b, r] = rotate(b, r, -yaw);
-    if (pitch) [b, u] = rotate(b, u, -pitch);
-    if (roll) [u, r] = rotate(u, r, roll);
-    // Gram–Schmidt against drift.
-    b = norm(b);
-    u = norm([u[0] - dot(u, b) * b[0], u[1] - dot(u, b) * b[1], u[2] - dot(u, b) * b[2]]);
-    r = cross(u, b);
-    this.ship = { ...this.ship, axes: [r, u, b] };
-
-    const [mr, mu, mf] = input.move;
-    if (mr || mu || mf) {
-      const s = this.shape();
-      const v: Vec3 = [0, 1, 2].map((i) => mr * r[i] + mu * u[i] - mf * b[i]) as Vec3;
+    this.ship = { ...this.ship, axes: lookAxes(this.ship.axes, input.look) };
+    // Speed is in throat radii per second (or a quarter of the local radius, far out), eased
+    // like every other flight.
+    const target = flyTarget(input, k.speed as number);
+    const s = this.shape();
+    this.sim.advance(dt, (h) => {
+      easeVelocity(this.velocity, target, h);
+      const v = inAxes(this.ship.axes, this.velocity);
       const len = Math.hypot(...v);
+      if (len < 1e-4) return;
       const scale = Math.max(s.rho, 0.25 * radius(s, this.ship.l)[0]);
-      const dist = (k.speed as number) * (input.boost ? 4 : 1) * dt * scale * Math.min(len, 1);
-      this.ship = move(s, this.ship, norm(v), dist);
-    }
+      this.ship = move(s, this.ship, norm(v), len * h * scale);
+    });
+    this.watchSide();
     this.trailClock += dt;
     if (this.trailClock > 0.1) {
       this.trailClock = 0;

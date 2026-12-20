@@ -1,3 +1,4 @@
+import type { About } from "../../shell/controls";
 import { horosphere, horosphereCopies } from "../../ground/frame-ground";
 import { identity } from "../../math/mat4";
 import { type Vec4, vec4 } from "../../math/vec4";
@@ -42,6 +43,8 @@ export class HorosphereCase extends GroundWalkCase {
     {
       kind: "select",
       key: "side",
+      hint: "Inside: the horoball is below you and the ground rises all round like a bowl. Outside: it falls away like a planet.",
+      primary: true,
       label: "Stand",
       options: {
         "Inside the horoball (bowl)": "inside",
@@ -53,6 +56,7 @@ export class HorosphereCase extends GroundWalkCase {
     {
       kind: "number",
       key: "R",
+      hint: "Curvature radius of hyperbolic space. Smaller bends the ground more.",
       label: "Curvature radius R (m)",
       min: 2,
       max: 60,
@@ -62,6 +66,7 @@ export class HorosphereCase extends GroundWalkCase {
     {
       kind: "number",
       key: "size",
+      hint: "Side of the square cell that repeats. Walk this far and you meet the same trees.",
       label: "Lattice cell (m)",
       min: 10,
       max: 120,
@@ -71,6 +76,7 @@ export class HorosphereCase extends GroundWalkCase {
     {
       kind: "number",
       key: "reach",
+      hint: "How many rings of repeated cells are drawn around you.",
       label: "Copies drawn (rings)",
       min: 0,
       max: 6,
@@ -79,10 +85,18 @@ export class HorosphereCase extends GroundWalkCase {
     },
     ...walkKnobs({ fog: 0.012, fogColor: "#a9c9e6", crowd: 20 }),
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S/A/D walk · mouse turns · Space jump · Shift run\n" +
-    "A horosphere in H³: flat underfoot, a bowl from inside, a planet from outside.";
+  readonly challenges = [{ id: "flew", text: "Take off with F and look down at the horosphere." }];
+  readonly about: About = {
+    title: "H³ horosphere: flat ground in hyperbolic space",
+    summary:
+      "A horosphere is a surface of hyperbolic space whose own geometry is exactly flat, yet H³ bends it. Standing inside the horoball, the ground rises all round like a bowl that never closes; standing outside, it falls away like a small planet that never ends. A lattice closes it into a torus, so the crowd and the trees repeat.",
+    tryThis: [
+      "Switch Stand between inside and outside the horoball.",
+      "Make the curvature radius R small to exaggerate the bending.",
+      "Walk in one direction until you meet the same trees again.",
+      "Press F to take off and look down: the ground keeps curving away.",
+    ],
+  };
 
   protected setupKey(k: KnobValues): string {
     return ["side", "R", "size", "reach"].map((x) => k[x]).join("|");

@@ -1,3 +1,7 @@
+import { FixedStep } from "../../shell/fixed-step";
+import { easeVelocity, flyTarget, inAxes, lookAxes } from "../../shell/motion";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
+import { type About, type ControlSet, FLY } from "../../shell/controls";
 import {
   type Geom,
   type Lattice,
@@ -21,14 +25,6 @@ const norm = (u: Vec3): Vec3 => {
   const l = Math.hypot(...u);
   return [u[0] / l, u[1] / l, u[2] / l];
 };
-const rotate = (u: Vec3, v: Vec3, t: number): [Vec3, Vec3] => {
-  const c = Math.cos(t),
-    s = Math.sin(t);
-  return [
-    [c * u[0] + s * v[0], c * u[1] + s * v[1], c * u[2] + s * v[2]],
-    [c * v[0] - s * u[0], c * v[1] - s * u[1], c * v[2] - s * u[2]],
-  ];
-};
 
 /**
  * #9: closed Nil and Sol manifolds, ray-marched. One ball with three coloured arms (along e1,
@@ -40,6 +36,8 @@ export class ThurstonCase implements Case {
     {
       kind: "select",
       key: "geom",
+      hint: "Nil twists sideways motion; Sol stretches one direction and squeezes another.",
+      primary: true,
       label: "Geometry",
       options: { "Nil (Heisenberg)": "nil", Sol: "sol" },
       default: "nil",
@@ -51,6 +49,7 @@ export class ThurstonCase implements Case {
     {
       kind: "number",
       key: "cell",
+      hint: "Size of the box whose faces are glued into a closed manifold.",
       label: "Cell size",
       min: 0.8,
       max: 4,
@@ -66,7 +65,13 @@ export class ThurstonCase implements Case {
       step: 0.01,
       default: 0.22,
     },
-    { kind: "boolean", key: "arms", label: "Arms (e1 red, e2 green, e3 blue)", default: true },
+    {
+      kind: "boolean",
+      key: "arms",
+      hint: "The red, green and blue arms point along the three frame directions e1, e2 and e3.",
+      label: "Arms (e1 red, e2 green, e3 blue)",
+      default: true,
+    },
     {
       kind: "number",
       key: "arm",
@@ -77,12 +82,19 @@ export class ThurstonCase implements Case {
       default: 0.5,
       visible: (v) => v.arms === true,
     },
-    { kind: "boolean", key: "tint", label: "Tint each copy", default: true },
+    {
+      kind: "boolean",
+      key: "tint",
+      hint: "Give each copy its own colour, so you can tell them apart.",
+      label: "Tint each copy",
+      default: true,
+    },
     { kind: "number", key: "fog", label: "Fog", min: 0, max: 1, step: 0.01, default: 0.25 },
     { kind: "number", key: "speed", label: "Speed", min: 0.1, max: 5, step: 0.1, default: 1 },
     {
       kind: "number",
       key: "steps",
+      hint: "Most ray-march steps per pixel. More reaches further copies but is slower.",
       folder: "Quality",
       label: "March steps",
       min: 50,
@@ -93,6 +105,7 @@ export class ThurstonCase implements Case {
     {
       kind: "number",
       key: "maxStep",
+      hint: "Longest single step a ray may take. Smaller is more accurate but slower.",
       folder: "Quality",
       label: "Longest step",
       min: 0.02,
@@ -113,6 +126,7 @@ export class ThurstonCase implements Case {
     {
       kind: "number",
       key: "renderScale",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
       folder: "Quality",
       label: "Render scale",
       min: 0.25,
@@ -132,10 +146,20 @@ export class ThurstonCase implements Case {
     },
     { kind: "button", key: "reset", label: "Back to start" },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S/A/D/Space/C fly · mouse or arrow keys look · Q/E roll · Shift boost · B benchmark view\n" +
-    "Nil twists as you move sideways; Sol stretches one way and squeezes the other.";
+  readonly about: About = {
+    title: "Nil and Sol",
+    summary:
+      "Two of Thurston's eight geometries, and neither looks the same in every direction. In Nil, moving sideways twists you; in Sol, space stretches along one axis and squeezes along another. Each is shown as a closed manifold, so one ball with three coloured arms appears again and again along different geodesics.",
+    tryThis: [
+      "Fly sideways in Nil and watch the view twist.",
+      "Switch to Sol and compare the red and green directions.",
+      "Turn on Tint each copy to tell the copies apart.",
+    ],
+  };
+
+  controls(): ControlSet {
+    return FLY;
+  }
 
   private gpu?: Gpu;
   private pipeline?: GPURenderPipeline;
@@ -153,11 +177,11 @@ export class ThurstonCase implements Case {
   private geomKey = "";
   private time = 0;
 
-  init(gpu: Gpu): void {
+  async init(gpu: Gpu): Promise<void> {
     this.gpu = gpu;
     const device = gpu.device;
     const module = device.createShaderModule({ label: "thurston", code: marchShader });
-    this.pipeline = device.createRenderPipeline({
+    this.pipeline = await device.createRenderPipelineAsync({
       label: "thurston",
       layout: "auto",
       vertex: { module, entryPoint: "vs" },
@@ -192,10 +216,35 @@ export class ThurstonCase implements Case {
     const back = norm(this.p);
     const up = norm(cross(back, cross([0, 0, 1], back)));
     this.axes = [cross(up, back), up, back];
+    this.velocity = [0, 0, 0];
   }
 
   benchmark(): void {
     this.reset();
+  }
+
+  private velocity = [0, 0, 0];
+  private readonly sim = new FixedStep(1 / 60);
+
+  getPose(): string {
+    return encodeNumbers([...this.p, ...this.axes.flat()]);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 12);
+    if (!xs) return false;
+    const v = (i: number): Vec3 => [xs[i], xs[i + 1], xs[i + 2]];
+    const b = norm(v(9));
+    const u0 = v(6);
+    const u = norm([
+      u0[0] - dot(u0, b) * b[0],
+      u0[1] - dot(u0, b) * b[1],
+      u0[2] - dot(u0, b) * b[2],
+    ]);
+    this.p = v(0);
+    this.p = wrap(this.lattice(), this.p).p;
+    this.axes = [cross(u, b), u, b];
+    return true;
   }
 
   onButton(key: string): void {
@@ -210,22 +259,14 @@ export class ThurstonCase implements Case {
       this.reset();
     }
     this.time += dt;
-    const [yaw, pitch, roll] = input.look;
-    let [r, u, b] = this.axes;
-    if (yaw) [b, r] = rotate(b, r, -yaw);
-    if (pitch) [b, u] = rotate(b, u, -pitch);
-    if (roll) [u, r] = rotate(u, r, roll);
-    b = norm(b);
-    u = norm([u[0] - dot(u, b) * b[0], u[1] - dot(u, b) * b[1], u[2] - dot(u, b) * b[2]]);
-    r = cross(u, b);
-    this.axes = [r, u, b];
-
-    const [mr, mu, mf] = input.move;
-    if (mr || mu || mf) {
-      const v: Vec3 = [0, 1, 2].map((i) => mr * r[i] + mu * u[i] - mf * b[i]) as Vec3;
-      const len = Math.min(Math.hypot(...v), 1);
-      const dist = (k.speed as number) * (input.boost ? 4 : 1) * dt * len * 0.6;
-      const out = travel(this.geom(), { p: this.p, t: norm(v), vs: [r, u, b] }, dist);
+    this.axes = lookAxes(this.axes, input.look);
+    const target = flyTarget(input, (k.speed as number) * 0.6);
+    this.sim.advance(dt, (h) => {
+      easeVelocity(this.velocity, target, h);
+      const v = inAxes(this.axes, this.velocity);
+      const len = Math.hypot(...v);
+      if (len < 1e-4) return;
+      const out = travel(this.geom(), { p: this.p, t: norm(v), vs: this.axes }, len * h);
       this.p = wrap(this.lattice(), out.p).p;
       // Parallel transport keeps the frame orthonormal; Gram–Schmidt mops up rounding.
       const nb = norm(out.vs[2]);
@@ -236,7 +277,7 @@ export class ThurstonCase implements Case {
         nu0[2] - dot(nu0, nb) * nb[2],
       ]);
       this.axes = [cross(nu, nb), nu, nb];
-    }
+    });
   }
 
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {

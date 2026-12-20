@@ -1,3 +1,5 @@
+import { flyTarget } from "../../shell/motion";
+import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Mat4, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import type {
@@ -10,6 +12,7 @@ import type {
 } from "../../shell/case";
 import { drawFlightDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import type { InputFrame } from "../../shell/input";
 import { sphere, ship } from "../../render/curved/mesh-data";
 import {
@@ -59,6 +62,8 @@ export class S3FlightCase implements Case {
     {
       kind: "select",
       key: "scene",
+      hint: "What fills the sphere: regular polytopes, Hopf circles, a knotted torus, rocks, or a lamp at your antipode.",
+      primary: true,
       label: "Scene",
       options: SCENES,
       default: "600-cell",
@@ -75,7 +80,16 @@ export class S3FlightCase implements Case {
         lamp: { R: 12, fog: 0 },
       },
     },
-    { kind: "number", key: "R", label: "Radius R (m)", min: 2, max: 60, step: 0.5, default: 10 },
+    {
+      kind: "number",
+      key: "R",
+      hint: "Radius of the 3-sphere. A straight line all the way round is 2πR long.",
+      label: "Radius R (m)",
+      min: 2,
+      max: 60,
+      step: 0.5,
+      default: 10,
+    },
     {
       kind: "number",
       key: "thickness",
@@ -95,18 +109,32 @@ export class S3FlightCase implements Case {
       step: 0.5,
       default: 3,
     },
-    { kind: "boolean", key: "antipodal", label: "Antipodal pass", default: true },
+    {
+      kind: "boolean",
+      key: "antipodal",
+      hint: "Also draw the second image of everything, seen the long way round the sphere.",
+      label: "Antipodal pass",
+      default: true,
+    },
     {
       kind: "select",
       key: "view",
+      hint: "Cockpit sees from the ship; Chase follows behind it, so you can see the ship.",
       label: "View",
       options: { Cockpit: "cockpit", Chase: "chase" },
       default: "cockpit",
     },
-    { kind: "boolean", key: "trail", label: "Echo trail", default: false },
+    {
+      kind: "boolean",
+      key: "trail",
+      hint: "Leave markers behind you. Fly far enough and you see them ahead of you.",
+      label: "Echo trail",
+      default: false,
+    },
     {
       kind: "number",
       key: "fog",
+      hint: "How quickly distant things fade into the background.",
       visible: (v) => v.scene !== "lamp",
       folder: "Look",
       label: "Fog (per m)",
@@ -129,7 +157,8 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "renderScale",
-      folder: "Look",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
+      folder: "Quality",
       label: "Render scale",
       min: 0.25,
       max: 1,
@@ -139,6 +168,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "knotP",
+      hint: "The knot winds p times one way and q times the other way round the Clifford torus.",
       visible: (v) => v.scene === "clifford",
       folder: "Scene details",
       label: "Knot p (Clifford torus)",
@@ -150,6 +180,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "knotQ",
+      hint: "The knot winds p times one way and q times the other way round the Clifford torus.",
       visible: (v) => v.scene === "clifford",
       folder: "Scene details",
       label: "Knot q (Clifford torus)",
@@ -161,6 +192,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "hopfRings",
+      hint: "Circles of the Hopf fibration. Any two of them are linked once.",
       visible: (v) => v.scene === "hopf",
       folder: "Scene details",
       label: "Hopf rings",
@@ -172,6 +204,7 @@ export class S3FlightCase implements Case {
     {
       kind: "number",
       key: "hopfFibres",
+      hint: "How many circles are drawn on each ring.",
       visible: (v) => v.scene === "hopf",
       folder: "Scene details",
       label: "Fibres per ring",
@@ -192,13 +225,23 @@ export class S3FlightCase implements Case {
       default: 800,
     },
     { kind: "button", key: "reset", label: "Back to start" },
-    { kind: "button", key: "export", label: "Export view for gr_raytracer" },
+    { kind: "button", key: "export", label: "Export view for gr_raytracer", dev: true },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S forward/back · A/D strafe · Space/C up/down · Q/E roll\n" +
-    "Mouse or arrow keys look · Shift boost · B benchmark view\n" +
-    "Fly 2πR in one direction and you are back where you started.";
+  readonly about: About = {
+    title: "S³ flight: inside the 3-sphere",
+    summary:
+      "You are inside S³, the three-dimensional surface of a four-dimensional ball. It is finite but has no edge: every straight line is a great circle of length 2πR. Light goes all the way round too, so you see every object twice, once directly and once from behind, through your antipode.",
+    tryThis: [
+      "Fly straight ahead for 2πR and you come back to where you started.",
+      "Turn on Echo trail and look for your own trail ahead of you.",
+      "Try the Antipodal lamp scene: its light refocuses on the far side of the sphere.",
+      "Switch off the antipodal pass to see what the second image adds.",
+    ],
+  };
+
+  controls(): ControlSet {
+    return FLY;
+  }
 
   private renderer?: CurvedRenderer;
   private items: { mesh: GpuMesh; instances: InstanceSet }[] = [];
@@ -206,6 +249,10 @@ export class S3FlightCase implements Case {
   private geometryKey = "";
   private ship!: S3.S3Isometry;
   private velocity = [0, 0, 0];
+  /** Metres flown since the start, and whether we have been near the antipode since. */
+  private flown = 0;
+  private wentFar = false;
+  private readonly news: string[] = [];
   private readonly sim = new FixedStep(1 / 120);
   private time = 0;
   private knobs_: KnobValues = {};
@@ -263,6 +310,8 @@ export class S3FlightCase implements Case {
   private resetShip(): void {
     this.ship = this.scene!.start;
     this.velocity = [0, 0, 0];
+    this.flown = 0;
+    this.wentFar = false;
     this.crumbCount = 0;
     this.crumbNext = 0;
     this.lastCrumb = undefined;
@@ -294,13 +343,67 @@ export class S3FlightCase implements Case {
 
     // Rotation straight from this frame's input (mouse deltas are per frame, not per step).
     let f = applyLook(this.ship, input.look);
-    const top = (k.speed as number) * (input.boost ? 4 : 1);
-    const target = input.move.map((m) => m * top);
+    const target = flyTarget(input, k.speed as number);
     this.sim.advance(dt, (h) => {
       f = flyStep(f, this.velocity, target, R, h);
+      this.flown += Math.hypot(...this.velocity) * h;
     });
     this.ship = S3.reorthonormalize(f);
+    this.watchJourney();
     if (k.trail) this.dropCrumbs(R);
+  }
+
+  /** Geodesic distance from the start, as a fraction of πR (1 = the antipode). */
+  private fromStart(): number {
+    const d = S3.distance(S3.framePosition(this.ship), S3.framePosition(this.scene!.start));
+    return d / Math.PI;
+  }
+
+  private watchJourney(): void {
+    const x = this.fromStart();
+    if (!this.wentFar && x > 0.97) {
+      this.wentFar = true;
+      this.news.push("You are at your antipode: as far from the start as S³ allows.");
+      this.reached.push("antipode");
+    } else if (this.wentFar && x < 0.03) {
+      this.wentFar = false;
+      this.news.push("Back where you started, without ever turning round.");
+      this.reached.push("home");
+    }
+  }
+
+  status(): string {
+    if (!this.scene || !this.ship) return "";
+    const R = this.knobs_.R as number;
+    const d = this.fromStart() * Math.PI * R;
+    const lap = this.flown / (2 * Math.PI * R);
+    return `${d.toFixed(1)} m from the start (at most πR = ${(Math.PI * R).toFixed(1)} m) · flown ${lap.toFixed(2)} × 2πR`;
+  }
+
+  readonly challenges = [
+    { id: "antipode", text: "Reach your antipode, as far from the start as S³ allows." },
+    { id: "home", text: "Come back to the start without turning round." },
+  ];
+  private readonly reached: string[] = [];
+
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
+  events(): string[] {
+    return this.news.splice(0);
+  }
+
+  getPose(): string {
+    return encodeNumbers(this.ship);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 16);
+    if (!xs) return false;
+    this.ship = S3.reorthonormalize(Float64Array.from(xs));
+    this.velocity = [0, 0, 0];
+    return true;
   }
 
   private dropCrumbs(R: number): void {

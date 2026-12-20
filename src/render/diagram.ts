@@ -145,6 +145,14 @@ export function viewWedges(
     ctx.arc(cx, cy, L.radius, a0, a0 + 2 * half);
     ctx.closePath();
     ctx.fill();
+    // The antipodal wedge also gets a dashed edge, so it differs by more than colour.
+    if (style === antipodal) {
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "rgba(120, 170, 255, 0.6)";
+      ctx.stroke();
+      ctx.restore();
+    }
   };
   const direct = "rgba(255, 210, 90, 0.16)";
   const antipodal = "rgba(120, 170, 255, 0.16)";
@@ -163,11 +171,20 @@ export function legend(
   y: number,
   items: [string, string][],
 ): void {
-  ctx.font = "11px ui-sans-serif, system-ui";
+  ctx.font = "12px ui-sans-serif, system-ui";
   ctx.textAlign = "left";
   items.forEach(([colour, text], i) => {
-    ctx.fillStyle = colour;
-    ctx.fillRect(x, y + i * 14 - 8, 9, 9);
+    if (/antipodal/.test(text)) {
+      // Matches the dashed antipodal wedge: not told apart by colour alone.
+      ctx.save();
+      ctx.setLineDash([2, 2]);
+      ctx.strokeStyle = colour;
+      ctx.strokeRect(x + 0.5, y + i * 14 - 7.5, 8, 8);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = colour;
+      ctx.fillRect(x, y + i * 14 - 8, 9, 9);
+    }
     ctx.fillStyle = "#c8d0e0";
     ctx.fillText(text, x + 14, y + i * 14);
   });

@@ -1,3 +1,7 @@
+import { settings } from "../../shell/settings";
+import { FLY_SPEED_KNOB, RUN_BOOST, flyTarget } from "../../shell/motion";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
+import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
 import { column, identity, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import { vec4 } from "../../math/vec4";
@@ -77,10 +81,26 @@ interface PieceDraw {
  */
 export class S3WorldCase implements Case {
   readonly knobs: readonly KnobDef[] = [
-    { kind: "number", key: "R", label: "Radius R (m)", min: 5, max: 200, step: 0.5, default: 15 },
+    {
+      kind: "number",
+      key: "R",
+      hint: "Radius of the 3-sphere this world lives in.",
+      label: "Radius R (m)",
+      min: 5,
+      max: 200,
+      step: 0.5,
+      default: 15,
+    },
     {
       kind: "number",
       key: "rho",
+      hint: "Radius of the ground's sphere, as a fraction of πR. At 0.5 it is a great sphere and looks flat to the horizon.",
+      primary: true,
+      marks: [
+        { label: "Bowl", value: 0.3 },
+        { label: "Flat", value: 0.5 },
+        { label: "Planet", value: 0.7 },
+      ],
       label: "Sphere radius ρ (× πR)",
       min: 0.08,
       max: 0.98,
@@ -90,6 +110,7 @@ export class S3WorldCase implements Case {
     {
       kind: "number",
       key: "g",
+      hint: "Gravity, pointing away from the sphere's centre. At 0 a jump never comes down.",
       label: "Gravity g (m/s²)",
       min: 0,
       max: 30,
@@ -106,9 +127,11 @@ export class S3WorldCase implements Case {
       step: 0.1,
       default: 1.4,
     },
+    FLY_SPEED_KNOB,
     {
       kind: "number",
       key: "camDistance",
+      hint: "How far behind you the third-person camera floats.",
       visible: (v) => v.view !== "eye",
       label: "Camera distance (m)",
       min: 1.5,
@@ -123,7 +146,13 @@ export class S3WorldCase implements Case {
       options: { "Third person": "third", "First person (eye)": "eye" },
       default: "third",
     },
-    { kind: "boolean", key: "antipodal", label: "Antipodal pass", default: true },
+    {
+      kind: "boolean",
+      key: "antipodal",
+      hint: "Also draw the second image of everything, seen the long way round the sphere.",
+      label: "Antipodal pass",
+      default: true,
+    },
     {
       kind: "number",
       key: "fog",
@@ -161,7 +190,8 @@ export class S3WorldCase implements Case {
     {
       kind: "number",
       key: "renderScale",
-      folder: "Look",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
+      folder: "Quality",
       label: "Render scale",
       min: 0.25,
       max: 1,
@@ -170,11 +200,22 @@ export class S3WorldCase implements Case {
     },
     { kind: "button", key: "reset", label: "Back to start" },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "W/S/A/D walk · mouse turns · Space jump · Shift run\n" +
-    "F take off / drop to the ground · in flight: W/S/A/D, Space/C, Q/E\n" +
-    "Change ρ to morph the world: bowl, flat, planet.";
+  readonly about: About = {
+    title: "S³ world: people on the inner wall",
+    summary:
+      "A crowd walks on a sphere of radius ρ inside S³, with gravity pointing away from its centre. The ρ slider morphs the ground: below πR/2 it curves up like a bowl, at πR/2 it is a great sphere that looks flat to the horizon, and above it the same wall is the outside of a small planet.",
+    tryThis: [
+      "Drag Sphere radius ρ from Bowl through Flat to Planet.",
+      "Press F to take off, fly up and look down at the world.",
+      "Switch View to First person and look at the horizon.",
+    ],
+  };
+
+  controls(): ControlSet {
+    return this.flying
+      ? { mode: "fly", lines: [...FLY_LINES, { actions: ["toggleFly"], label: "land" }] }
+      : { mode: "walk", lines: [...WALK.lines, { actions: ["toggleFly"], label: "take off" }] };
+  }
 
   private renderer?: CurvedRenderer;
   private world: DrawItem[] = [];
@@ -282,6 +323,47 @@ export class S3WorldCase implements Case {
     if (this.agents.length > n) this.agents.length = n;
   }
 
+  status(): string {
+    const rho = this.k.rho as number;
+    const shape =
+      Math.abs(rho - 0.5) < 0.02
+        ? "flat: a great sphere"
+        : rho < 0.5
+          ? "a bowl curving up"
+          : "a planet curving away";
+    const where = this.flying ? `flying, ${this.heightM.toFixed(0)} m up · ` : "";
+    return `${where}Ground ρ = ${rho.toFixed(2)} πR: ${shape}`;
+  }
+
+  getPose(): string {
+    if (this.flying) return encodeNumbers([1, ...this.flightFrame, this.camPitch]);
+    const { u, t } = this.player;
+    return encodeNumbers([0, ...u, ...t, this.heightM, this.camPitch]);
+  }
+
+  setPose(pose: string): boolean {
+    const fly = decodeNumbers(pose, 18);
+    if (fly && fly[0] === 1) {
+      this.flightFrame = S3.reorthonormalize(Float64Array.from(fly.slice(1, 17)));
+      this.flightVel = [0, 0, 0];
+      this.flying = true;
+      this.camPitch = Math.max(-0.5, Math.min(1.3, fly[17]));
+      return true;
+    }
+    const walk = decodeNumbers(pose, 9);
+    if (!walk || walk[0] !== 0) return false;
+    const u = norm3([walk[1], walk[2], walk[3]]);
+    const t0: [number, number, number] = [walk[4], walk[5], walk[6]];
+    const d = t0[0] * u[0] + t0[1] * u[1] + t0[2] * u[2];
+    const t = norm3([t0[0] - d * u[0], t0[1] - d * u[1], t0[2] - d * u[2]]);
+    this.player = { u, t, h: 0 };
+    this.heightM = Math.max(0, walk[7]);
+    this.vh = 0;
+    this.flying = false;
+    this.camPitch = Math.max(-0.5, Math.min(1.3, walk[8]));
+    return true;
+  }
+
   private resetPlayer(): void {
     this.player = { u: [0, 0, 1], t: [1, 0, 0], h: 0 };
     this.heightM = 0;
@@ -315,7 +397,7 @@ export class S3WorldCase implements Case {
     this.syncCrowd(k.crowd as number, k.walkSpeed as number);
     this.time += dt;
 
-    if (input.pressed.has("KeyF")) {
+    if (input.actions.has("toggleFly")) {
       if (this.flying) {
         // Drop: become a walker above the ground under us, and fall.
         this.player = poseFromFrame(this.flightFrame, rho);
@@ -329,12 +411,11 @@ export class S3WorldCase implements Case {
       }
     }
 
-    const run = input.boost ? 3 : 1;
+    const run = input.boost ? RUN_BOOST : 1;
     const g = k.g as number;
     if (this.flying) {
       let f = applyLook(this.flightFrame, input.look);
-      const top = 6 * run;
-      const target = input.move.map((m) => m * top);
+      const target = flyTarget(input, k.flySpeed as number);
       this.sim.advance(dt, (h) => {
         f = flyStep(f, this.flightVel, target, R, h);
         stepCrowd(this.ground(), this.agents, [], this.crowdParams(R), h, this.rnd);
@@ -404,6 +485,12 @@ export class S3WorldCase implements Case {
     }
   }
 
+  /** The pose the first-person camera rides on: still, if the viewer asked for less motion. */
+  private eyePose(): CharacterPose {
+    const pose = this.playerPose();
+    return settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
+  }
+
   private playerPose(): CharacterPose {
     const stride = this.flying || this.heightM > 0 ? 0 : Math.min(1, this.playerSpeed / 1.4);
     return {
@@ -458,7 +545,7 @@ export class S3WorldCase implements Case {
       // At the character's eye, 1 cm in front of the face, as in gr_raytracer's self-portrait.
       // The camera rides on the head, so steps bob it and the gait nods it.
       const [x, y, z] = EYE_POINT;
-      const head = S3.compose(body, partTransforms(this.playerPose(), R).head);
+      const head = S3.compose(body, partTransforms(this.eyePose(), R).head);
       const eye = S3.compose(head, S3.translation(S3.tangentAtOrigin(x / R, y / R, z / R)));
       return S3.compose(eye, S3.axisRotation(2, 1, this.camPitch - 0.35));
     }

@@ -1,7 +1,11 @@
-import type { Case, CaseEntry, KnobValues } from "./case";
+import type { Case, CaseEntry, Highlight, KnobValues, Tour } from "./case";
+import { TourPlayer } from "./tour-player";
+import { Gallery } from "./gallery";
 import { FpsOverlay } from "./fps";
 import { GpuSurface } from "./gpu";
-import { Input } from "./input";
+import { loadKeyboardLayout } from "./bindings";
+import { Hud } from "./hud";
+import { Input, type InputFrame } from "./input";
 import { KnobPanel } from "./knob-panel";
 import { decodeKnobs, encodeHash, readHash } from "./url-state";
 
@@ -12,90 +16,294 @@ interface Running {
   panel: KnobPanel;
 }
 
+const IDLE_INPUT: InputFrame = {
+  move: [0, 0, 0],
+  look: [0, 0, 0],
+  boost: false,
+  actions: new Set(),
+  pointerLocked: false,
+};
+
+const FPS_STORAGE_KEY = "manifold-explorer.showFps";
+
+/** True with `?dev` in the page URL: developer cases are listed and the frame rate shown. */
+export function devMode(): boolean {
+  return new URLSearchParams(location.search).has("dev");
+}
+
 /** The thin shell: frame loop, case switcher, input, knob panel, URL state, fps overlay. */
 export class App {
   private running?: Running;
-  private switching = false;
+  /**
+   * Switch generation: every request to switch takes the next number, and a switch only
+   * takes effect if no later request was made while its case was loading ("latest wins").
+   */
+  private generation = 0;
+  /** Knob values of cases left earlier, so coming back to a case keeps its settings. */
+  private readonly remembered = new Map<string, KnobValues>();
   private last = 0;
   private bench = false;
   private readonly input: Input;
   private readonly fps: FpsOverlay;
+  private readonly hud: Hud;
+  private readonly gallery: Gallery;
+  private readonly tour: TourPlayer;
+  /**
+   * Attract mode: until the first input, a slow autopilot drifts through the opening world,
+   * so the effect is already visible behind the intro card.
+   */
+  private attract = false;
   private diagramOn = false;
+  /** A camera pose from the link, applied after the case's first update has built its world. */
+  private pendingPose?: string;
   private diagramAge = 1;
+  private showFps: boolean;
 
   constructor(
     private readonly gpu: GpuSurface,
     private readonly cases: readonly CaseEntry[],
+    highlights: readonly Highlight[],
+    tours: readonly Tour[],
     private readonly ui: {
       canvas: HTMLCanvasElement;
       panel: HTMLElement;
       fps: HTMLElement;
-      help: HTMLElement;
+      legend: HTMLElement;
+      about: HTMLElement;
       diagram: HTMLCanvasElement;
+      loading: HTMLElement;
+      notice: HTMLElement;
+      status: HTMLElement;
+      gallery: HTMLElement;
+      tour: HTMLElement;
     },
   ) {
+    this.gallery = new Gallery(
+      ui.gallery,
+      cases,
+      highlights,
+      (id, p) => this.openTile(id, p),
+      tours,
+      (t) => void this.startTour(t),
+    );
+    this.tour = new TourPlayer(
+      ui.tour,
+      (step) => {
+        const r = this.running;
+        if (!r || !step.knobs) return;
+        Object.assign(r.values, step.knobs);
+        r.panel.refresh();
+        this.writeUrl();
+      },
+      (finished) => {
+        if (!finished) this.notify("You have the controls.", 3);
+      },
+    );
+    ui.diagram.addEventListener("click", () => ui.diagram.classList.toggle("large"));
     this.input = new Input(ui.canvas);
+    this.hud = new Hud(ui, () => this.input.requestLock());
+    void loadKeyboardLayout().then((ok) => ok && this.hud.refreshLabels());
     this.fps = new FpsOverlay(ui.fps);
+    this.showFps = devMode() || localStorage.getItem(FPS_STORAGE_KEY) === "1";
+    ui.fps.hidden = !this.showFps;
   }
 
   async start(): Promise<void> {
     const params = readHash(location.hash);
-    const id = params.get("case") ?? this.cases[0].id;
-    await this.switchTo(this.cases.find((c) => c.id === id)?.id ?? this.cases[0].id, params);
-    // A pasted or edited link (hash change without reload) switches to the state it describes.
+    const firstVisit = Gallery.firstVisit() && !params.has("case");
+    this.attract = !params.has("at");
+    await this.switchTo(this.resolveId(params.get("case")), params, false, firstVisit);
+    if (Input.touchFirst) {
+      this.notify(
+        "Touch: drag on the left half to move, on the right half to look; ▲ ▼ go up and down. " +
+          "A keyboard and mouse work best.",
+        9,
+      );
+    }
+    // A first-time visitor without a link starts at the gallery, over the default world.
+    if (firstVisit && this.running) this.gallery.open(this.running.entry.id, devMode());
+    // A pasted or edited link (hash change without reload) switches to the state it describes;
+    // a link to the case already running only changes its knobs.
     window.addEventListener("hashchange", () => {
       const p = readHash(location.hash);
-      void this.switchTo(p.get("case") ?? this.cases[0].id, p);
+      const id = this.resolveId(p.get("case"));
+      const r = this.running;
+      if (r && r.entry.id === id) {
+        Object.assign(r.values, decodeKnobs(p, r.instance.knobs));
+        r.panel.refresh();
+        this.writeUrl();
+      } else void this.switchTo(id, p);
     });
     requestAnimationFrame(this.frame);
   }
 
-  private async switchTo(id: string, params?: URLSearchParams): Promise<void> {
-    if (this.switching) return;
-    this.switching = true;
+  private resolveId(id: string | null): string {
+    return this.cases.find((c) => c.id === id)?.id ?? this.cases[0].id;
+  }
+
+  /**
+   * Builds the new case while the old one keeps running, then swaps them. If a later switch
+   * was requested meanwhile, this one is dropped; if the new case fails, the old one stays.
+   */
+  private async startTour(t: Tour): Promise<void> {
+    this.attract = false;
+    this.tour.stop(true);
+    await this.switchTo(t.caseId, new URLSearchParams(t.params ?? {}), true, true, true);
+    const r = this.running;
+    if (!r || r.entry.id !== t.caseId) return;
+    // Start from the world's own starting point, whatever the viewer did there before.
+    if (hasReset(r.instance)) r.instance.onButton?.("reset");
+    this.hud.closeAbout();
+    this.tour.start(t);
+  }
+
+  /** Opens a gallery tile: its world with the tile's knobs and the presets they imply. */
+  private openTile(id: string, tileParams: Record<string, string>): void {
+    const r = this.running;
+    if (r && r.entry.id === id && Object.keys(tileParams).length === 0) return;
+    void this.switchTo(id, new URLSearchParams(tileParams), true, false, true);
+  }
+
+  private async switchTo(
+    id: string,
+    params?: URLSearchParams,
+    push = false,
+    skipAbout = false,
+    applyPresets = false,
+  ): Promise<void> {
+    const entry = this.cases.find((c) => c.id === id);
+    if (!entry) return;
+    const gen = ++this.generation;
+    this.showLoading(`Loading ${entry.title}…`);
+    let instance: Case | undefined;
     try {
-      const entry = this.cases.find((c) => c.id === id);
-      if (!entry) return;
-      if (this.running) {
-        this.running.panel.dispose();
-        this.running.instance.dispose();
+      instance = await entry.create();
+      const values = params
+        ? decodeKnobs(params, instance.knobs)
+        : { ...decodeKnobs(new URLSearchParams(), instance.knobs), ...this.remembered.get(id) };
+      if (applyPresets && params) {
+        // As if the tile's choices were picked in the panel: their presets apply, then the
+        // tile's own values win.
+        const explicit = decodeKnobs(params, instance.knobs);
+        for (const k of instance.knobs) {
+          if (k.kind === "select" && k.presets && params.has(k.key)) {
+            Object.assign(values, k.presets[values[k.key] as string] ?? {});
+          }
+        }
+        for (const key of params.keys()) if (key in explicit) values[key] = explicit[key];
+      }
+      await instance.init(this.gpu);
+      if (gen !== this.generation) {
+        instance.dispose();
+        return;
+      }
+      // Build the world now, behind the loading veil, rather than in the first visible frame:
+      // let the veil paint, then run one update with no input.
+      await new Promise((r) => requestAnimationFrame(r));
+      instance.update(0, IDLE_INPUT, values);
+      if (gen !== this.generation) {
+        instance.dispose();
+        return;
+      }
+      const old = this.running;
+      if (old) {
+        this.remembered.set(old.entry.id, { ...old.values });
+        old.panel.dispose();
+        old.instance.dispose();
         this.running = undefined;
       }
-      const instance = entry.create();
-      const values = decodeKnobs(params ?? new URLSearchParams(), instance.knobs);
-      await instance.init(this.gpu);
-      const caseOptions = Object.fromEntries(this.cases.map((c) => [c.title, c.id]));
-      const panel = new KnobPanel(
-        this.ui.panel,
-        "Manifold Explorer",
-        caseOptions,
-        id,
-        instance.knobs,
-        values,
-        {
-          onCase: (next) => void this.switchTo(next),
-          onChange: () => this.writeUrl(),
-          onButton: (key) => instance.onButton?.(key),
-          onDiagram: instance.diagram ? () => this.toggleDiagram() : undefined,
-          onBenchmark: instance.benchmark
-            ? () => {
-                instance.benchmark?.();
-                this.bench = true;
-              }
-            : undefined,
-        },
-      );
+      const panel = this.buildPanel(entry, instance, values);
       this.running = { entry, instance, values, panel };
-      this.ui.help.textContent = instance.help;
-      this.writeUrl();
-    } finally {
-      this.switching = false;
+      const map = params?.get("map");
+      this.diagramOn = map ? map === "1" : (instance.mapOnStart ?? false);
+      this.diagramAge = 1;
+      this.pendingPose = params?.get("at") ?? undefined;
+      this.hud.setStatus("");
+      this.writeUrl(push);
+      this.showLoading();
+      if (!skipAbout) this.hud.showAbout(entry.id, instance.about, false, instance.challenges);
+      this.ui.canvas.setAttribute("aria-label", `3D view: ${instance.about.title}`);
+      document.title = `${entry.title} · Manifold Explorer`;
+    } catch (e) {
+      instance?.dispose();
+      if (gen !== this.generation) return;
+      this.showLoading();
+      const why = e instanceof Error ? e.message : String(e);
+      if (this.running) {
+        this.notify(`Could not open ${entry.title}: ${why}`);
+        // Put the dropdown back on the case that is still running.
+        const r = this.running;
+        r.panel.dispose();
+        r.panel = this.buildPanel(r.entry, r.instance, r.values);
+        this.writeUrl();
+      } else throw e;
     }
+  }
+
+  private buildPanel(entry: CaseEntry, instance: Case, values: KnobValues): KnobPanel {
+    const dev = devMode();
+    const listed = this.cases.filter((c) => !c.dev || dev || c.id === entry.id);
+    const caseOptions = Object.fromEntries(listed.map((c) => [c.title, c.id]));
+    return new KnobPanel(
+      this.ui.panel,
+      "Manifold Explorer",
+      caseOptions,
+      entry.id,
+      instance.knobs,
+      values,
+      {
+        onCase: (next) => void this.switchTo(next, undefined, true),
+        onChange: () => this.writeUrl(),
+        onButton: (key) => instance.onButton?.(key),
+        onAbout: () => this.hud.showAbout(entry.id, instance.about, true, instance.challenges),
+        onCopyLink: () => this.copyLink(),
+        onGallery: () => this.gallery.open(entry.id, devMode()),
+        onDiagram: instance.diagram ? () => this.toggleDiagram() : undefined,
+        onBenchmark: instance.benchmark ? () => this.startBenchmark(instance) : undefined,
+        onFps: (on) => {
+          this.showFps = on;
+          this.ui.fps.hidden = !on;
+          localStorage.setItem(FPS_STORAGE_KEY, on ? "1" : "0");
+        },
+        showFps: this.showFps,
+        collapsed: window.innerWidth < 700,
+      },
+    );
+  }
+
+  private startBenchmark(instance: Case): void {
+    instance.benchmark?.();
+    this.bench = true;
+    // The benchmark is about numbers: show them.
+    this.ui.fps.hidden = false;
+  }
+
+  private showLoading(text?: string): void {
+    this.ui.loading.textContent = text ?? "";
+    this.ui.loading.hidden = text === undefined;
+  }
+
+  notify(text: string, seconds = 6): void {
+    this.hud.notify(text, seconds);
   }
 
   private toggleDiagram(): void {
     this.diagramOn = !this.diagramOn;
     this.diagramAge = 1;
+    this.writeUrl();
+  }
+
+  /** Puts the current view (knobs, map and camera pose) in the URL and on the clipboard. */
+  private copyLink(): void {
+    const r = this.running;
+    if (!r) return;
+    const pose = r.instance.getPose?.();
+    this.writeUrl(false, pose);
+    const done = pose ? "Link to this view copied" : "Link to these settings copied";
+    navigator.clipboard?.writeText(location.href).then(
+      () => this.notify(done, 3),
+      () => this.notify("Copy the address bar: it now links to this view.", 4),
+    );
   }
 
   /** Redraws the diagram inset at about 30 Hz while it is on and the case has one. */
@@ -121,27 +329,85 @@ export class App {
     instance.diagram?.({ ctx, width: w, height: h });
   }
 
-  private writeUrl(): void {
+  /**
+   * Writes the case, its knobs and the map state to the URL. A new world is a new history
+   * entry (Back returns to the previous one); knob changes replace the current entry.
+   */
+  private writeUrl(push = false, pose?: string): void {
     const r = this.running;
     if (!r) return;
-    history.replaceState(null, "", encodeHash(r.entry.id, r.instance.knobs, r.values));
+    const extra: Record<string, string> = {};
+    if (this.diagramOn !== (r.instance.mapOnStart ?? false)) extra.map = this.diagramOn ? "1" : "0";
+    if (pose) extra.at = pose;
+    const hash = encodeHash(r.entry.id, r.instance.knobs, r.values, extra);
+    if (push) history.pushState(null, "", hash);
+    else history.replaceState(null, "", hash);
   }
 
   private frame = (now: number): void => {
     const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 1 / 60;
     this.last = now;
     const r = this.running;
-    const input = this.input.poll(dt);
-    if (input.pressed.has("KeyM")) this.toggleDiagram();
-    if (r && input.pressed.has("KeyB") && r.instance.benchmark) {
-      r.instance.benchmark();
-      this.bench = true;
+    let input = this.input.poll(dt);
+    const act = input.actions;
+    const userActive =
+      input.move.some((v) => v !== 0) || input.look.some((v) => v !== 0) || act.size > 0;
+    if (userActive || input.pointerLocked) this.attract = false;
+    if (this.tour.active && (input.move.some((v) => v !== 0) || input.look.some((v) => v !== 0))) {
+      this.tour.stop();
+    }
+    if (this.tour.active) {
+      input = { ...input, ...this.tour.tick(dt) };
+    } else if (this.attract && r) {
+      const walk = r.instance.controls().mode === "walk";
+      input = {
+        ...input,
+        move: [0, 0, walk ? 0.5 : 0.25],
+        look: [(walk ? 0.08 : 0.05) * dt, 0, 0],
+      };
+    }
+    if (act.has("map")) {
+      if (r?.instance.diagram) this.toggleDiagram();
+      else if (r) this.notify("This world has no map.", 3);
+    }
+    if (act.has("hideHelp")) this.hud.toggleHidden();
+    if (r && act.has("about")) {
+      if (this.hud.aboutOpen) this.hud.closeAbout(r.entry.id);
+      else this.hud.showAbout(r.entry.id, r.instance.about, true, r.instance.challenges);
+    }
+    if (r && act.has("reset") && hasReset(r.instance)) r.instance.onButton?.("reset");
+    if (act.has("copyLink")) this.copyLink();
+    if (r && act.has("gallery")) {
+      if (this.gallery.isOpen) this.gallery.close();
+      else this.gallery.open(r.entry.id, devMode());
+    }
+    if (this.hud.aboutOpen && input.move.some((v) => v !== 0)) this.hud.closeAbout(r?.entry.id);
+    if (r && act.has("benchmark") && r.instance.benchmark) {
+      this.startBenchmark(r.instance);
     } else if (input.move.some((v) => v !== 0) || input.look.some((v) => v !== 0)) {
+      if (this.bench && !this.showFps) this.ui.fps.hidden = true;
       this.bench = false;
     }
     if (r) {
       const scale = typeof r.values.renderScale === "number" ? r.values.renderScale : 1;
       r.instance.update(dt, input, r.values);
+      if (this.pendingPose !== undefined) {
+        const ok = r.instance.setPose?.(this.pendingPose) ?? false;
+        if (!ok) this.notify("The view in this link could not be restored; starting fresh.", 4);
+        this.pendingPose = undefined;
+      }
+      for (const e of r.instance.events?.() ?? []) this.notify(e, 5);
+      for (const id of r.instance.achieved?.() ?? []) {
+        const c = r.instance.challenges?.find((x) => x.id === id);
+        if (c && this.hud.complete(r.entry.id, id)) this.notify(`Challenge complete: ${c.text}`, 6);
+      }
+      this.hud.setStatus(r.instance.status?.() ?? "");
+      this.hud.update(
+        dt,
+        r.instance.controls(),
+        { map: r.instance.diagram !== undefined, reset: hasReset(r.instance) },
+        input.pointerLocked,
+      );
       const target = this.gpu.acquire(scale);
       const encoder = this.gpu.device.createCommandEncoder();
       r.instance.render(encoder, target);
@@ -160,4 +426,8 @@ export class App {
     }
     requestAnimationFrame(this.frame);
   };
+}
+
+function hasReset(c: Case): boolean {
+  return c.knobs.some((k) => k.kind === "button" && k.key === "reset");
 }

@@ -1,3 +1,5 @@
+import { FLY_BOOST, lookAxes, orthonormalAxes } from "../../shell/motion";
+import { type About, type ControlSet, FLY_LINES } from "../../shell/controls";
 import { blackbodyRgb, blackbodyTable } from "../../bh/blackbody";
 import {
   type State,
@@ -24,6 +26,7 @@ import type {
 } from "../../shell/case";
 import { drawBhDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import type { InputFrame } from "../../shell/input";
 
 const DISC_SAMPLES = 256;
@@ -38,14 +41,6 @@ const cross = (u: Vec3, v: Vec3): Vec3 => [
 const norm = (u: Vec3): Vec3 => {
   const l = Math.hypot(...u);
   return [u[0] / l, u[1] / l, u[2] / l];
-};
-const rotate = (u: Vec3, v: Vec3, t: number): [Vec3, Vec3] => {
-  const c = Math.cos(t),
-    s = Math.sin(t);
-  return [
-    [c * u[0] + s * v[0], c * u[1] + s * v[1], c * u[2] + s * v[2]],
-    [c * v[0] - s * u[0], c * v[1] - s * u[1], c * v[2] - s * u[2]],
-  ];
 };
 
 function luminance(c: readonly number[]): number {
@@ -62,6 +57,13 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "spin",
+      hint: "How fast the hole spins, from 0 (Schwarzschild) to nearly 1 (extreme Kerr), in units of its mass M.",
+      primary: true,
+      marks: [
+        { label: "None", value: 0 },
+        { label: "Fast", value: 0.9 },
+        { label: "Extreme", value: 0.998 },
+      ],
       label: "Spin a (M)",
       min: 0,
       max: 0.998,
@@ -72,6 +74,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "select",
       key: "body",
+      hint: "A black hole, or a compact star whose surface you can see.",
       label: "Centre",
       options: { "Black hole": "hole", "Compact star": "star" },
       default: "hole",
@@ -79,6 +82,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "starRadius",
+      hint: "Radius of the star in units of M. 2.25 M is the smallest a static star can be (Buchdahl's limit).",
       visible: (v) => v.body === "star",
       label: "Star radius (M, ≥ 2.25 Buchdahl)",
       min: 2.25,
@@ -89,6 +93,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "select",
       key: "motion",
+      hint: "Hover: the ship holds its place with an ideal rocket. Free fall: it coasts on its orbit, and the keys fire thrusters.",
       label: "Ship",
       options: { "Hover (static observer)": "hover", "Free fall + thrust": "fall" },
       default: "hover",
@@ -97,6 +102,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "discIn",
+      hint: "Inner edge of the disc, as a multiple of the innermost stable circular orbit (ISCO).",
       visible: (v) => v.disc === true,
       folder: "Disc",
       label: "Inner edge (× ISCO)",
@@ -108,6 +114,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "discOut",
+      hint: "Outer edge of the disc, in units of M.",
       visible: (v) => v.disc === true,
       folder: "Disc",
       label: "Outer edge (M)",
@@ -119,6 +126,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "discT",
+      hint: "Temperature of the hottest part of the disc.",
       visible: (v) => v.disc === true,
       folder: "Disc",
       label: "Peak temperature (K)",
@@ -130,6 +138,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "boolean",
       key: "shift",
+      hint: "Colour and brightness change from the disc's motion and from light climbing out of gravity. Off shows the disc's own colours.",
       label: "Doppler + gravitational shift",
       visible: (v) => v.disc === true || v.body === "star",
       default: true,
@@ -164,6 +173,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "timeScale",
+      hint: "How fast your clock runs: units of M of proper time per real second.",
       visible: (v) => v.motion === "fall",
       label: "Proper time (M per second)",
       min: 0.5,
@@ -174,6 +184,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "steps",
+      hint: "Most integration steps per light ray. More is slower but sharper near the shadow.",
       folder: "Quality",
       label: "Step budget",
       min: 50,
@@ -184,6 +195,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "stepScale",
+      hint: "Step length as a fraction of the distance from the centre. Smaller is slower and more accurate.",
       folder: "Quality",
       label: "Step size (× r)",
       min: 0.01,
@@ -194,6 +206,7 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "renderScale",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
       folder: "Quality",
       label: "Render scale",
       min: 0.25,
@@ -224,11 +237,29 @@ export class BlackHoleCase implements Case {
     { kind: "button", key: "reset", label: "Back to start" },
     { kind: "button", key: "orbit", label: "Circular orbit here" },
   ];
-  readonly help =
-    "Click to capture the mouse, Esc to release.\n" +
-    "Hover: W/S/A/D/Space/C move the observer · Free fall: they fire thrusters\n" +
-    "Mouse or arrow keys look · Q/E roll · Shift boost · B benchmark view\n" +
-    "Shadow edge of a Schwarzschild hole: impact parameter √27 M ≈ 5.2 M.";
+  readonly about: About = {
+    title: "Black hole / compact star",
+    summary:
+      "A ship near a Schwarzschild or spinning Kerr black hole, or a compact star, with a thin accretion disc. Every pixel follows a light ray bent by gravity, so you see the far side of the disc lifted over the hole, a black shadow of radius √27 M ≈ 5.2 M, and the side of the disc moving towards you brighter and bluer.",
+    tryThis: [
+      "Set Ship to free fall and press Circular orbit here.",
+      "Turn up Spin a and watch the shadow flatten on one side.",
+      "Switch the centre to a compact star: light still bends, but there is no horizon.",
+      "Open the map (M) to see your orbit from above.",
+    ],
+  };
+
+  controls(): ControlSet {
+    const fall = this.k.motion === "fall" || this.falling;
+    return {
+      mode: "ship",
+      lines: [
+        { actions: ["forward", "left", "back", "right"], label: fall ? "fire thrusters" : "move" },
+        { actions: ["up", "down"], label: fall ? "thrust up / down" : "up / down" },
+        ...FLY_LINES.slice(2),
+      ],
+    };
+  }
 
   private gpu?: Gpu;
   private pipeline?: GPURenderPipeline;
@@ -252,11 +283,11 @@ export class BlackHoleCase implements Case {
   /** Set by the orbit button: free fall regardless of the Ship knob, until that knob changes. */
   private falling = false;
 
-  init(gpu: Gpu): void {
+  async init(gpu: Gpu): Promise<void> {
     this.gpu = gpu;
     const device = gpu.device;
     const module = device.createShaderModule({ label: "kerr", code: kerrShader });
-    this.pipeline = device.createRenderPipeline({
+    this.pipeline = await device.createRenderPipelineAsync({
       label: "kerr",
       layout: "auto",
       vertex: { module, entryPoint: "vs" },
@@ -369,6 +400,39 @@ export class BlackHoleCase implements Case {
     this.reset();
   }
 
+  readonly mapOnStart = true;
+  private readonly news: string[] = [];
+
+  status(): string {
+    if (!this.state) return "";
+    const a = this.spin();
+    const r = field(a, ...this.position()).r;
+    const edge =
+      this.k.body === "star"
+        ? `star surface ${(this.k.starRadius as number).toFixed(2)} M`
+        : `horizon ${horizon(a).toFixed(2)} M`;
+    const moving = this.k.motion === "fall" || this.falling ? "free fall" : "hovering";
+    return `r = ${r.toFixed(1)} M · ${edge} · ISCO ${isco(a).toFixed(2)} M · ${moving}`;
+  }
+
+  events(): string[] {
+    return this.news.splice(0);
+  }
+
+  getPose(): string {
+    return encodeNumbers([...this.state, ...this.axes.flat(), this.falling ? 1 : 0]);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 18);
+    if (!xs) return false;
+    this.state = Float64Array.from(xs.slice(0, 8));
+    // Right follows from up and back.
+    this.axes = orthonormalAxes(xs.slice(11, 14) as Vec3, xs.slice(14, 17) as Vec3);
+    this.falling = xs[17] === 1;
+    return true;
+  }
+
   onButton(key: string): void {
     if (key === "reset") this.reset();
     if (key === "orbit") this.orbitHere();
@@ -397,15 +461,10 @@ export class BlackHoleCase implements Case {
       if (this.trail.length > 400) this.trail.shift();
     }
     // Look: rotate the axes about each other.
-    const [yaw, pitch, roll] = input.look;
-    let [r, u, b] = this.axes;
-    if (yaw) [b, r] = rotate(b, r, -yaw);
-    if (pitch) [b, u] = rotate(b, u, -pitch);
-    if (roll) [u, r] = rotate(u, r, roll);
-    this.axes = [norm(r), norm(u), norm(b)];
+    this.axes = lookAxes(this.axes, input.look);
 
     const a = this.spin();
-    const boost = input.boost ? 4 : 1;
+    const boost = input.boost ? FLY_BOOST : 1;
     const speed = (k.speed as number) * boost;
     const [mr, mu, mf] = input.move;
     const rh = k.body === "star" ? (k.starRadius as number) : horizon(a);
@@ -423,7 +482,14 @@ export class BlackHoleCase implements Case {
           for (let i = 0; i < 4; i++) out[4 + i] += accLow[i];
         });
       });
-      if (field(a, ...this.position()).r < rh * 1.02) this.reset();
+      if (field(a, ...this.position()).r < rh * 1.02) {
+        this.news.push(
+          k.body === "star"
+            ? "You hit the star's surface. Back to the start."
+            : "You reached the horizon, where nothing gets back out. Back to the start.",
+        );
+        this.reset();
+      }
     } else {
       // Hover: move the static observer directly (slowly, ignoring the motion's own aberration).
       const e = this.axes;

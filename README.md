@@ -52,19 +52,48 @@ npm run build      # static site in dist/
 
 Needs a browser with WebGPU: current Chrome or Edge, Safari 26+, Firefox 141+ on Windows.
 
-**Controls:** click the view to capture the mouse (Esc releases it). W/S forward and back, A/D
-strafe, Space/C up and down, Q/E roll, mouse or arrow keys to look, Shift to boost, B for the
-benchmark view. In S³ world: W/S/A/D walk, mouse turns, Space jumps, F takes off and drops
-you back to the ground. M toggles a diagram inset that shows what is going on (a map of the slice
-through you, the projection of S³ into R³, the unfolded copies of a closed universe, or the
-orbital plane around the hole). A gamepad works too (sticks, bumpers roll, triggers up/down, A boosts). Every
-knob value is stored in the URL, so a link reproduces a view's settings.
+**Worlds:** G (or "Choose a world…") opens a gallery of every world, grouped by subject, with
+highlights that open a notable scene directly (the antipodal lamp, the Poincaré space, the
+Klein-bottle floor, a spinning hole). A first visit without a link starts there.
+
+**Guided tours and challenges:** the gallery starts with tours (round the 3-sphere, the
+antipodal lamp, bowl/flat/planet, every figure is you, through the wormhole): an autopilot flies
+while captions explain, and any key or mouse move hands the controls back. Until the first input
+the opening world drifts slowly by itself (attract mode). Some worlds list challenges in their
+About card (reach your antipode, cross five walls, come back mirrored…) that tick off when done.
+
+**Touch:** drag on the left half of the screen to move, on the right half to look; ▲ and ▼ go
+up and down (or jump). On narrow screens the panel starts folded.
+
+**Controls:** each world opens with a short card on what you are looking at and things to try
+(I brings it back). The legend at the top left lists the keys for the current mode (flying,
+walking, ship) and is generated from the action map in `src/shell/bindings.ts`, so it always
+matches; H hides it. Click the view to capture the mouse (Esc releases it). Flying: W/S/A/D,
+Space/C up and down, Q/E roll, mouse or arrow keys to look, Shift to boost. Walking: W/S/A/D,
+Space jumps, Shift runs; in every walking world F takes off and lands. M toggles a map inset that shows what
+is going on (a map of the slice through you, the projection of S³ into R³, the unfolded copies of
+a closed universe, or the orbital plane around the hole). R goes back to the start. A gamepad
+works too (sticks, bumpers roll, triggers up/down, A boosts). The panel's Settings folder holds look sensitivity, invert
+look, and reduce motion (on by default when the system asks for it: the first-person camera then
+stops bobbing). Knobs have tooltips; each world's
+headline knob is marked, some with quick buttons (Bowl · Flat · Planet). Every knob value and
+the map state are stored in the URL; L (or "Copy link to this view") also stores where you are
+and what you face, so a link reproduces the view itself. A new world is a new history entry, so
+Back returns to the previous one. A line at the bottom reads out where you are (distance from
+the start in S³, r in units of M near the hole, walls crossed in a closed universe), and notices
+mark events such as reaching your antipode or coming back mirrored. Click the map to enlarge it.
+
+Add `?dev` to the page URL (before the `#`) for developer tools: the frame-rate line, the test
+pattern case and the gr_raytracer export. The benchmark view (B) and "Show frame rate" are
+also in the panel's collapsed Developer folder.
 
 ## Layout
 
 ```
-src/shell/          thin shared shell: WebGPU device, frame loop, case switcher, input,
-                    knob panel (Tweakpane) + URL state, fps/GPU-time overlay, WGSL includes
+src/shell/          thin shared shell: WebGPU device, frame loop, case switcher and gallery,
+                    input action map (keyboard, mouse, gamepad, touch), shared flight
+                    controller, HUD (legend, about card, status), knob panel (Tweakpane),
+                    URL state, settings, fps/GPU-time overlay, WGSL includes
 src/math/           pure, tested math: vec4/mat4/quaternions, S³ and H³ (points, tangents,
                     isometries, exp/log, distance, Gram–Schmidt), gr_raytracer's chart, and
                     `space.ts`, one interface over S³, E³ and H³
@@ -79,8 +108,11 @@ src/ground/         walking on a ground in any space: the Ground interface, the 
 src/cases/<name>/   one folder per case: its own simulation, camera, scenes and knobs
 ```
 
-Each case implements `knobs`, `init(gpu)`, `update(dt, input, knobs)`, `render(encoder, target)`
-and `dispose()`. Code is shared only where sharing costs nothing at runtime.
+Each case implements `knobs`, `about`, `controls()`, `init(gpu)`, `update(dt, input, knobs)`,
+`render(encoder, target)` and `dispose()`, and optionally `diagram`, `status`, `events` and
+`getPose`/`setPose`. Cases are loaded on first use (one chunk each). Rendering is shared only
+where sharing costs nothing at runtime; interaction (bindings, legend, flight controller) is
+shared everywhere, so every world handles the same way.
 
 ## How S³ is drawn
 

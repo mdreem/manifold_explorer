@@ -1,3 +1,4 @@
+import { type About, type ControlSet, FLY } from "../../shell/controls";
 import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
 
@@ -8,7 +9,16 @@ export class TestCase implements Case {
     { kind: "boolean", key: "pulse", label: "Pulse", default: true },
     { kind: "number", key: "speed", label: "Pulse speed", min: 0, max: 5, step: 0.1, default: 1 },
   ];
-  readonly help = "Test case: the knobs change the background.\nW/S shift the brightness.";
+  readonly about: About = {
+    title: "Test pattern",
+    summary:
+      "A developer check: the knobs change the background colour, and W/S shift its brightness.",
+    tryThis: ["Change the colour."],
+  };
+
+  controls(): ControlSet {
+    return FLY;
+  }
   private t = 0;
   private bias = 0;
   private rgb: [number, number, number] = [0, 0, 0];

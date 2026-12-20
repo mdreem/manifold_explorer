@@ -1,3 +1,4 @@
+import type { About, ControlSet } from "./controls";
 import type { InputFrame } from "./input";
 
 /** One control in a case's knob panel. The panel and the URL state are generated from these. */
@@ -8,6 +9,14 @@ interface KnobBase {
   readonly folder?: string;
   /** Shown only when this returns true for the current values (e.g. only for one scene). */
   readonly visible?: (values: KnobValues) => boolean;
+  /** A developer tool (export, test settings): shown in the collapsed "Developer" folder. */
+  readonly dev?: boolean;
+  /** One plain-language sentence shown as the knob's tooltip. */
+  readonly hint?: string;
+  /** The case's headline knob: highlighted in the panel. */
+  readonly primary?: boolean;
+  /** Number knobs: named values shown as buttons under the slider ("Bowl · Flat · Planet"). */
+  readonly marks?: readonly { label: string; value: number }[];
 }
 
 type KnobKind =
@@ -72,16 +81,40 @@ export interface DiagramContext {
  */
 export interface Case {
   readonly knobs: readonly KnobDef[];
-  /** Multi-line text shown in the HUD. */
-  readonly help: string;
+  /** Intro card and "About this world" text. */
+  readonly about: About;
+  /**
+   * The controls legend for the current moment (it may change, e.g. walking -> flying).
+   * The shell adds the global keys (map, reset, help, about, Esc) itself.
+   */
+  controls(): ControlSet;
   init(gpu: Gpu): void | Promise<void>;
   /** `dt` is the real frame time in seconds; cases run their own fixed-step simulation. */
   update(dt: number, input: InputFrame, knobs: KnobValues): void;
   render(encoder: GPUCommandEncoder, target: RenderTarget): void;
   /** Puts the camera at the case's fixed benchmark view, so fps numbers are comparable. */
   benchmark?(): void;
-  /** A button knob was pressed. */
+  /** A button knob was pressed. A button with key "reset" is also pressed by the R key. */
   onButton?(key: string): void;
+  /** Open the map when this case starts (it explains this case better than the view). */
+  readonly mapOnStart?: boolean;
+  /**
+   * A one-line live readout of where you are ("2.1 m from the start · flown 0.37 × 2πR").
+   * Called every frame; must be cheap.
+   */
+  status?(): string;
+  /** Things that just happened ("You passed your antipode"); drained once per frame. */
+  events?(): string[];
+  /** Small goals listed in the About card and ticked off when reached (experiments). */
+  readonly challenges?: readonly { id: string; text: string }[];
+  /** Ids of challenges reached since the last call; drained once per frame. */
+  achieved?(): string[];
+  /**
+   * The camera pose as a compact string for a link (a memento), and back. `setPose` is called
+   * after the first update, once the world is built, and returns false for a bad string.
+   */
+  getPose?(): string;
+  setPose?(pose: string): boolean;
   /**
    * Draws the optional diagram inset (toggled with M): what is going on, with geodesics as
    * circles and lines, from the case's current state. Called at about 30 Hz; must be cheap.
@@ -93,11 +126,52 @@ export interface Case {
 export interface CaseEntry {
   readonly id: string;
   readonly title: string;
-  readonly create: () => Case;
+  /** Gallery section, e.g. "Curved space". */
+  readonly group: string;
+  /** One plain-language line for the gallery tile. */
+  readonly blurb: string;
+  /** How you move there, shown as a badge. */
+  readonly mode: "fly" | "walk";
+  /** Loads the case's code (code-split) and makes an instance. */
+  readonly create: () => Promise<Case>;
+  /** Developer-only case (e.g. the test pattern): listed only with `?dev` in the URL. */
+  readonly dev?: boolean;
 }
 
 export function knobDefaults(knobs: readonly KnobDef[]): KnobValues {
   const values: KnobValues = {};
   for (const k of knobs) if (k.kind !== "button") values[k.key] = k.default;
   return values;
+}
+
+/** A gallery tile that opens a case with some knobs set: a notable scene or space. */
+export interface Highlight {
+  readonly caseId: string;
+  readonly title: string;
+  readonly blurb: string;
+  /** Knob values (and shell params) as in a link: key -> value. */
+  readonly params: Record<string, string>;
+}
+
+/** One step of a guided tour: a caption, and what the autopilot does meanwhile. */
+export interface TourStep {
+  readonly caption: string;
+  readonly seconds: number;
+  /** Knob values set when the step starts (e.g. morph ρ). */
+  readonly knobs?: KnobValues;
+  /** Autopilot move input (right, up, forward in −1..1), held for the step. */
+  readonly move?: readonly [number, number, number];
+  /** Autopilot turn rates in radians per second (yaw, pitch, roll). */
+  readonly look?: readonly [number, number, number];
+  readonly boost?: boolean;
+}
+
+/** A guided tour: a world with some settings, then a scripted sequence of steps. */
+export interface Tour {
+  readonly id: string;
+  readonly title: string;
+  readonly blurb: string;
+  readonly caseId: string;
+  readonly params?: Record<string, string>;
+  readonly steps: readonly TourStep[];
 }
