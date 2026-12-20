@@ -12,7 +12,7 @@ export function boostKnobs(directions: Record<string, string>): KnobDef[] {
     {
       kind: "number",
       key: "beta",
-      hint: "See the view of an observer flashing past your position at this fraction of light speed. Negative is the opposite direction. Light from ahead bunches up, turns blue and brightens; behind, it spreads out, reddens and fades.",
+      hint: "See the view of an observer flashing past your position at this fraction of light speed. Negative is the opposite direction. Light from ahead bunches up, turns blue and brightens; behind, it spreads out, reddens and fades. It adds to your ship's own motion (moving while hovering adds none).",
       folder: "Observer boost",
       label: "Speed β (c)",
       min: -0.99,
