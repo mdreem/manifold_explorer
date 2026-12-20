@@ -207,7 +207,7 @@ export class App {
       );
     }
     // A first-time visitor without a link starts at the gallery, over the default world.
-    if (firstVisit && this.running) this.gallery.open(this.running.entry.id, devMode());
+    if (firstVisit && this.running) this.gallery.open(this.running.entry.id, devMode(), true);
     window.addEventListener("hashchange", () => this.followLink());
     requestAnimationFrame(this.frame);
   }

@@ -1,5 +1,6 @@
 import { prefs } from "./prefs";
 import type { CaseEntry, Highlight, Tour } from "./case";
+import { readingTime } from "./tour-run";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -12,6 +13,15 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/** "1 min": how long a tour takes at reading pace. */
+function tourLength(t: Tour): string {
+  const secs = t.steps.reduce(
+    (sum, s) => sum + Math.max(s.seconds ?? 0, readingTime(s.caption)),
+    0,
+  );
+  return `${Math.max(1, Math.round(secs / 60))} min`;
+}
+
 /** A gallery tile, either a whole world or a highlight inside one. */
 interface Tile {
   caseId: string;
@@ -21,6 +31,7 @@ interface Tile {
   params: Record<string, string>;
   group: string;
   highlight: boolean;
+  thumb?: string;
 }
 
 /**
@@ -57,7 +68,8 @@ export class Gallery {
     return !this.root.hidden;
   }
 
-  open(currentId: string, dev: boolean): void {
+  /** `welcome`: a first visit, so the "Start here" button takes the focus. */
+  open(currentId: string, dev: boolean, welcome = false): void {
     // The gallery needs the mouse.
     if (document.pointerLockElement) document.exitPointerLock();
     const tiles: Tile[] = [];
@@ -80,26 +92,54 @@ export class Gallery {
     head.append(close);
     box.append(head);
     let first: HTMLButtonElement | undefined;
+    let heroButton: HTMLButtonElement | undefined;
     const tile = (
-      caseId: string,
+      thumb: string,
       title: string,
       blurb: string,
       badgeText: string,
+      badgeClass = "",
     ): HTMLButtonElement => {
       const b = el("button", "tile");
       const img = el("img");
-      img.src = `${import.meta.env.BASE_URL}thumbs/${caseId}.jpg`;
+      img.src = `${import.meta.env.BASE_URL}thumbs/${thumb}.jpg`;
       img.alt = "";
       img.loading = "lazy";
-      b.append(img, el("span", "badge", badgeText), el("span", "tile-title", title));
+      b.append(img, el("span", `badge ${badgeClass}`.trim(), badgeText));
+      b.append(el("span", "tile-title", title));
       b.append(el("span", "tile-blurb", blurb));
       return b;
     };
     if (this.tours.length) {
+      // What this is, and one recommended place to start.
+      const start = this.tours[0];
+      const hero = el("div", "gallery-hero");
+      hero.append(
+        el(
+          "p",
+          undefined,
+          "Fly and walk through curved and closed spaces, the shapes a universe could have, " +
+            "drawn in real time with the light paths they imply.",
+        ),
+      );
+      const go = el("button", "hero-start", `▶ Start here: ${start.title} · ${tourLength(start)}`);
+      go.addEventListener("click", () => {
+        this.close(true);
+        this.onTour(start);
+      });
+      hero.append(go);
+      box.append(hero);
+      heroButton = go;
       box.append(el("h3", undefined, "Guided tours"));
       const grid = el("div", "gallery-grid");
       for (const t of this.tours) {
-        const b = tile(t.caseId, t.title, t.blurb, "Tour");
+        const b = tile(
+          t.thumb ?? t.caseId,
+          t.title,
+          t.blurb,
+          `▶ Tour · ${tourLength(t)}`,
+          "tour-badge",
+        );
         b.classList.add("tour");
         b.addEventListener("click", () => {
           this.close(true);
@@ -115,7 +155,7 @@ export class Gallery {
       box.append(el("h3", undefined, g));
       const grid = el("div", "gallery-grid");
       for (const t of tiles.filter((x) => x.group === g)) {
-        const b = tile(t.caseId, t.title, t.blurb, t.mode === "fly" ? "Fly" : "Walk");
+        const b = tile(t.thumb ?? t.caseId, t.title, t.blurb, t.mode === "fly" ? "Fly" : "Walk");
         if (t.caseId === currentId && !t.highlight) b.classList.add("current");
         if (t.highlight) b.classList.add("highlight");
         b.addEventListener("click", () => {
@@ -130,7 +170,10 @@ export class Gallery {
     this.root.replaceChildren(box);
     this.root.hidden = false;
     this.root.scrollTop = 0;
-    (box.querySelector<HTMLButtonElement>(".tile.current") ?? first)?.focus({
+    const focus = welcome
+      ? heroButton
+      : (box.querySelector<HTMLButtonElement>(".tile.current") ?? heroButton ?? first);
+    focus?.focus({
       preventScroll: true,
     });
   }

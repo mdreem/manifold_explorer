@@ -418,7 +418,9 @@ export class S3FlightCase implements Case {
     const pos = S3.framePosition(this.ship);
     if (this.lastCrumb && S3.distance(pos, this.lastCrumb) < 0.35 / R) return;
     this.lastCrumb = pos;
-    const m: Mat4 = this.ship;
+    // Drop crumbs a little below the flight line, not on it: every point of S³ lies opposite
+    // some crumb we left, and a crumb seen from exactly its antipode fills the whole sky.
+    const m: Mat4 = S3.compose(this.ship, S3.translation(S3.tangentAtOrigin(0, -0.4 / R, 0)));
     const off = this.crumbNext * FLOATS_PER_INSTANCE;
     this.crumbData.set(m, off);
     this.crumbData.set([...hsv((this.crumbNext / 300) % 1, 0.7, 1), MATERIAL_EMISSIVE], off + 16);

@@ -7,25 +7,26 @@ import type { CaseEntry, Highlight } from "../shell/case";
 export const cases: readonly CaseEntry[] = [
   {
     id: "s3-flight",
-    title: "S³ flight",
+    title: "The 3-sphere",
     group: "Curved space",
-    blurb: "Fly straight on and come back from behind: a finite space with no edge.",
+    blurb: "S³: fly straight on and come back from behind, in a finite space with no edge.",
     mode: "fly",
     create: async () => new (await import("./s3-flight/flight-case")).S3FlightCase(),
   },
   {
     id: "s3-world",
-    title: "S³ world (inner wall)",
+    title: "A world inside the 3-sphere",
     group: "Curved space",
-    blurb: "Walk with a crowd on a ground that morphs from bowl to flat to planet.",
+    blurb: "Walk with a crowd on a sphere in S³ that morphs from bowl to flat ground to planet.",
     mode: "walk",
     create: async () => new (await import("./s3-world/world-case")).S3WorldCase(),
   },
   {
     id: "horosphere",
-    title: "H³ horosphere (walk)",
+    title: "Flat ground in hyperbolic space",
     group: "Curved space",
-    blurb: "Flat ground in hyperbolic space: a bowl that never closes.",
+    blurb:
+      "A horosphere in H³: perfectly flat underfoot, yet it curves up like a bowl that never closes.",
     mode: "walk",
     create: async () => new (await import("./ground-walk/horosphere-case")).HorosphereCase(),
   },
@@ -39,17 +40,19 @@ export const cases: readonly CaseEntry[] = [
   },
   {
     id: "torus-floor",
-    title: "3-torus floor (walk)",
+    title: "The endless floor",
     group: "Closed universes",
-    blurb: "Walk off the edge and come back at the other; overhead, the next floor.",
+    blurb:
+      "A floor in a 3-torus: walk off one edge and come back at the other; overhead, the next floor.",
     mode: "walk",
     create: async () => new (await import("./ground-walk/torus-case")).TorusFloorCase(),
   },
   {
     id: "black-hole",
-    title: "Black hole / compact star",
+    title: "Black hole",
     group: "Gravity",
-    blurb: "Orbit a black hole with a glowing disc, every light ray bent by gravity.",
+    blurb:
+      "Orbit a black hole (or a compact star) with a glowing disc, every light ray bent by gravity.",
     mode: "fly",
     create: async () => new (await import("./black-hole/bh-case")).BlackHoleCase(),
   },
@@ -63,9 +66,10 @@ export const cases: readonly CaseEntry[] = [
   },
   {
     id: "thurston",
-    title: "Nil and Sol",
+    title: "Twisted spaces",
     group: "Thurston geometries",
-    blurb: "Spaces that look different in different directions.",
+    blurb:
+      "Nil and Sol, two Thurston geometries: spaces that look different in different directions.",
     mode: "fly",
     create: async () => new (await import("./thurston/thurston-case")).ThurstonCase(),
   },
@@ -83,27 +87,32 @@ export const cases: readonly CaseEntry[] = [
 /** Extra gallery tiles: worlds opened with a notable scene or space selected. */
 export const highlights: readonly Highlight[] = [
   {
-    caseId: "s3-flight",
-    title: "Antipodal lamp",
-    blurb: "A lamp's light spreads out, then refocuses on the far side of S³.",
-    params: { scene: "lamp" },
-  },
-  {
     caseId: "closed",
-    title: "Poincaré dodecahedral space",
-    blurb: "S³ divided by 120 rotations: twelve glued pentagonal faces.",
-    params: { space: "poincare" },
+    title: "Seifert–Weber space",
+    blurb:
+      "A hyperbolic dodecahedron, opposite faces glued after a 3/10 turn; copies shrink fast with distance.",
+    params: { space: "seifert-weber" },
+    thumb: "hl-seifert-weber",
   },
   {
     caseId: "torus-floor",
     title: "Klein-bottle floor",
     blurb: "Walk far enough and you come back as your mirror image.",
     params: { space: "mirror-flip" },
+    thumb: "hl-mirror-flip",
   },
   {
     caseId: "black-hole",
     title: "Spinning black hole",
     blurb: "A fast Kerr hole: the shadow flattens on the side spinning towards you.",
     params: { spin: "0.9" },
+    thumb: "hl-spin",
+  },
+  {
+    caseId: "thurston",
+    title: "Sol",
+    blurb: "One direction stretches while another squeezes: the strangest of the eight geometries.",
+    params: { geom: "sol" },
+    thumb: "hl-sol",
   },
 ];
