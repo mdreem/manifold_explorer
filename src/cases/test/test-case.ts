@@ -1,5 +1,5 @@
 import { type About, type ControlSet, FLY } from "../../shell/controls";
-import type { Case, Gpu, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import type { Case, KnobDef, KnobValues, RenderTarget, CaseContext } from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
 
 /** The M0 smoke test: clears the screen to a colour driven by knobs and input. */
@@ -23,7 +23,7 @@ export class TestCase implements Case {
   private bias = 0;
   private rgb: [number, number, number] = [0, 0, 0];
 
-  init(_gpu: Gpu): void {}
+  init(_ctx: CaseContext): void {}
 
   update(dt: number, input: InputFrame, knobs: KnobValues): void {
     this.t += dt * (knobs.speed as number);

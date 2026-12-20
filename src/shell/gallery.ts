@@ -1,7 +1,5 @@
-import { storage } from "./storage";
+import { prefs } from "./prefs";
 import type { CaseEntry, Highlight, Tour } from "./case";
-
-const VISITED_KEY = "manifold-explorer.visited";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -50,8 +48,8 @@ export class Gallery {
 
   /** True the very first time the app is opened in this browser (no link, no visit). */
   static firstVisit(): boolean {
-    const first = storage.get(VISITED_KEY) !== "1";
-    storage.set(VISITED_KEY, "1");
+    const first = !prefs.visited.get();
+    prefs.visited.set(true);
     return first;
   }
 

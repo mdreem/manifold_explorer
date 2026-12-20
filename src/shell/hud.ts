@@ -1,11 +1,7 @@
 import { Input } from "./input";
-import { storage } from "./storage";
+import { prefs } from "./prefs";
 import { type Action, capsFor, keyLabel } from "./bindings";
 import { type About, type ControlLine, type ControlSet, MODE_LABEL } from "./controls";
-
-const HIDE_KEY = "manifold-explorer.hideHelp";
-const SEEN_KEY = "manifold-explorer.seen.";
-const DONE_KEY = "manifold-explorer.done.";
 
 /** Global keys the shell adds under every case's own lines. */
 export interface GlobalKeys {
@@ -38,7 +34,7 @@ export class Hud {
   private legendKey = "";
   private locked = false;
   private lockedFor = 0;
-  private hidden = storage.get(HIDE_KEY) === "1";
+  private hidden = prefs.hideHelp.get();
 
   constructor(
     private readonly ui: {
@@ -111,7 +107,7 @@ export class Hud {
   toggleHidden(): void {
     this.hidden = !this.hidden;
     this.ui.legend.hidden = this.hidden;
-    storage.set(HIDE_KEY, this.hidden ? "1" : "0");
+    prefs.hideHelp.set(this.hidden);
     if (this.hidden) this.notify(`Help hidden. Press ${keyLabel("KeyH")} to bring it back.`, 3);
   }
 
@@ -122,7 +118,7 @@ export class Hud {
     force = false,
     challenges: readonly { id: string; text: string }[] = [],
   ): void {
-    if (!force && storage.get(SEEN_KEY + caseId) === "1") return;
+    if (!force && prefs.seen(caseId).get()) return;
     if (document.pointerLockElement) document.exitPointerLock();
     const card = this.ui.about;
     card.replaceChildren();
@@ -143,7 +139,7 @@ export class Hud {
       box.append(el("h3", undefined, "Challenges"));
       const ul = el("ul", "challenges");
       for (const c of challenges) {
-        const done = storage.get(`${DONE_KEY}${caseId}.${c.id}`) === "1";
+        const done = prefs.done(caseId, c.id).get();
         const li = el("li", done ? "done" : undefined, c.text);
         if (done) li.setAttribute("aria-label", `Done: ${c.text}`);
         ul.append(li);
@@ -173,16 +169,16 @@ export class Hud {
   }
 
   closeAbout(caseId?: string): void {
-    if (caseId) storage.set(SEEN_KEY + caseId, "1");
+    if (caseId) prefs.seen(caseId).set(true);
     this.ui.about.hidden = true;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
   /** Marks a challenge done; true if it was not done before. */
   complete(caseId: string, id: string): boolean {
-    const key = `${DONE_KEY}${caseId}.${id}`;
-    if (storage.get(key) === "1") return false;
-    storage.set(key, "1");
+    const done = prefs.done(caseId, id);
+    if (done.get()) return false;
+    done.set(true);
     return true;
   }
 

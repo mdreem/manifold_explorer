@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { KnobDef } from "./case";
-import { decodeKnobs, decodeNumbers, encodeHash, encodeNumbers, readHash } from "./url-state";
+import {
+  decodeKnobs,
+  decodeKnobsWithPresets,
+  decodeNumbers,
+  decodePose,
+  encodeHash,
+  encodeNumbers,
+  encodePose,
+  hashFor,
+  readHash,
+} from "./url-state";
 
 const defs: KnobDef[] = [
   { kind: "number", key: "r", label: "R", min: 1, max: 10, default: 2 },
@@ -44,5 +54,55 @@ describe("poses in links", () => {
   it("write shell state after the knobs", () => {
     const h = encodeHash("demo", defs, { r: 3, fog: true, scene: "a", c: "#000000" }, { map: "1" });
     expect(h).toBe("#case=demo&r=3&map=1");
+  });
+});
+
+describe("pose tags", () => {
+  it("round-trips a tagged pose and refuses other versions", () => {
+    const t = encodePose(3, "1_-2.5_3");
+    expect(decodePose(t, 3)).toBe("1_-2.5_3");
+    expect(decodePose(t, 2)).toBeUndefined();
+  });
+  it("reads untagged poses from older links as version 1", () => {
+    expect(decodePose("1_2_3", 1)).toBe("1_2_3");
+    expect(decodePose("1_2_3", 2)).toBeUndefined();
+  });
+});
+
+describe("hashFor", () => {
+  const defs: KnobDef[] = [
+    {
+      kind: "select",
+      key: "scene",
+      label: "Scene",
+      options: { A: "a", B: "b" },
+      default: "a",
+      presets: { b: { R: 7 } },
+    },
+    { kind: "number", key: "R", label: "R", min: 1, max: 20, default: 10 },
+  ];
+  it("writes map only when it differs from the case's default, and the pose last", () => {
+    const h = hashFor({
+      caseId: "c",
+      defs,
+      values: { scene: "b", R: 10 },
+      mapOn: true,
+      mapOnStart: false,
+      pose: encodePose(1, "1_2"),
+    });
+    expect(h).toBe("#case=c&scene=b&map=1&at=p1_1_2");
+    const p = readHash(h);
+    expect(decodeKnobs(p, defs)).toEqual({ scene: "b", R: 10 });
+    expect(decodePose(p.get("at")!, 1)).toBe("1_2");
+  });
+  it("applies a link's presets, then its own values", () => {
+    expect(decodeKnobsWithPresets(new URLSearchParams("scene=b"), defs)).toEqual({
+      scene: "b",
+      R: 7,
+    });
+    expect(decodeKnobsWithPresets(new URLSearchParams("scene=b&R=3"), defs)).toEqual({
+      scene: "b",
+      R: 3,
+    });
   });
 });

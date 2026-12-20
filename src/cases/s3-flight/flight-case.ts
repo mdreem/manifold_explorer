@@ -5,10 +5,10 @@ import * as S3 from "../../math/s3";
 import type {
   Case,
   DiagramContext,
-  Gpu,
   KnobDef,
   KnobValues,
   RenderTarget,
+  CaseContext,
 } from "../../shell/case";
 import { drawFlightDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
@@ -224,7 +224,6 @@ export class S3FlightCase implements Case {
       step: 50,
       default: 800,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
     { kind: "button", key: "export", label: "Export view for gr_raytracer", dev: true },
   ];
   readonly about: About = {
@@ -267,7 +266,8 @@ export class S3FlightCase implements Case {
   private meshScaleKey = "";
   private pendingExport = false;
 
-  init(gpu: Gpu): void {
+  init(ctx: CaseContext): void {
+    const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
     this.shipInstances = this.renderer.createInstances(1);
     this.crumbs = this.renderer.createInstances(TRAIL_CAPACITY);
@@ -307,6 +307,11 @@ export class S3FlightCase implements Case {
     }
   }
 
+  /** Back to start (R). */
+  reset(): void {
+    this.resetShip();
+  }
+
   private resetShip(): void {
     this.ship = this.scene!.start;
     this.velocity = [0, 0, 0];
@@ -327,7 +332,6 @@ export class S3FlightCase implements Case {
   }
 
   onButton(key: string): void {
-    if (key === "reset") this.resetShip();
     if (key === "export") this.pendingExport = true;
   }
 
@@ -393,6 +397,8 @@ export class S3FlightCase implements Case {
   events(): string[] {
     return this.news.splice(0);
   }
+
+  readonly poseVersion = 1;
 
   getPose(): string {
     return encodeNumbers(this.ship);

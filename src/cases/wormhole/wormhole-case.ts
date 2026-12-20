@@ -11,6 +11,7 @@ import type {
   KnobDef,
   KnobValues,
   RenderTarget,
+  CaseContext,
 } from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
 import { drawWormholeDiagram } from "./diagram";
@@ -140,7 +141,6 @@ export class WormholeCase implements Case {
       step: 0.1,
       default: 1,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
   ];
   readonly about: About = {
     title: "Wormhole",
@@ -173,7 +173,8 @@ export class WormholeCase implements Case {
   private trail: { l: number; n: Vec3 }[] = [];
   private trailClock = 0;
 
-  async init(gpu: Gpu): Promise<void> {
+  async init(ctx: CaseContext): Promise<void> {
+    const gpu = ctx.gpu;
     this.gpu = gpu;
     const device = gpu.device;
     this.uniforms = device.createBuffer({
@@ -232,7 +233,7 @@ export class WormholeCase implements Case {
   }
 
   /** Six throat radii out in the upper universe, looking at the throat. */
-  private reset(): void {
+  reset(): void {
     const rho = this.k.rho as number;
     const n: Vec3 = [1, 0, 0];
     const back: Vec3 = [1, 0, 0];
@@ -286,6 +287,8 @@ export class WormholeCase implements Case {
     );
   }
 
+  readonly poseVersion = 1;
+
   getPose(): string {
     const { l, n, axes } = this.ship;
     return encodeNumbers([l, ...n, ...axes.flat()]);
@@ -301,10 +304,6 @@ export class WormholeCase implements Case {
     this.velocity = [0, 0, 0];
     this.side = xs[0] >= 0 ? 1 : -1;
     return true;
-  }
-
-  onButton(key: string): void {
-    if (key === "reset") this.reset();
   }
 
   update(dt: number, input: InputFrame, k: KnobValues): void {

@@ -75,11 +75,21 @@ export interface DiagramContext {
   readonly height: number;
 }
 
+/** What the shell hands a case at `init`, instead of ambient singletons (dependency injection). */
+export interface CaseContext {
+  readonly gpu: Gpu;
+  /** The viewer's settings; read them live, they can change while the case runs. */
+  readonly settings: { readonly reduceMotion: boolean };
+}
+
 /**
  * A case is a self-contained realtime world (a vertical slice): its own simulation,
  * camera model, shaders and knobs. The shell calls exactly these methods, once per frame.
+ *
+ * Everything else a case can do is an optional role (capability) interface below, which the
+ * shell detects with the `has…` guards: a case implements only the roles that make sense.
  */
-export interface Case {
+export interface CaseCore {
   readonly knobs: readonly KnobDef[];
   /** Intro card and "About this world" text. */
   readonly about: About;
@@ -88,40 +98,84 @@ export interface Case {
    * The shell adds the global keys (map, reset, help, about, Esc) itself.
    */
   controls(): ControlSet;
-  init(gpu: Gpu): void | Promise<void>;
+  init(ctx: CaseContext): void | Promise<void>;
   /** `dt` is the real frame time in seconds; cases run their own fixed-step simulation. */
   update(dt: number, input: InputFrame, knobs: KnobValues): void;
   render(encoder: GPUCommandEncoder, target: RenderTarget): void;
-  /** Puts the camera at the case's fixed benchmark view, so fps numbers are comparable. */
-  benchmark?(): void;
-  /** A button knob was pressed. A button with key "reset" is also pressed by the R key. */
+  /** A button knob was pressed. */
   onButton?(key: string): void;
+  /**
+   * Frees GPU objects. May be called while `init` is still running (a later switch won):
+   * `init` must then not leave anything behind.
+   */
+  dispose(): void;
+}
+
+/** Role: "Back to start". The shell adds the panel button and the R key. */
+export interface Resettable {
+  reset(): void;
+}
+
+/** Role: a fixed benchmark view (B), so fps numbers are comparable. */
+export interface Benchmarkable {
+  benchmark(): void;
+}
+
+/** Role: a Canvas2D map inset (M). */
+export interface Mapped {
+  /**
+   * Draws the inset: what is going on, with geodesics as circles and lines, from the case's
+   * current state. Called at about 30 Hz; must be cheap.
+   */
+  diagram(d: DiagramContext): void;
   /** Open the map when this case starts (it explains this case better than the view). */
   readonly mapOnStart?: boolean;
+}
+
+/** Role: tells the viewer what is going on. Every member is optional. */
+export interface Narrating {
   /**
-   * A one-line live readout of where you are ("2.1 m from the start · flown 0.37 × 2πR").
-   * Called every frame; must be cheap.
+   * A short live readout of where you are ("flown 0.37 × 2πR"). Called every frame; must be
+   * cheap.
    */
   status?(): string;
   /** Things that just happened ("You passed your antipode"); drained once per frame. */
   events?(): string[];
   /** Small goals listed in the About card and ticked off when reached (experiments). */
-  readonly challenges?: readonly { id: string; text: string }[];
+  readonly challenges?: readonly Challenge[];
   /** Ids of challenges reached since the last call; drained once per frame. */
   achieved?(): string[];
-  /**
-   * The camera pose as a compact string for a link (a memento), and back. `setPose` is called
-   * after the first update, once the world is built, and returns false for a bad string.
-   */
-  getPose?(): string;
-  setPose?(pose: string): boolean;
-  /**
-   * Draws the optional diagram inset (toggled with M): what is going on, with geodesics as
-   * circles and lines, from the case's current state. Called at about 30 Hz; must be cheap.
-   */
-  diagram?(d: DiagramContext): void;
-  dispose(): void;
+  /** The challenge to show in the objective chip now, if it is not just the first open one. */
+  objective?(): string | undefined;
 }
+
+export interface Challenge {
+  readonly id: string;
+  readonly text: string;
+}
+
+/**
+ * Role: the camera pose as a compact string for a link (a memento), and back. `setPose` is
+ * called right after the first update, once the world is built, and returns false for a bad
+ * string. Bump `poseVersion` when the layout changes; old links then start fresh.
+ */
+export interface Posable {
+  readonly poseVersion: number;
+  getPose(): string;
+  setPose(pose: string): boolean;
+}
+
+export type Case = CaseCore & Partial<Resettable & Benchmarkable & Mapped & Posable> & Narrating;
+
+export const isResettable = (c: Case): c is Case & Resettable => typeof c.reset === "function";
+export const isBenchmarkable = (c: Case): c is Case & Benchmarkable =>
+  typeof c.benchmark === "function";
+export const isMapped = (c: Case): c is Case & Mapped => typeof c.diagram === "function";
+export const isPosable = (c: Case): c is Case & Posable =>
+  typeof c.getPose === "function" && typeof c.setPose === "function";
+
+/** The knob key every case uses for its render-resolution scale (Quality folder). */
+export const RENDER_SCALE_KEY = "renderScale";
 
 export interface CaseEntry {
   readonly id: string;
