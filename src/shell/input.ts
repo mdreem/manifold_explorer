@@ -13,6 +13,9 @@ export interface InputFrame {
 }
 
 const MOUSE_RADIANS_PER_PIXEL = 0.0025;
+const TOUCH_RADIANS_PER_PIXEL = 0.005;
+/** Pixels from the stick's centre for full speed. */
+const STICK_RADIUS = 60;
 const KEY_LOOK_RADIANS_PER_SECOND = 1.6;
 const PAD_LOOK_RADIANS_PER_SECOND = 2.2;
 const DEADZONE = 0.15;
@@ -53,6 +56,13 @@ export class Input {
   private mouseDx = 0;
   private mouseDy = 0;
   private locked = false;
+  /** Touch: a virtual stick (left half of the screen) and drag-to-look (right half). */
+  private stick?: { id: number; x0: number; y0: number; x: number; y: number; el: HTMLElement };
+  private lookTouch?: { id: number; x: number; y: number };
+  private touchDx = 0;
+  private touchDy = 0;
+  private touchUp = 0;
+  private touchButtons?: HTMLElement;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener("keydown", this.onKeyDown);
@@ -62,6 +72,103 @@ export class Input {
     canvas.addEventListener("click", this.onClick);
     document.addEventListener("pointerlockchange", this.onLockChange);
     document.addEventListener("mousemove", this.onMouseMove);
+    canvas.addEventListener("pointerdown", this.onPointerDown);
+    canvas.addEventListener("pointermove", this.onPointerMove);
+    canvas.addEventListener("pointerup", this.onPointerUp);
+    canvas.addEventListener("pointercancel", this.onPointerUp);
+    if (matchMedia("(pointer: coarse)").matches) this.showTouchButtons();
+  }
+
+  /** True on a touch-first device: there is no keyboard or mouse to rely on. */
+  static get touchFirst(): boolean {
+    return matchMedia("(pointer: coarse)").matches;
+  }
+
+  private onPointerDown = (e: PointerEvent): void => {
+    if (e.pointerType !== "touch") return;
+    e.preventDefault();
+    this.showTouchButtons();
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Capture is a nicety (moves outside the canvas keep counting); carry on without it.
+    }
+    if (e.clientX < window.innerWidth / 2 && !this.stick) {
+      const el = document.createElement("div");
+      el.className = "touch-stick";
+      el.style.left = `${e.clientX}px`;
+      el.style.top = `${e.clientY}px`;
+      document.body.append(el);
+      this.stick = {
+        id: e.pointerId,
+        x0: e.clientX,
+        y0: e.clientY,
+        x: e.clientX,
+        y: e.clientY,
+        el,
+      };
+    } else if (!this.lookTouch) {
+      this.lookTouch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    }
+  };
+  private onPointerMove = (e: PointerEvent): void => {
+    if (this.stick?.id === e.pointerId) {
+      this.stick.x = e.clientX;
+      this.stick.y = e.clientY;
+      const [dx, dy] = this.stickOffset();
+      this.stick.el.style.setProperty("--dx", `${50 + 50 * dx}%`);
+      this.stick.el.style.setProperty("--dy", `${50 + 50 * dy}%`);
+    } else if (this.lookTouch?.id === e.pointerId) {
+      this.touchDx += e.clientX - this.lookTouch.x;
+      this.touchDy += e.clientY - this.lookTouch.y;
+      this.lookTouch.x = e.clientX;
+      this.lookTouch.y = e.clientY;
+    }
+  };
+  private onPointerUp = (e: PointerEvent): void => {
+    if (this.stick?.id === e.pointerId) {
+      this.stick.el.remove();
+      this.stick = undefined;
+    }
+    if (this.lookTouch?.id === e.pointerId) this.lookTouch = undefined;
+  };
+
+  /** Stick deflection in -1..1 (x right, y down), clamped to the stick's circle. */
+  private stickOffset(): [number, number] {
+    if (!this.stick) return [0, 0];
+    let dx = (this.stick.x - this.stick.x0) / STICK_RADIUS;
+    let dy = (this.stick.y - this.stick.y0) / STICK_RADIUS;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) [dx, dy] = [dx / len, dy / len];
+    return [dx, dy];
+  }
+
+  /** Up / down (jump) buttons for touch screens, created on first need. */
+  private showTouchButtons(): void {
+    if (this.touchButtons) return;
+    const box = document.createElement("div");
+    box.id = "touch-buttons";
+    const button = (label: string, title: string, dir: number): void => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        this.touchUp = dir;
+      });
+      const release = (): void => {
+        if (this.touchUp === dir) this.touchUp = 0;
+      };
+      b.addEventListener("pointerup", release);
+      b.addEventListener("pointercancel", release);
+      b.addEventListener("pointerleave", release);
+      box.append(b);
+    };
+    button("▲", "Up / jump", 1);
+    button("▼", "Down", -1);
+    document.body.append(box);
+    this.touchButtons = box;
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -99,7 +206,7 @@ export class Input {
   private onClick = (): void => {
     // Clicking the view hands the keyboard back to it, away from a focused panel control.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    if (!this.locked) void this.canvas.requestPointerLock?.();
+    if (!this.locked && !Input.touchFirst) void this.canvas.requestPointerLock?.();
   };
   private onLockChange = (): void => {
     this.locked = document.pointerLockElement === this.canvas;
@@ -128,6 +235,14 @@ export class Input {
     let pitch = -this.mouseDy * MOUSE_RADIANS_PER_PIXEL + this.axis("lookDown", "lookUp") * keyLook;
     let roll = this.axis("rollLeft", "rollRight") * keyLook;
     let boost = this.down("boost");
+    const [sx, sy] = this.stickOffset();
+    right += sx;
+    forward -= sy;
+    up += this.touchUp;
+    yaw += this.touchDx * TOUCH_RADIANS_PER_PIXEL;
+    pitch -= this.touchDy * TOUCH_RADIANS_PER_PIXEL;
+    this.touchDx = 0;
+    this.touchDy = 0;
 
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {
@@ -165,5 +280,11 @@ export class Input {
     this.canvas.removeEventListener("click", this.onClick);
     document.removeEventListener("pointerlockchange", this.onLockChange);
     document.removeEventListener("mousemove", this.onMouseMove);
+    this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.canvas.removeEventListener("pointermove", this.onPointerMove);
+    this.canvas.removeEventListener("pointerup", this.onPointerUp);
+    this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.stick?.el.remove();
+    this.touchButtons?.remove();
   }
 }

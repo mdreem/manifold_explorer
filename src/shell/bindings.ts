@@ -24,6 +24,7 @@ export const BINDINGS = {
   hideHelp: ["KeyH"],
   about: ["KeyI"],
   copyLink: ["KeyL"],
+  gallery: ["KeyG"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Action = keyof typeof BINDINGS;
@@ -37,6 +38,7 @@ export const TRIGGERS = [
   "hideHelp",
   "about",
   "copyLink",
+  "gallery",
 ] as const satisfies readonly Action[];
 export type Trigger = (typeof TRIGGERS)[number];
 

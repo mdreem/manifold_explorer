@@ -26,14 +26,17 @@ export class KnobPanel {
       onButton: (key: string) => void;
       onAbout: () => void;
       onCopyLink: () => void;
+      onGallery: () => void;
       onBenchmark?: () => void;
       onDiagram?: () => void;
       /** The "Show frame rate" developer toggle; `showFps` is its current state. */
       onFps: (on: boolean) => void;
       showFps: boolean;
+      /** Start folded to the title bar (narrow screens). */
+      collapsed?: boolean;
     },
   ) {
-    this.pane = new Pane({ container, title });
+    this.pane = new Pane({ container, title, expanded: !handlers.collapsed });
     // After picking from a dropdown, give the keyboard back to the view, so W/A/S/D fly
     // instead of choosing an entry by its first letter.
     container.addEventListener("change", () => {
@@ -43,6 +46,7 @@ export class KnobPanel {
     this.pane
       .addBinding(caseHolder, "case", { label: "World", options: caseOptions })
       .on("change", (e) => handlers.onCase(e.value));
+    this.pane.addButton({ title: "Choose a world… (G)" }).on("click", handlers.onGallery);
     this.pane.addButton({ title: "About this world (I)" }).on("click", handlers.onAbout);
     if (handlers.onDiagram) {
       this.pane.addButton({ title: "Map (M)" }).on("click", handlers.onDiagram);

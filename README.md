@@ -52,6 +52,13 @@ npm run build      # static site in dist/
 
 Needs a browser with WebGPU: current Chrome or Edge, Safari 26+, Firefox 141+ on Windows.
 
+**Worlds:** G (or "Choose a world…") opens a gallery of every world, grouped by subject, with
+highlights that open a notable scene directly (the antipodal lamp, the Poincaré space, the
+Klein-bottle floor, a spinning hole). A first visit without a link starts there.
+
+**Touch:** drag on the left half of the screen to move, on the right half to look; ▲ and ▼ go
+up and down (or jump). On narrow screens the panel starts folded.
+
 **Controls:** each world opens with a short card on what you are looking at and things to try
 (I brings it back). The legend at the top left lists the keys for the current mode (flying,
 walking, ship) and is generated from the action map in `src/shell/bindings.ts`, so it always

@@ -1,0 +1,113 @@
+import type { CaseEntry, Highlight } from "./case";
+
+const VISITED_KEY = "manifold-explorer.visited";
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+/** A gallery tile, either a whole world or a highlight inside one. */
+interface Tile {
+  caseId: string;
+  title: string;
+  blurb: string;
+  mode: "fly" | "walk";
+  params: Record<string, string>;
+  group: string;
+  highlight: boolean;
+}
+
+/**
+ * The world picker: a grid of tiles with a picture, a plain-language name and a one-line
+ * hook, grouped by subject, with Fly / Walk badges. Highlights open a world with a notable
+ * scene or space already selected.
+ */
+export class Gallery {
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly cases: readonly CaseEntry[],
+    private readonly highlights: readonly Highlight[],
+    private readonly onPick: (caseId: string, params: Record<string, string>) => void,
+  ) {
+    root.addEventListener("click", (e) => {
+      if (e.target === root) this.close();
+    });
+    root.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") this.close();
+    });
+  }
+
+  /** True the very first time the app is opened in this browser (no link, no visit). */
+  static firstVisit(): boolean {
+    const first = localStorage.getItem(VISITED_KEY) !== "1";
+    localStorage.setItem(VISITED_KEY, "1");
+    return first;
+  }
+
+  get isOpen(): boolean {
+    return !this.root.hidden;
+  }
+
+  open(currentId: string, dev: boolean): void {
+    const tiles: Tile[] = [];
+    for (const c of this.cases) {
+      if (c.dev && !dev) continue;
+      tiles.push({ ...c, caseId: c.id, params: {}, highlight: false });
+      for (const h of this.highlights) {
+        if (h.caseId === c.id) tiles.push({ ...h, mode: c.mode, group: c.group, highlight: true });
+      }
+    }
+    const box = el("div", "gallery-box");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-label", "Choose a world");
+    const head = el("div", "gallery-head");
+    head.append(el("h2", undefined, "Choose a world"));
+    const close = el("button", "gallery-close", "×");
+    close.setAttribute("aria-label", "Close");
+    close.addEventListener("click", () => this.close());
+    head.append(close);
+    box.append(head);
+    let first: HTMLButtonElement | undefined;
+    const groups = [...new Set(tiles.map((t) => t.group))];
+    for (const g of groups) {
+      box.append(el("h3", undefined, g));
+      const grid = el("div", "gallery-grid");
+      for (const t of tiles.filter((x) => x.group === g)) {
+        const b = el("button", "tile");
+        if (t.caseId === currentId && !t.highlight) b.classList.add("current");
+        if (t.highlight) b.classList.add("highlight");
+        const img = el("img");
+        img.src = `${import.meta.env.BASE_URL}thumbs/${t.caseId}.jpg`;
+        img.alt = "";
+        img.loading = "lazy";
+        const badge = el("span", "badge", t.mode === "fly" ? "Fly" : "Walk");
+        const name = el("span", "tile-title", t.title);
+        const blurb = el("span", "tile-blurb", t.blurb);
+        b.append(img, badge, name, blurb);
+        b.addEventListener("click", () => {
+          this.close();
+          this.onPick(t.caseId, t.params);
+        });
+        grid.append(b);
+        first ??= b;
+      }
+      box.append(grid);
+    }
+    this.root.replaceChildren(box);
+    this.root.hidden = false;
+    (box.querySelector<HTMLButtonElement>(".tile.current") ?? first)?.focus();
+  }
+
+  close(): void {
+    this.root.hidden = true;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+}

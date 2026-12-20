@@ -1,4 +1,5 @@
-import type { Case, CaseEntry, KnobValues } from "./case";
+import type { Case, CaseEntry, Highlight, KnobValues } from "./case";
+import { Gallery } from "./gallery";
 import { FpsOverlay } from "./fps";
 import { GpuSurface } from "./gpu";
 import { loadKeyboardLayout } from "./bindings";
@@ -36,6 +37,7 @@ export class App {
   private readonly input: Input;
   private readonly fps: FpsOverlay;
   private readonly hud: Hud;
+  private readonly gallery: Gallery;
   private diagramOn = false;
   /** A camera pose from the link, applied after the case's first update has built its world. */
   private pendingPose?: string;
@@ -45,6 +47,7 @@ export class App {
   constructor(
     private readonly gpu: GpuSurface,
     private readonly cases: readonly CaseEntry[],
+    highlights: readonly Highlight[],
     private readonly ui: {
       canvas: HTMLCanvasElement;
       panel: HTMLElement;
@@ -55,8 +58,10 @@ export class App {
       loading: HTMLElement;
       notice: HTMLElement;
       status: HTMLElement;
+      gallery: HTMLElement;
     },
   ) {
+    this.gallery = new Gallery(ui.gallery, cases, highlights, (id, p) => this.openTile(id, p));
     ui.diagram.addEventListener("click", () => ui.diagram.classList.toggle("large"));
     this.input = new Input(ui.canvas);
     this.hud = new Hud(ui, () => this.input.requestLock());
@@ -68,7 +73,17 @@ export class App {
 
   async start(): Promise<void> {
     const params = readHash(location.hash);
-    await this.switchTo(this.resolveId(params.get("case")), params);
+    const firstVisit = Gallery.firstVisit() && !params.has("case");
+    await this.switchTo(this.resolveId(params.get("case")), params, false, firstVisit);
+    if (Input.touchFirst) {
+      this.notify(
+        "Touch: drag on the left half to move, on the right half to look; ▲ ▼ go up and down. " +
+          "A keyboard and mouse work best.",
+        9,
+      );
+    }
+    // A first-time visitor without a link starts at the gallery, over the default world.
+    if (firstVisit && this.running) this.gallery.open(this.running.entry.id, devMode());
     // A pasted or edited link (hash change without reload) switches to the state it describes;
     // a link to the case already running only changes its knobs.
     window.addEventListener("hashchange", () => {
@@ -92,7 +107,20 @@ export class App {
    * Builds the new case while the old one keeps running, then swaps them. If a later switch
    * was requested meanwhile, this one is dropped; if the new case fails, the old one stays.
    */
-  private async switchTo(id: string, params?: URLSearchParams, push = false): Promise<void> {
+  /** Opens a gallery tile: its world with the tile's knobs and the presets they imply. */
+  private openTile(id: string, tileParams: Record<string, string>): void {
+    const r = this.running;
+    if (r && r.entry.id === id && Object.keys(tileParams).length === 0) return;
+    void this.switchTo(id, new URLSearchParams(tileParams), true, false, true);
+  }
+
+  private async switchTo(
+    id: string,
+    params?: URLSearchParams,
+    push = false,
+    skipAbout = false,
+    applyPresets = false,
+  ): Promise<void> {
     const entry = this.cases.find((c) => c.id === id);
     if (!entry) return;
     const gen = ++this.generation;
@@ -103,6 +131,17 @@ export class App {
       const values = params
         ? decodeKnobs(params, instance.knobs)
         : { ...decodeKnobs(new URLSearchParams(), instance.knobs), ...this.remembered.get(id) };
+      if (applyPresets && params) {
+        // As if the tile's choices were picked in the panel: their presets apply, then the
+        // tile's own values win.
+        const explicit = decodeKnobs(params, instance.knobs);
+        for (const k of instance.knobs) {
+          if (k.kind === "select" && k.presets && params.has(k.key)) {
+            Object.assign(values, k.presets[values[k.key] as string] ?? {});
+          }
+        }
+        for (const key of params.keys()) if (key in explicit) values[key] = explicit[key];
+      }
       await instance.init(this.gpu);
       if (gen !== this.generation) {
         instance.dispose();
@@ -124,7 +163,7 @@ export class App {
       this.hud.setStatus("");
       this.writeUrl(push);
       this.showLoading();
-      this.hud.showAbout(entry.id, instance.about);
+      if (!skipAbout) this.hud.showAbout(entry.id, instance.about);
     } catch (e) {
       instance?.dispose();
       if (gen !== this.generation) return;
@@ -158,6 +197,7 @@ export class App {
         onButton: (key) => instance.onButton?.(key),
         onAbout: () => this.hud.showAbout(entry.id, instance.about, true),
         onCopyLink: () => this.copyLink(),
+        onGallery: () => this.gallery.open(entry.id, devMode()),
         onDiagram: instance.diagram ? () => this.toggleDiagram() : undefined,
         onBenchmark: instance.benchmark ? () => this.startBenchmark(instance) : undefined,
         onFps: (on) => {
@@ -166,6 +206,7 @@ export class App {
           localStorage.setItem(FPS_STORAGE_KEY, on ? "1" : "0");
         },
         showFps: this.showFps,
+        collapsed: window.innerWidth < 700,
       },
     );
   }
@@ -260,6 +301,10 @@ export class App {
     }
     if (r && act.has("reset") && hasReset(r.instance)) r.instance.onButton?.("reset");
     if (act.has("copyLink")) this.copyLink();
+    if (r && act.has("gallery")) {
+      if (this.gallery.isOpen) this.gallery.close();
+      else this.gallery.open(r.entry.id, devMode());
+    }
     if (this.hud.aboutOpen && input.move.some((v) => v !== 0)) this.hud.closeAbout(r?.entry.id);
     if (r && act.has("benchmark") && r.instance.benchmark) {
       this.startBenchmark(r.instance);

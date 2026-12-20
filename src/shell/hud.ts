@@ -79,6 +79,7 @@ export class Hud {
     const global: { actions: Action[]; label: string }[] = [];
     if (globals.map) global.push({ actions: ["map"], label: "map" });
     if (globals.reset) global.push({ actions: ["reset"], label: "back to start" });
+    global.push({ actions: ["gallery"], label: "choose another world" });
     global.push({ actions: ["copyLink"], label: "copy a link to this view" });
     global.push({ actions: ["about"], label: "about this world" });
     global.push({ actions: ["hideHelp"], label: "hide this help" });

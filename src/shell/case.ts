@@ -122,6 +122,12 @@ export interface Case {
 export interface CaseEntry {
   readonly id: string;
   readonly title: string;
+  /** Gallery section, e.g. "Curved space". */
+  readonly group: string;
+  /** One plain-language line for the gallery tile. */
+  readonly blurb: string;
+  /** How you move there, shown as a badge. */
+  readonly mode: "fly" | "walk";
   readonly create: () => Case;
   /** Developer-only case (e.g. the test pattern): listed only with `?dev` in the URL. */
   readonly dev?: boolean;
@@ -131,4 +137,13 @@ export function knobDefaults(knobs: readonly KnobDef[]): KnobValues {
   const values: KnobValues = {};
   for (const k of knobs) if (k.kind !== "button") values[k.key] = k.default;
   return values;
+}
+
+/** A gallery tile that opens a case with some knobs set: a notable scene or space. */
+export interface Highlight {
+  readonly caseId: string;
+  readonly title: string;
+  readonly blurb: string;
+  /** Knob values (and shell params) as in a link: key -> value. */
+  readonly params: Record<string, string>;
 }

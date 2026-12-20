@@ -1,4 +1,4 @@
-import { cases } from "./cases";
+import { cases, highlights } from "./cases";
 import { App } from "./shell/app";
 import { GpuSurface, NoWebGpuError } from "./shell/gpu";
 
@@ -22,7 +22,7 @@ async function main(): Promise<void> {
         );
       }
     });
-    await new App(gpu, cases, {
+    await new App(gpu, cases, highlights, {
       canvas,
       panel: byId("panel"),
       fps: byId("fps"),
@@ -32,6 +32,7 @@ async function main(): Promise<void> {
       loading: byId("loading"),
       notice: byId("notice"),
       status: byId("status"),
+      gallery: byId("gallery"),
     }).start();
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
