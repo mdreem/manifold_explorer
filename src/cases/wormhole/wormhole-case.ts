@@ -43,7 +43,7 @@ export class WormholeCase implements Case {
     {
       kind: "select",
       key: "shape",
-      hint: "Ellis: the simplest throat. Interstellar: a longer throat with mass outside it, as built for the film.",
+      hint: "Ellis: the simplest throat, set by its radius alone. Interstellar: a longer throat with mass outside it, as built for the film; it adds the throat length and lensing mass knobs.",
       primary: true,
       label: "Wormhole",
       options: { "Ellis (r² = ρ² + ℓ²)": "ellis", "Interstellar (Dneg)": "dneg" },
