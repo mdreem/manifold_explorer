@@ -16,10 +16,10 @@ import {
 import type {
   Case,
   DiagramContext,
-  Gpu,
   KnobDef,
   KnobValues,
   RenderTarget,
+  CaseContext,
 } from "../../shell/case";
 import { drawClosedDiagram } from "./diagram";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
@@ -238,7 +238,6 @@ export class ClosedCase implements Case {
       step: 0.05,
       default: 1,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
   ];
   readonly about: About = {
     title: "Closed universes",
@@ -270,7 +269,8 @@ export class ClosedCase implements Case {
   /** Distance from the domain's centre to its nearest face, in model units. */
   private inradius = 1;
 
-  init(gpu: Gpu): void {
+  init(ctx: CaseContext): void {
+    const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
   }
 
@@ -353,6 +353,11 @@ export class ClosedCase implements Case {
   }
 
   /** Start behind the domain's centre, looking at it, so the hub of the lattice is in view. */
+  /** Back to start (R). */
+  reset(): void {
+    this.resetCamera();
+  }
+
   private resetCamera(): void {
     const space = this.quotient!.space;
     const d = this.inradius;
@@ -387,6 +392,8 @@ export class ClosedCase implements Case {
     return this.news.splice(0);
   }
 
+  readonly poseVersion = 1;
+
   getPose(): string {
     return encodeNumbers(this.camera);
   }
@@ -394,16 +401,11 @@ export class ClosedCase implements Case {
   setPose(pose: string): boolean {
     const xs = decodeNumbers(pose, 16);
     if (!xs || !this.quotient) return false;
-    this.camera = wrap(
-      this.quotient,
-      this.quotient.space.reorthonormalize(Float64Array.from(xs)),
-    ).frame;
+    const frame = this.quotient.space.reorthonormalize(Float64Array.from(xs));
+    if (!frame.every(Number.isFinite)) return false;
+    this.camera = wrap(this.quotient, frame).frame;
     this.velocity = [0, 0, 0];
     return true;
-  }
-
-  onButton(key: string): void {
-    if (key === "reset") this.resetCamera();
   }
 
   update(dt: number, input: InputFrame, k: KnobValues): void {

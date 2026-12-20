@@ -1,0 +1,31 @@
+// Black-body colour and relativistic shifts of light, shared by the ray tracers. The shader
+// that includes this declares `blackbody: array<vec4f>`, the table of src/bh/blackbody.ts.
+//
+// Light from a black body at temperature T, shifted in frequency by g = ν_seen / ν_emitted
+// (Doppler, gravitational, or both), is black-body light at g·T: one table covers colour and
+// brightness together, including relativistic beaming (bolometric brightness ∝ g⁴).
+
+const BB_MIN_T = 500.0;
+const BB_MAX_T = 100000.0;
+
+// Linear sRGB of black-body light at t kelvin. Past the table's ends the visible light
+// follows Wien's tail below (∝ e^(−hc/λkT) at λ ≈ 550 nm) and Rayleigh–Jeans above (∝ T).
+fn bb(t: f32) -> vec3f {
+  let tc = clamp(t, BB_MIN_T, BB_MAX_T);
+  let u = (log(tc) - log(BB_MIN_T)) / (log(BB_MAX_T) - log(BB_MIN_T)) * 255.0;
+  let i = u32(floor(u));
+  let j = min(i + 1u, 255u);
+  var c = mix(blackbody[i].rgb, blackbody[j].rgb, u - f32(i));
+  if (t < BB_MIN_T) {
+    c *= exp(-26160.0 * (1.0 / max(t, 1.0) - 1.0 / BB_MIN_T));
+  } else if (t > BB_MAX_T) {
+    c *= t / BB_MAX_T;
+  }
+  return c;
+}
+
+// A colour shifted by g as if it were thermal light of about 6500 K: the identity at g = 1,
+// redder and dimmer below, bluer and much brighter above. For skies painted in plain RGB.
+fn shift_rgb(c: vec3f, g: f32) -> vec3f {
+  return c * bb(6500.0 * g) / max(bb(6500.0), vec3f(1e-6));
+}

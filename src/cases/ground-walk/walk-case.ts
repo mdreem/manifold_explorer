@@ -1,4 +1,3 @@
-import { settings } from "../../shell/settings";
 import { FLY_SPEED_KNOB, RUN_BOOST, easeVelocity, flyTarget } from "../../shell/motion";
 import { applyLook } from "../s3-flight/flight-step";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
@@ -29,10 +28,10 @@ import {
 import type {
   Case,
   DiagramContext,
-  Gpu,
   KnobDef,
   KnobValues,
   RenderTarget,
+  CaseContext,
 } from "../../shell/case";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
@@ -180,7 +179,6 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
       step: 0.05,
       default: 1,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
   ];
 }
 
@@ -226,19 +224,23 @@ export abstract class GroundWalkCase implements Case {
     const R = w.unit;
     let f = applyLook(this.flightFrame as S3.S3Isometry, input.look) as Mat4;
     const target = flyTarget(input, k.flySpeed as number);
+    let landed: { frame: Mat4; h: number } | undefined;
     this.sim.advance(dt, (h) => {
+      if (landed) return;
       easeVelocity(this.flightVel, target, h);
       const [vr, vu, vf] = this.flightVel;
       f = multiply(f, space.translation((vr * h) / R, (vu * h) / R, (-vf * h) / R));
       f = multiply(w.surface.wrap(f), f);
       stepCrowd(ground, this.agents, [], { R, personal: 1.2 }, h, this.rnd);
       this.playerHair.step(h, 0.6 * this.flightVel[2], 0.6 * this.flightVel[0], 0);
+      // Touching the ground from above lands. Checked every step, so a fast dive cannot
+      // pass through the floor between two frames.
+      const s = w.surface.settle(f);
+      if (s.h <= 0 && s.h > -0.5 / R && this.flightVel[1] <= 0.5) landed = s;
     });
     this.flightFrame = space.reorthonormalize(f);
-    // Touching the ground from above lands.
-    const settled = w.surface.settle(this.flightFrame);
-    if (settled.h <= 0 && settled.h > -0.5 / R && this.flightVel[1] <= 0.5) {
-      this.player = { frame: settled.frame, h: 0 };
+    if (landed) {
+      this.player = { frame: landed.frame, h: 0 };
       this.heightM = 0;
       this.vh = 0;
       this.flying = false;
@@ -249,6 +251,7 @@ export abstract class GroundWalkCase implements Case {
   protected abstract setup(k: KnobValues): WorldSetup;
 
   protected k: KnobValues = {};
+  private ctx?: CaseContext;
   private renderer?: CurvedRenderer;
   private world?: WorldSetup;
   private ground?: FrameGround;
@@ -269,7 +272,9 @@ export abstract class GroundWalkCase implements Case {
   private readonly playerHair = new HairSpring();
   private readonly agentHair = new Map<Walker<FramePose>, HairSpring>();
 
-  init(gpu: Gpu): void {
+  init(ctx: CaseContext): void {
+    this.ctx = ctx;
+    const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
   }
 
@@ -332,6 +337,8 @@ export abstract class GroundWalkCase implements Case {
     );
   }
 
+  readonly poseVersion = 1;
+
   getPose(): string {
     if (this.flying) return encodeNumbers([1, ...this.flightFrame, 0, this.camPitch]);
     return encodeNumbers([0, ...this.player.frame, this.heightM, this.camPitch]);
@@ -341,9 +348,9 @@ export abstract class GroundWalkCase implements Case {
     const all = decodeNumbers(pose, 19);
     if (!all || !this.ground || !this.world) return false;
     if (all[0] === 1) {
-      this.flightFrame = this.world.surface.space.reorthonormalize(
-        Float64Array.from(all.slice(1, 17)),
-      );
+      const f = this.world.surface.space.reorthonormalize(Float64Array.from(all.slice(1, 17)));
+      if (!f.every(Number.isFinite)) return false;
+      this.flightFrame = f;
       this.flightVel = [0, 0, 0];
       this.flying = true;
       this.camPitch = Math.max(-0.5, Math.min(1.3, all[18]));
@@ -351,14 +358,23 @@ export abstract class GroundWalkCase implements Case {
     }
     this.flying = false;
     const xs = all.slice(1);
-    const frame = Float64Array.from(xs.slice(0, 16));
-    this.player = this.ground.fromBody(
-      this.ground.bodyFrame({ frame, h: xs[16] / this.world.unit }),
+    const frame = this.world.surface.space.reorthonormalize(Float64Array.from(xs.slice(0, 16)));
+    if (!frame.every(Number.isFinite)) return false;
+    // Walking poses stand on or above the floor.
+    const player = this.ground.fromBody(
+      this.ground.bodyFrame({ frame, h: Math.max(0, xs[16]) / this.world.unit }),
     );
+    if (!player.frame.every(Number.isFinite)) return false;
+    this.player = player;
     this.heightM = this.player.h * this.world.unit;
     this.camPitch = Math.max(-0.5, Math.min(1.3, xs[17]));
     this.handed = Math.sign(determinant(this.player.frame)) || 1;
     return true;
+  }
+
+  /** Back to start (R). */
+  reset(): void {
+    this.resetPlayer();
   }
 
   private resetPlayer(): void {
@@ -377,10 +393,6 @@ export abstract class GroundWalkCase implements Case {
     const rnd = seeded(1234);
     for (let i = 0; i < (this.k.crowd as number); i++)
       this.agents.push(spawnWalker(this.ground!, rnd, this.k.walkSpeed as number));
-  }
-
-  onButton(key: string): void {
-    if (key === "reset") this.resetPlayer();
   }
 
   update(dt: number, input: InputFrame, k: KnobValues): void {
@@ -464,7 +476,7 @@ export abstract class GroundWalkCase implements Case {
   /** The pose the first-person camera rides on: still, if the viewer asked for less motion. */
   private eyePose(): CharacterPose {
     const pose = this.playerPose();
-    return settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
+    return this.ctx?.settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
   }
 
   private playerPose(): CharacterPose {

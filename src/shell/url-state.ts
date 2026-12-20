@@ -66,3 +66,59 @@ export function decodeNumbers(s: string, n: number): number[] | undefined {
   const xs = s.split(/[_,]/).map(Number);
   return xs.length === n && xs.every(Number.isFinite) ? xs : undefined;
 }
+
+/**
+ * A pose in a link, tagged with the layout version of the case that wrote it: `p1_…`.
+ * Knob values need no version (each is validated on its own, unknown ones are ignored), but a
+ * pose is a bare list of numbers whose meaning changes with the case's code.
+ */
+export function encodePose(version: number, body: string): string {
+  return `p${version}_${body}`;
+}
+
+/**
+ * The pose body if it was written for `version`. Untagged poses (links from before tagging)
+ * count as version 1. Undefined for any other version: the link then starts fresh.
+ */
+export function decodePose(tagged: string, version: number): string | undefined {
+  const m = /^p(\d+)_(.*)$/.exec(tagged);
+  if (!m) return version === 1 ? tagged : undefined;
+  return Number(m[1]) === version ? m[2] : undefined;
+}
+
+/**
+ * Knob values for a link or gallery tile, as if its choices were picked in the panel: the
+ * presets of every select it sets apply first (in knob order), then its own values win.
+ */
+export function decodeKnobsWithPresets(
+  params: URLSearchParams,
+  defs: readonly KnobDef[],
+): KnobValues {
+  const explicit = decodeKnobs(params, defs);
+  const values = { ...explicit };
+  for (const d of defs) {
+    if (d.kind === "select" && d.presets && params.has(d.key)) {
+      Object.assign(values, d.presets[explicit[d.key] as string] ?? {});
+    }
+  }
+  for (const d of defs) if (params.has(d.key) && d.key in explicit) values[d.key] = explicit[d.key];
+  return values;
+}
+
+/** The URL hash is a projection of this state; nothing else is written to it. */
+export interface ViewState {
+  readonly caseId: string;
+  readonly defs: readonly KnobDef[];
+  readonly values: KnobValues;
+  readonly mapOn: boolean;
+  readonly mapOnStart: boolean;
+  /** A tagged pose (`encodePose`), only in copied links. */
+  readonly pose?: string;
+}
+
+export function hashFor(s: ViewState): string {
+  const extra: Record<string, string> = {};
+  if (s.mapOn !== s.mapOnStart) extra.map = s.mapOn ? "1" : "0";
+  if (s.pose) extra.at = s.pose;
+  return encodeHash(s.caseId, s.defs, s.values, extra);
+}

@@ -1,6 +1,6 @@
+import { prefs } from "./prefs";
 import type { CaseEntry, Highlight, Tour } from "./case";
-
-const VISITED_KEY = "manifold-explorer.visited";
+import { readingTime } from "./tour-run";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -13,6 +13,15 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/** "1 min": how long a tour takes at reading pace. */
+function tourLength(t: Tour): string {
+  const secs = t.steps.reduce(
+    (sum, s) => sum + Math.max(s.seconds ?? 0, readingTime(s.caption)),
+    0,
+  );
+  return `${Math.max(1, Math.round(secs / 60))} min`;
+}
+
 /** A gallery tile, either a whole world or a highlight inside one. */
 interface Tile {
   caseId: string;
@@ -22,6 +31,7 @@ interface Tile {
   params: Record<string, string>;
   group: string;
   highlight: boolean;
+  thumb?: string;
 }
 
 /**
@@ -37,6 +47,7 @@ export class Gallery {
     private readonly onPick: (caseId: string, params: Record<string, string>) => void,
     private readonly tours: readonly Tour[] = [],
     private readonly onTour: (tour: Tour) => void = () => {},
+    private readonly onClose: (picked: boolean) => void = () => {},
   ) {
     root.addEventListener("click", (e) => {
       if (e.target === root) this.close();
@@ -48,8 +59,8 @@ export class Gallery {
 
   /** True the very first time the app is opened in this browser (no link, no visit). */
   static firstVisit(): boolean {
-    const first = localStorage.getItem(VISITED_KEY) !== "1";
-    localStorage.setItem(VISITED_KEY, "1");
+    const first = !prefs.visited.get();
+    prefs.visited.set(true);
     return first;
   }
 
@@ -57,7 +68,10 @@ export class Gallery {
     return !this.root.hidden;
   }
 
-  open(currentId: string, dev: boolean): void {
+  /** `welcome`: a first visit, so the "Start here" button takes the focus. */
+  open(currentId: string, dev: boolean, welcome = false): void {
+    // The gallery needs the mouse.
+    if (document.pointerLockElement) document.exitPointerLock();
     const tiles: Tile[] = [];
     for (const c of this.cases) {
       if (c.dev && !dev) continue;
@@ -78,29 +92,57 @@ export class Gallery {
     head.append(close);
     box.append(head);
     let first: HTMLButtonElement | undefined;
+    let heroButton: HTMLButtonElement | undefined;
     const tile = (
-      caseId: string,
+      thumb: string,
       title: string,
       blurb: string,
       badgeText: string,
+      badgeClass = "",
     ): HTMLButtonElement => {
       const b = el("button", "tile");
       const img = el("img");
-      img.src = `${import.meta.env.BASE_URL}thumbs/${caseId}.jpg`;
+      img.src = `${import.meta.env.BASE_URL}thumbs/${thumb}.jpg`;
       img.alt = "";
       img.loading = "lazy";
-      b.append(img, el("span", "badge", badgeText), el("span", "tile-title", title));
+      b.append(img, el("span", `badge ${badgeClass}`.trim(), badgeText));
+      b.append(el("span", "tile-title", title));
       b.append(el("span", "tile-blurb", blurb));
       return b;
     };
     if (this.tours.length) {
+      // What this is, and one recommended place to start.
+      const start = this.tours[0];
+      const hero = el("div", "gallery-hero");
+      hero.append(
+        el(
+          "p",
+          undefined,
+          "Fly and walk through curved and closed spaces, the shapes a universe could have, " +
+            "drawn in real time with the light paths they imply.",
+        ),
+      );
+      const go = el("button", "hero-start", `▶ Start here: ${start.title} · ${tourLength(start)}`);
+      go.addEventListener("click", () => {
+        this.close(true);
+        this.onTour(start);
+      });
+      hero.append(go);
+      box.append(hero);
+      heroButton = go;
       box.append(el("h3", undefined, "Guided tours"));
       const grid = el("div", "gallery-grid");
       for (const t of this.tours) {
-        const b = tile(t.caseId, t.title, t.blurb, "Tour");
+        const b = tile(
+          t.thumb ?? t.caseId,
+          t.title,
+          t.blurb,
+          `▶ Tour · ${tourLength(t)}`,
+          "tour-badge",
+        );
         b.classList.add("tour");
         b.addEventListener("click", () => {
-          this.close();
+          this.close(true);
           this.onTour(t);
         });
         grid.append(b);
@@ -113,11 +155,11 @@ export class Gallery {
       box.append(el("h3", undefined, g));
       const grid = el("div", "gallery-grid");
       for (const t of tiles.filter((x) => x.group === g)) {
-        const b = tile(t.caseId, t.title, t.blurb, t.mode === "fly" ? "Fly" : "Walk");
+        const b = tile(t.thumb ?? t.caseId, t.title, t.blurb, t.mode === "fly" ? "Fly" : "Walk");
         if (t.caseId === currentId && !t.highlight) b.classList.add("current");
         if (t.highlight) b.classList.add("highlight");
         b.addEventListener("click", () => {
-          this.close();
+          this.close(t.caseId !== currentId || t.highlight);
           this.onPick(t.caseId, t.params);
         });
         grid.append(b);
@@ -128,13 +170,18 @@ export class Gallery {
     this.root.replaceChildren(box);
     this.root.hidden = false;
     this.root.scrollTop = 0;
-    (box.querySelector<HTMLButtonElement>(".tile.current") ?? first)?.focus({
+    const focus = welcome
+      ? heroButton
+      : (box.querySelector<HTMLButtonElement>(".tile.current") ?? heroButton ?? first);
+    focus?.focus({
       preventScroll: true,
     });
   }
 
-  close(): void {
+  close(picked = false): void {
+    if (this.root.hidden) return;
     this.root.hidden = true;
+    this.onClose(picked);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 }

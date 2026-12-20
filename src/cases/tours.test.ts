@@ -21,7 +21,15 @@ describe("tours and gallery highlights", () => {
       for (const s of l.steps) {
         for (const k of Object.keys(s.knobs ?? {}))
           expect(keys.has(k), `${l.caseId}.${k}`).toBe(true);
-        expect(s.seconds).toBeGreaterThan(0);
+        if (s.seconds !== undefined) expect(s.seconds).toBeGreaterThan(0);
+        // A step that waits for a milestone names one the world reports.
+        if (s.until)
+          expect(
+            c.challenges?.map((x) => x.id),
+            s.until,
+          ).toContain(s.until);
+        // Without a milestone, the autopilot must stop on its own.
+        if (s.move && !s.until) expect(s.seconds, s.caption).toBeGreaterThan(0);
       }
     }
   });

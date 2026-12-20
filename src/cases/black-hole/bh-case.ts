@@ -4,6 +4,7 @@ import { blackbodyRgb, blackbodyTable } from "../../bh/blackbody";
 import {
   type State,
   circularVelocity,
+  dot,
   field,
   horizon,
   isco,
@@ -23,8 +24,11 @@ import type {
   KnobDef,
   KnobValues,
   RenderTarget,
+  CaseContext,
 } from "../../shell/case";
 import { drawBhDiagram } from "./diagram";
+import { boostFrame } from "../../math/boost";
+import { boostKnobs, boostStatus } from "../observer-boost";
 import { FixedStep } from "../../shell/fixed-step";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import type { InputFrame } from "../../shell/input";
@@ -138,9 +142,8 @@ export class BlackHoleCase implements Case {
     {
       kind: "boolean",
       key: "shift",
-      hint: "Colour and brightness change from the disc's motion and from light climbing out of gravity. Off shows the disc's own colours.",
+      hint: "Colour and brightness change from the motion of the light's source and of your ship, and from light climbing out of (or falling into) gravity. Off shows every source's own colours.",
       label: "Doppler + gravitational shift",
-      visible: (v) => v.disc === true || v.body === "star",
       default: true,
     },
     {
@@ -234,7 +237,11 @@ export class BlackHoleCase implements Case {
       step: 0.1,
       default: 1,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
+    ...boostKnobs({
+      "Where you look": "view",
+      "Towards the centre": "centre",
+      "To your right": "right",
+    }),
     { kind: "button", key: "orbit", label: "Circular orbit here" },
   ];
   readonly about: About = {
@@ -246,6 +253,7 @@ export class BlackHoleCase implements Case {
       "Turn up Spin a and watch the shadow flatten on one side.",
       "Switch the centre to a compact star: light still bends, but there is no horizon.",
       "Open the map (M) to see your orbit from above.",
+      "Under Observer boost, dive towards the centre at 0.9 c: the shadow shrinks to a quarter of its size and the sky ahead turns blue. At −0.9 c it swells and everything reddens and fades.",
     ],
   };
 
@@ -269,7 +277,7 @@ export class BlackHoleCase implements Case {
   private lutBuffer?: GPUBuffer;
   private bindGroup?: GPUBindGroup;
   private bindGroupA0?: GPUBindGroup;
-  private readonly data = new Float32Array(40);
+  private readonly data = new Float32Array(44);
   private k: KnobValues = {};
   private state!: State;
   /** Ship axes as coordinate 3-vectors (right, up, back), Gram–Schmidt'ed each frame. */
@@ -285,7 +293,8 @@ export class BlackHoleCase implements Case {
   /** Set by the orbit button: free fall regardless of the Ship knob, until that knob changes. */
   private falling = false;
 
-  async init(gpu: Gpu): Promise<void> {
+  async init(ctx: CaseContext): Promise<void> {
+    const gpu = ctx.gpu;
     this.gpu = gpu;
     const device = gpu.device;
     const module = device.createShaderModule({ label: "kerr", code: kerrShader });
@@ -363,7 +372,7 @@ export class BlackHoleCase implements Case {
   }
 
   /** Start 30 M out, 8° above the disc plane, at rest, looking at the hole. */
-  private reset(): void {
+  reset(): void {
     const a = this.spin();
     const r0 = 30;
     const incl = (82 * Math.PI) / 180;
@@ -426,12 +435,14 @@ export class BlackHoleCase implements Case {
         ? `star surface ${(this.k.starRadius as number).toFixed(2)} M`
         : `horizon ${horizon(a).toFixed(2)} M`;
     const moving = this.k.motion === "fall" || this.falling ? "free fall" : "hovering";
-    return `r = ${r.toFixed(1)} M · ${edge} · ISCO ${isco(a).toFixed(2)} M · ${moving}`;
+    return `r = ${r.toFixed(1)} M · ${edge} · ISCO ${isco(a).toFixed(2)} M · ${moving}${boostStatus(this.k)}`;
   }
 
   events(): string[] {
     return this.news.splice(0);
   }
+
+  readonly poseVersion = 1;
 
   getPose(): string {
     return encodeNumbers([...this.state, ...this.axes.flat(), this.falling ? 1 : 0]);
@@ -440,15 +451,20 @@ export class BlackHoleCase implements Case {
   setPose(pose: string): boolean {
     const xs = decodeNumbers(pose, 18);
     if (!xs) return false;
-    this.state = Float64Array.from(xs.slice(0, 8));
     // Right follows from up and back.
-    this.axes = orthonormalAxes(xs.slice(11, 14) as Vec3, xs.slice(14, 17) as Vec3);
+    const axes = orthonormalAxes(xs.slice(11, 14) as Vec3, xs.slice(14, 17) as Vec3);
+    if (!axes.flat().every(Number.isFinite)) return false;
+    // A pose at or inside the horizon (or the star) cannot be flown from.
+    const a = this.spin();
+    const rh = this.k.body === "star" ? (this.k.starRadius as number) : horizon(a);
+    if (!(field(a, xs[1], xs[2], xs[3]).r > rh * 1.05)) return false;
+    this.state = Float64Array.from(xs.slice(0, 8));
+    this.axes = axes;
     this.falling = xs[17] === 1;
     return true;
   }
 
   onButton(key: string): void {
-    if (key === "reset") this.reset();
     if (key === "orbit") this.orbitHere();
   }
 
@@ -546,11 +562,33 @@ export class BlackHoleCase implements Case {
     return tetrad(a, this.state.slice(0, 4), u, this.axes);
   }
 
+  /**
+   * The camera's tetrad: the ship's, boosted by the Observer boost knobs. Thrust and the
+   * worldline keep using the ship's own frame.
+   */
+  private cameraFrame(): Float64Array[] {
+    const e = this.frame();
+    const beta = (this.k.beta as number) ?? 0;
+    if (!beta) return e;
+    let dir = [0, 0, -1]; // forward = −back
+    if (this.k.boostDir === "right") dir = [1, 0, 0];
+    if (this.k.boostDir === "centre") {
+      // The coordinate vector towards the centre, seen in the ship's frame: its components
+      // along the spatial axes (the part along e₀ drops out).
+      const a = this.spin();
+      const g = metric(a, this.state[1], this.state[2], this.state[3]);
+      const v = Float64Array.of(0, -this.state[1], -this.state[2], -this.state[3]);
+      dir = [1, 2, 3].map((i) => dot(g, v, e[i]));
+    }
+    return boostFrame(e, dir, beta);
+  }
+
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {
     if (!this.pipeline || !this.state) return;
     const k = this.k;
     const a = this.spin();
-    const e = this.frame();
+    const e = this.cameraFrame();
+    const ship = this.frame()[0];
     const d = this.data;
     const fy = 1 / Math.tan(((k.fov as number) * Math.PI) / 360);
     const fx = (fy * target.height) / target.width;
@@ -583,6 +621,7 @@ export class BlackHoleCase implements Case {
       ],
       36,
     );
+    d.set(Array.from(ship), 40);
     this.gpu!.device.queue.writeBuffer(this.uniforms!, 0, d);
     const pass = encoder.beginRenderPass({
       colorAttachments: [

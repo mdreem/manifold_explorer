@@ -17,19 +17,12 @@ export class KnobPanel {
   constructor(
     container: HTMLElement,
     title: string,
-    caseOptions: Record<string, string>,
-    currentCase: string,
     defs: readonly KnobDef[],
     readonly values: KnobValues,
     handlers: {
-      onCase: (id: string) => void;
       onChange: () => void;
       onButton: (key: string) => void;
-      onAbout: () => void;
-      onCopyLink: () => void;
-      onGallery: () => void;
       onBenchmark?: () => void;
-      onDiagram?: () => void;
       /** The "Show frame rate" developer toggle; `showFps` is its current state. */
       onFps: (on: boolean) => void;
       showFps: boolean;
@@ -43,18 +36,6 @@ export class KnobPanel {
     container.addEventListener("change", () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
-    const caseHolder = { case: currentCase };
-    this.pane
-      .addBinding(caseHolder, "case", { label: "World", options: caseOptions })
-      .on("change", (e) => handlers.onCase(e.value));
-    this.pane.addButton({ title: "Choose a world… (G)" }).on("click", handlers.onGallery);
-    this.pane.addButton({ title: "About this world (I)" }).on("click", handlers.onAbout);
-    if (handlers.onDiagram) {
-      this.pane.addButton({ title: "Map (M)" }).on("click", handlers.onDiagram);
-    }
-    this.pane.addButton({ title: "Copy link to this view (L)" }).on("click", handlers.onCopyLink);
-    this.pane.addBlade({ view: "separator" });
-
     const changed = (d: KnobDef) => () => {
       if (d.kind === "select" && d.presets && !this.applying) {
         const preset = d.presets[values[d.key] as string];
@@ -97,8 +78,7 @@ export class KnobPanel {
             .on("change", changed(d));
           break;
         case "button": {
-          const title = d.key === "reset" ? `${d.label} (R)` : d.label;
-          api = parent.addButton({ title }).on("click", () => handlers.onButton(d.key));
+          api = parent.addButton({ title: d.label }).on("click", () => handlers.onButton(d.key));
           break;
         }
       }

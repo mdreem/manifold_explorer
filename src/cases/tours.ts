@@ -7,6 +7,7 @@ import type { Tour } from "../shell/case";
 export const tours: readonly Tour[] = [
   {
     id: "round-s3",
+    thumb: "tour-round-s3",
     title: "Round the 3-sphere",
     blurb: "Fly straight ahead and come back to where you started.",
     caseId: "s3-flight",
@@ -15,29 +16,28 @@ export const tours: readonly Tour[] = [
       {
         caption:
           "This is S³: a finite space with no edge. Every straight line in it is a circle of length 2πR, here 63 m.",
-        seconds: 5,
       },
       {
         caption:
           "We fly straight ahead, never turning, leaving a trail. The readout below counts the distance from the start.",
-        seconds: 5.2,
+        until: "antipode",
         move: [0, 0, 1],
       },
       {
         caption:
           "Half way round: this is the antipode, as far from the start as S³ allows. Every direction now leads back.",
-        seconds: 5.2,
+        until: "home",
         move: [0, 0, 1],
       },
       {
         caption:
           "Back where we started, without ever turning round. The trail ahead of you is the one we left behind.",
-        seconds: 5,
       },
     ],
   },
   {
     id: "antipodal-lamp",
+    thumb: "tour-antipodal-lamp",
     title: "The antipodal lamp",
     blurb: "Light spreads out, then refocuses on the far side of S³.",
     caseId: "s3-flight",
@@ -67,6 +67,7 @@ export const tours: readonly Tour[] = [
   },
   {
     id: "bowl-flat-planet",
+    thumb: "tour-bowl-flat-planet",
     title: "Bowl, flat, planet",
     blurb: "One ground in S³ that morphs from a bowl to a plane to a planet.",
     caseId: "s3-world",
@@ -94,12 +95,12 @@ export const tours: readonly Tour[] = [
       },
       {
         caption: "Drag the ρ slider yourself, or press F to take off and see the whole world.",
-        seconds: 5,
       },
     ],
   },
   {
     id: "every-figure-is-you",
+    thumb: "tour-every-figure-is-you",
     title: "Every figure is you",
     blurb: "In a closed universe, light comes back to you through the glued walls.",
     caseId: "closed",
@@ -108,7 +109,6 @@ export const tours: readonly Tour[] = [
       {
         caption:
           "This universe is one cube whose opposite faces are glued. Light that leaves through a face comes back in through the other.",
-        seconds: 6,
       },
       {
         caption:
@@ -118,20 +118,19 @@ export const tours: readonly Tour[] = [
       },
       {
         caption:
-          "Fly into a wall: you come back in through the opposite one. The readout counts the walls you cross.",
-        seconds: 6,
+          "We fly into a wall: we will come back in through the opposite one. The readout counts the walls you cross.",
+        until: "wall",
         move: [0, 0, 1],
       },
       {
-        caption:
-          "Now try the half-turn space: every other copy is rotated, because the gluing twists.",
-        seconds: 5,
+        caption: "Now the half-turn space: every other copy is rotated, because the gluing twists.",
         knobs: { space: "half-turn" },
       },
     ],
   },
   {
     id: "through-the-wormhole",
+    thumb: "tour-through-the-wormhole",
     title: "Through the wormhole",
     blurb: "Fly through a throat into another universe and look back.",
     caseId: "wormhole",
@@ -140,11 +139,11 @@ export const tours: readonly Tour[] = [
       {
         caption:
           "Ahead is a wormhole's throat. The disc you see through it is the other universe, with its warmer sky, lensed by the throat.",
-        seconds: 6,
       },
       {
-        caption: "We fly straight in.",
-        seconds: 6,
+        caption:
+          "We fly straight in. On the map at the bottom left, the dot slides down the throat's funnel.",
+        until: "through",
         move: [0, 0, 1],
       },
       {
@@ -154,8 +153,8 @@ export const tours: readonly Tour[] = [
         look: [Math.PI / 4, 0, 0],
       },
       {
-        caption: "The map (M) shows where you are on the throat's embedding diagram.",
-        seconds: 5,
+        caption:
+          "On the map the dot is now on the lower sheet: the other universe. The throat is the narrowest circle between the two.",
       },
     ],
   },

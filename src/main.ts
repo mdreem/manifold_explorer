@@ -35,6 +35,7 @@ async function main(): Promise<void> {
       status: byId("status"),
       gallery: byId("gallery"),
       tour: byId("tour"),
+      commands: byId("commands"),
     }).start();
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

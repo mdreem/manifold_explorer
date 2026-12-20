@@ -27,14 +27,17 @@ const DEADZONE = 0.15;
  * the view: after picking a world, W flies instead of jumping to the entry starting with W.
  */
 export function keyTargetKind(
-  target: { tag: string; editable?: boolean; inPanel?: boolean } | null,
+  target: { tag: string; editable?: boolean; inPanel?: boolean; inOverlay?: boolean } | null,
   code: string,
 ): "view" | "ui" | "steal" {
   if (!target) return "view";
   const tag = target.tag.toUpperCase();
   if (target.editable || tag === "INPUT" || tag === "TEXTAREA") return "ui";
+  // The gallery and the About card own their keys (Tab, Enter, arrows); letters there are
+  // handled by the shell's modal gate, never by the view.
+  if (target.inOverlay) return "ui";
   if (tag !== "SELECT" && tag !== "BUTTON" && !target.inPanel) return "view";
-  return code.startsWith("Key") || code.startsWith("Shift") ? "steal" : "ui";
+  return code.startsWith("Key") ? "steal" : "ui";
 }
 
 function describeTarget(t: EventTarget | null): Parameters<typeof keyTargetKind>[0] {
@@ -43,6 +46,7 @@ function describeTarget(t: EventTarget | null): Parameters<typeof keyTargetKind>
     tag: t.tagName,
     editable: t instanceof HTMLElement && t.isContentEditable,
     inPanel: t.closest("#panel") !== null,
+    inOverlay: t.closest("#gallery,#about") !== null,
   };
 }
 

@@ -6,13 +6,17 @@
 
 struct Params {
   cam: vec4f,    // n (direction of increasing ℓ in the picture), ℓ
+  // Camera tetrad as (picture x, y, z; t). There is no potential, so the frame at rest is
+  // (0, 0, 0, 1) and the ship's axes; a boost (src/math/boost.ts) mixes in time.
+  e0: vec4f,     // 4-velocity
   e1: vec4f,     // right
   e2: vec4f,     // up
   e3: vec4f,     // back
   proj: vec4f,   // fx, fy, pixel angle (rad), time
   shape: vec4f,  // kind (0 Ellis, 1 Dneg), ρ, a, M
   trace: vec4f,  // step scale, max steps, escape distance, table size
-  look: vec4f,   // sky (0 stars, 1 grid), exposure, 0, 0
+  look: vec4f,   // sky (0 stars, 1 grid), exposure, ℓ of the object's centre, Doppler on (1/0)
+  obj: vec4f,    // the object's direction m (picture), its radius (0: no object)
 };
 
 @group(0) @binding(0) var<uniform> P: Params;

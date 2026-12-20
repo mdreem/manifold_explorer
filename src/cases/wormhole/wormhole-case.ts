@@ -11,9 +11,13 @@ import type {
   KnobDef,
   KnobValues,
   RenderTarget,
+  CaseContext,
 } from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
 import { drawWormholeDiagram } from "./diagram";
+import { boostFrame } from "../../math/boost";
+import { blackbodyTable } from "../../bh/blackbody";
+import { boostKnobs, boostStatus } from "../observer-boost";
 
 type Vec3 = [number, number, number];
 
@@ -27,6 +31,11 @@ const norm = (u: Vec3): Vec3 => {
   return [u[0] / l, u[1] / l, u[2] / l];
 };
 
+/** Where the planet sits: about 14° off the start's line through the throat. */
+const OBJECT_DIRECTION = norm([1, 0.22, 0.12]);
+/** Top flight speed far out, in units of (throat radius + half-length) per second. */
+const MAX_SCALE = 3;
+
 /**
  * #9: a traversable wormhole joining two universes, each with its own sky. Light and ship
  * follow the same spatial geodesics (there is no gravity here); the view comes from a
@@ -37,7 +46,7 @@ export class WormholeCase implements Case {
     {
       kind: "select",
       key: "shape",
-      hint: "Ellis: the simplest throat. Interstellar: a longer throat with mass outside it, as built for the film.",
+      hint: "Ellis: the simplest throat, set by its radius alone. Interstellar: a longer throat with mass outside it, as built for the film; it adds the throat length and lensing mass knobs.",
       primary: true,
       label: "Wormhole",
       options: { "Ellis (r² = ρ² + ℓ²)": "ellis", "Interstellar (Dneg)": "dneg" },
@@ -86,7 +95,46 @@ export class WormholeCase implements Case {
       options: { "Stars (cool / warm)": "stars", "Checker (blue / orange)": "grid" },
       default: "stars",
     },
+    {
+      kind: "select",
+      key: "object",
+      hint: "A planet a little way out on the far side, to see through the throat and to fly past.",
+      label: "Object",
+      options: { None: "none", "Planet on the other side": "planet" },
+      default: "planet",
+    },
+    {
+      kind: "number",
+      key: "objectDistance",
+      hint: "How far beyond the far mouth of the throat the planet sits.",
+      label: "Planet distance",
+      min: 2,
+      max: 60,
+      step: 0.5,
+      default: 12,
+      visible: (v) => v.object === "planet",
+    },
+    {
+      kind: "number",
+      key: "objectSize",
+      label: "Planet radius",
+      min: 0.2,
+      max: 5,
+      step: 0.1,
+      default: 1.5,
+      visible: (v) => v.object === "planet",
+    },
     { kind: "number", key: "speed", label: "Speed", min: 0.1, max: 10, step: 0.1, default: 1 },
+    ...boostKnobs({ "Where you look": "view", "Along −ℓ (home → other side)": "throat" }),
+    {
+      kind: "boolean",
+      key: "doppler",
+      hint: "Colour and brightness change from your speed (Doppler shift and beaming). Off shows aberration alone.",
+      folder: "Observer boost",
+      label: "Doppler + beaming",
+      default: true,
+      visible: (v) => v.beta !== 0,
+    },
     {
       kind: "number",
       key: "table",
@@ -140,7 +188,6 @@ export class WormholeCase implements Case {
       step: 0.1,
       default: 1,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
   ];
   readonly about: About = {
     title: "Wormhole",
@@ -150,6 +197,7 @@ export class WormholeCase implements Case {
       "Fly through the throat and look back at the universe you came from.",
       "Compare the Ellis wormhole with the longer one built for Interstellar.",
       "Open the map (M) to see where you are on the embedding diagram.",
+      "Under Observer boost, boost along −ℓ at 0.9 c: the other universe shrinks to a small disc ahead while your sky crowds forward and turns blue.",
     ],
   };
 
@@ -165,7 +213,8 @@ export class WormholeCase implements Case {
   private tableSize = 0;
   private buildGroup?: GPUBindGroup;
   private viewGroup?: GPUBindGroup;
-  private readonly data = new Float32Array(32);
+  private readonly data = new Float32Array(40);
+  private lutBuffer?: GPUBuffer;
   private k: KnobValues = {};
   private ship!: Ship;
   private started = false;
@@ -173,7 +222,8 @@ export class WormholeCase implements Case {
   private trail: { l: number; n: Vec3 }[] = [];
   private trailClock = 0;
 
-  async init(gpu: Gpu): Promise<void> {
+  async init(ctx: CaseContext): Promise<void> {
+    const gpu = ctx.gpu;
     this.gpu = gpu;
     const device = gpu.device;
     this.uniforms = device.createBuffer({
@@ -188,6 +238,12 @@ export class WormholeCase implements Case {
         entryPoint: "build",
       },
     });
+    const lut = blackbodyTable();
+    this.lutBuffer = device.createBuffer({
+      size: lut.byteLength,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(this.lutBuffer, 0, lut);
     const module = device.createShaderModule({ label: "wormhole view", code: viewShader });
     this.viewPipeline = await device.createRenderPipelineAsync({
       label: "wormhole view",
@@ -203,7 +259,7 @@ export class WormholeCase implements Case {
     this.table?.destroy();
     const device = this.gpu!.device;
     this.tableSize = size;
-    this.table = device.createBuffer({ size: size * 8, usage: GPUBufferUsage.STORAGE });
+    this.table = device.createBuffer({ size: size * 32, usage: GPUBufferUsage.STORAGE });
     this.buildGroup = device.createBindGroup({
       layout: this.buildPipeline!.getBindGroupLayout(0),
       entries: [
@@ -216,6 +272,7 @@ export class WormholeCase implements Case {
       entries: [
         { binding: 0, resource: { buffer: this.uniforms! } },
         { binding: 1, resource: { buffer: this.table } },
+        { binding: 2, resource: { buffer: this.lutBuffer! } },
       ],
     });
   }
@@ -230,14 +287,31 @@ export class WormholeCase implements Case {
     };
   }
 
+  /**
+   * The planet on the far side, if shown: its centre's ℓ, its direction in the picture
+   * (a little off the line straight through the throat from the start, so it is not hidden
+   * behind its own lensed images) and its radius.
+   */
+  private object(): { l: number; m: Vec3; size: number } | undefined {
+    const k = this.k;
+    if (k.object !== "planet") return undefined;
+    const s = this.shape();
+    return {
+      l: -(s.a + (k.objectDistance as number)),
+      m: OBJECT_DIRECTION,
+      size: k.objectSize as number,
+    };
+  }
+
   /** Six throat radii out in the upper universe, looking at the throat. */
-  private reset(): void {
+  reset(): void {
     const rho = this.k.rho as number;
     const n: Vec3 = [1, 0, 0];
     const back: Vec3 = [1, 0, 0];
     const up: Vec3 = [0, 0, 1];
     this.ship = { l: 6 * rho + (this.k.length as number), n, axes: [cross(up, back), up, back] };
     this.side = 1;
+    this.nearFrom = undefined;
     this.velocity = [0, 0, 0];
     this.trail = [];
   }
@@ -251,12 +325,14 @@ export class WormholeCase implements Case {
   private readonly sim = new FixedStep(1 / 60);
   private readonly news: string[] = [];
   private side = 1;
+  /** The side the ship was on when it came near the throat (0 once it crossed), until it leaves. */
+  private nearFrom?: number;
 
   status(): string {
     if (!this.ship) return "";
     const l = this.ship.l;
     const where = l >= 0 ? "home universe (cool sky)" : "other universe (warm sky)";
-    return `${Math.abs(l).toFixed(2)} from the throat · ${where}`;
+    return `${Math.abs(l).toFixed(2)} from the throat · ${where}${boostStatus(this.k)}`;
   }
 
   readonly challenges = [
@@ -274,9 +350,23 @@ export class WormholeCase implements Case {
   }
 
   private watchSide(): void {
+    const s = this.shape();
+    const al = Math.abs(this.ship.l);
+    // Within one throat radius of the mouth: remember the side, to notice a swing-around.
+    if (al < s.a + s.rho) this.nearFrom ??= this.side;
     const side = this.ship.l >= 0 ? 1 : -1;
+    if (al > s.a + 3 * s.rho && this.nearFrom !== undefined) {
+      if (this.nearFrom === side) {
+        this.news.push(
+          "You swung around the throat instead of through it. Only paths aimed close enough to its centre (b = r·sin α below ρ) get through: the narrower the throat, the more exactly you must aim.",
+        );
+      }
+      this.nearFrom = undefined;
+    }
     if (side === this.side) return;
     this.side = side;
+    // Crossed: not a swing-around, whichever way it leaves the mouth.
+    this.nearFrom = 0;
     this.reached.push(side < 0 ? "through" : "back");
     this.news.push(
       side < 0
@@ -284,6 +374,8 @@ export class WormholeCase implements Case {
         : "Back through the throat, in your home universe.",
     );
   }
+
+  readonly poseVersion = 1;
 
   getPose(): string {
     const { l, n, axes } = this.ship;
@@ -294,14 +386,13 @@ export class WormholeCase implements Case {
     const xs = decodeNumbers(pose, 13);
     if (!xs) return false;
     const v = (i: number): Vec3 => norm([xs[i], xs[i + 1], xs[i + 2]]);
-    this.ship = { l: xs[0], n: v(1), axes: orthonormalAxes(v(7), v(10)) };
+    const ship = { l: xs[0], n: v(1), axes: orthonormalAxes(v(7), v(10)) };
+    if (![...ship.n, ...ship.axes.flat()].every(Number.isFinite)) return false;
+    this.ship = ship;
     this.velocity = [0, 0, 0];
     this.side = xs[0] >= 0 ? 1 : -1;
+    this.nearFrom = undefined;
     return true;
-  }
-
-  onButton(key: string): void {
-    if (key === "reset") this.reset();
   }
 
   update(dt: number, input: InputFrame, k: KnobValues): void {
@@ -321,7 +412,12 @@ export class WormholeCase implements Case {
       const v = inAxes(this.ship.axes, this.velocity);
       const len = Math.hypot(...v);
       if (len < 1e-4) return;
-      const scale = Math.max(s.rho, 0.25 * radius(s, this.ship.l)[0]);
+      // Capped: an uncapped quarter of r grows exponentially once you head out, and an empty
+      // sky shows no motion at all, so you would race off with nothing to see.
+      const scale = Math.max(
+        s.rho,
+        Math.min(0.25 * radius(s, this.ship.l)[0], MAX_SCALE * (s.rho + s.a)),
+      );
       this.ship = move(s, this.ship, norm(v), len * h * scale);
     });
     this.watchSide();
@@ -340,7 +436,27 @@ export class WormholeCase implements Case {
       ship: this.ship,
       fov: ((this.k.fov as number) * Math.PI) / 180,
       trail: this.trail,
+      object: this.object(),
     });
+  }
+
+  /**
+   * The camera's tetrad as (x, y, z; t) in the picture: at rest, (0, 0, 0, 1) and the ship's
+   * axes; boosted by the Observer boost knobs. The ship itself does not move with the boost.
+   */
+  private cameraFrame(): Float64Array[] {
+    const { axes, n } = this.ship;
+    const e = [[0, 0, 0, 1], ...axes.map((a) => [...a, 0])];
+    const beta = (this.k.beta as number) ?? 0;
+    if (!beta) return e.map((v) => Float64Array.from(v));
+    let dir = [0, 0, -1]; // forward = −back
+    if (this.k.boostDir === "throat") {
+      // −n, the direction of decreasing ℓ: towards the throat from home, and on away from it
+      // once through, so the boost does not flip as you cross.
+      const towards = n.map((c) => -c);
+      dir = axes.map((a) => a[0] * towards[0] + a[1] * towards[1] + a[2] * towards[2]);
+    }
+    return boostFrame(e, dir, beta);
   }
 
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {
@@ -352,13 +468,16 @@ export class WormholeCase implements Case {
     const d = this.data;
     const fy = 1 / Math.tan(((k.fov as number) * Math.PI) / 360);
     const fx = (fy * target.height) / target.width;
-    const { n, l, axes } = this.ship;
+    const { n, l } = this.ship;
     d.set([...n, l], 0);
-    for (let i = 0; i < 3; i++) d.set([...axes[i], 0], 4 + 4 * i);
-    d.set([fx, fy, 2 / (fy * target.height), this.time], 16);
-    d.set([s.kind === "ellis" ? 0 : 1, s.rho, s.a, s.m], 20);
-    d.set([k.stepScale as number, 6000, escapeDistance(s, l), size], 24);
-    d.set([k.sky === "grid" ? 1 : 0, k.exposure as number, 0, 0], 28);
+    const e = this.cameraFrame();
+    for (let i = 0; i < 4; i++) d.set(e[i], 4 + 4 * i);
+    d.set([fx, fy, 2 / (fy * target.height), this.time], 20);
+    d.set([s.kind === "ellis" ? 0 : 1, s.rho, s.a, s.m], 24);
+    d.set([k.stepScale as number, 6000, escapeDistance(s, l), size], 28);
+    const obj = this.object();
+    d.set([k.sky === "grid" ? 1 : 0, k.exposure as number, obj?.l ?? 0, k.doppler ? 1 : 0], 32);
+    d.set([...(obj?.m ?? [1, 0, 0]), obj?.size ?? 0], 36);
     this.gpu!.device.queue.writeBuffer(this.uniforms!, 0, d);
 
     const compute = encoder.beginComputePass();
@@ -388,5 +507,6 @@ export class WormholeCase implements Case {
   dispose(): void {
     this.uniforms?.destroy();
     this.table?.destroy();
+    this.lutBuffer?.destroy();
   }
 }

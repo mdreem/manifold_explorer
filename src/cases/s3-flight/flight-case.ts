@@ -5,10 +5,10 @@ import * as S3 from "../../math/s3";
 import type {
   Case,
   DiagramContext,
-  Gpu,
   KnobDef,
   KnobValues,
   RenderTarget,
+  CaseContext,
 } from "../../shell/case";
 import { drawFlightDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
@@ -224,7 +224,6 @@ export class S3FlightCase implements Case {
       step: 50,
       default: 800,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
     { kind: "button", key: "export", label: "Export view for gr_raytracer", dev: true },
   ];
   readonly about: About = {
@@ -267,7 +266,8 @@ export class S3FlightCase implements Case {
   private meshScaleKey = "";
   private pendingExport = false;
 
-  init(gpu: Gpu): void {
+  init(ctx: CaseContext): void {
+    const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
     this.shipInstances = this.renderer.createInstances(1);
     this.crumbs = this.renderer.createInstances(TRAIL_CAPACITY);
@@ -307,6 +307,11 @@ export class S3FlightCase implements Case {
     }
   }
 
+  /** Back to start (R). */
+  reset(): void {
+    this.resetShip();
+  }
+
   private resetShip(): void {
     this.ship = this.scene!.start;
     this.velocity = [0, 0, 0];
@@ -327,7 +332,6 @@ export class S3FlightCase implements Case {
   }
 
   onButton(key: string): void {
-    if (key === "reset") this.resetShip();
     if (key === "export") this.pendingExport = true;
   }
 
@@ -394,6 +398,8 @@ export class S3FlightCase implements Case {
     return this.news.splice(0);
   }
 
+  readonly poseVersion = 1;
+
   getPose(): string {
     return encodeNumbers(this.ship);
   }
@@ -401,7 +407,9 @@ export class S3FlightCase implements Case {
   setPose(pose: string): boolean {
     const xs = decodeNumbers(pose, 16);
     if (!xs) return false;
-    this.ship = S3.reorthonormalize(Float64Array.from(xs));
+    const ship = S3.reorthonormalize(Float64Array.from(xs));
+    if (!ship.every(Number.isFinite)) return false;
+    this.ship = ship;
     this.velocity = [0, 0, 0];
     return true;
   }
@@ -410,7 +418,9 @@ export class S3FlightCase implements Case {
     const pos = S3.framePosition(this.ship);
     if (this.lastCrumb && S3.distance(pos, this.lastCrumb) < 0.35 / R) return;
     this.lastCrumb = pos;
-    const m: Mat4 = this.ship;
+    // Drop crumbs a little below the flight line, not on it: every point of S³ lies opposite
+    // some crumb we left, and a crumb seen from exactly its antipode fills the whole sky.
+    const m: Mat4 = S3.compose(this.ship, S3.translation(S3.tangentAtOrigin(0, -0.4 / R, 0)));
     const off = this.crumbNext * FLOATS_PER_INSTANCE;
     this.crumbData.set(m, off);
     this.crumbData.set([...hsv((this.crumbNext / 300) % 1, 0.7, 1), MATERIAL_EMISSIVE], off + 16);

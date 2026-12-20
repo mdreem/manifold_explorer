@@ -1,4 +1,3 @@
-import { settings } from "../../shell/settings";
 import { FLY_SPEED_KNOB, RUN_BOOST, flyTarget } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
@@ -16,10 +15,10 @@ import {
 import type {
   Case,
   DiagramContext,
-  Gpu,
   KnobDef,
   KnobValues,
   RenderTarget,
+  CaseContext,
 } from "../../shell/case";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
@@ -198,7 +197,6 @@ export class S3WorldCase implements Case {
       step: 0.05,
       default: 1,
     },
-    { kind: "button", key: "reset", label: "Back to start" },
   ];
   readonly about: About = {
     title: "S³ world: people on the inner wall",
@@ -222,6 +220,7 @@ export class S3WorldCase implements Case {
   private pieces: PieceDraw[] = [];
   private meshKey = "";
   private k: KnobValues = {};
+  private ctx?: CaseContext;
   private readonly sim = new FixedStep(1 / 60);
   private readonly rnd = seeded(42);
   private agents: Agent[] = [];
@@ -239,7 +238,9 @@ export class S3WorldCase implements Case {
   private flightVel = [0, 0, 0];
   private camPitch = 0.35;
 
-  init(gpu: Gpu): void {
+  init(ctx: CaseContext): void {
+    this.ctx = ctx;
+    const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
   }
 
@@ -335,6 +336,8 @@ export class S3WorldCase implements Case {
     return `${where}Ground ρ = ${rho.toFixed(2)} πR: ${shape}`;
   }
 
+  readonly poseVersion = 1;
+
   getPose(): string {
     if (this.flying) return encodeNumbers([1, ...this.flightFrame, this.camPitch]);
     const { u, t } = this.player;
@@ -344,7 +347,9 @@ export class S3WorldCase implements Case {
   setPose(pose: string): boolean {
     const fly = decodeNumbers(pose, 18);
     if (fly && fly[0] === 1) {
-      this.flightFrame = S3.reorthonormalize(Float64Array.from(fly.slice(1, 17)));
+      const f = S3.reorthonormalize(Float64Array.from(fly.slice(1, 17)));
+      if (!f.every(Number.isFinite)) return false;
+      this.flightFrame = f;
       this.flightVel = [0, 0, 0];
       this.flying = true;
       this.camPitch = Math.max(-0.5, Math.min(1.3, fly[17]));
@@ -356,12 +361,18 @@ export class S3WorldCase implements Case {
     const t0: [number, number, number] = [walk[4], walk[5], walk[6]];
     const d = t0[0] * u[0] + t0[1] * u[1] + t0[2] * u[2];
     const t = norm3([t0[0] - d * u[0], t0[1] - d * u[1], t0[2] - d * u[2]]);
+    if (![...u, ...t].every(Number.isFinite)) return false;
     this.player = { u, t, h: 0 };
     this.heightM = Math.max(0, walk[7]);
     this.vh = 0;
     this.flying = false;
     this.camPitch = Math.max(-0.5, Math.min(1.3, walk[8]));
     return true;
+  }
+
+  /** Back to start (R). */
+  reset(): void {
+    this.resetPlayer();
   }
 
   private resetPlayer(): void {
@@ -379,10 +390,6 @@ export class S3WorldCase implements Case {
     const n = this.k.crowd as number;
     for (let i = 0; i < n; i++)
       this.agents.push(spawnWalker(this.ground(), rnd, this.k.walkSpeed as number));
-  }
-
-  onButton(key: string): void {
-    if (key === "reset") this.resetPlayer();
   }
 
   update(dt: number, input: InputFrame, k: KnobValues): void {
@@ -488,7 +495,7 @@ export class S3WorldCase implements Case {
   /** The pose the first-person camera rides on: still, if the viewer asked for less motion. */
   private eyePose(): CharacterPose {
     const pose = this.playerPose();
-    return settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
+    return this.ctx?.settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
   }
 
   private playerPose(): CharacterPose {

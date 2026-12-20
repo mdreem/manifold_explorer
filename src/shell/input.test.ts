@@ -16,4 +16,11 @@ describe("keyTargetKind", () => {
     expect(keyTargetKind({ tag: "body" }, "Space")).toBe("view");
     expect(keyTargetKind(null, "KeyW")).toBe("view");
   });
+  it("leaves the gallery and About card their own keys", () => {
+    expect(keyTargetKind({ tag: "button", inOverlay: true }, "KeyW")).toBe("ui");
+    expect(keyTargetKind({ tag: "div", inOverlay: true }, "Enter")).toBe("ui");
+  });
+  it("leaves Shift to a focused control (Shift+Tab)", () => {
+    expect(keyTargetKind({ tag: "button", inPanel: true }, "ShiftLeft")).toBe("ui");
+  });
 });

@@ -1,9 +1,10 @@
+import { lightSnippets } from "../render/light";
 import { resolveIncludes } from "../shell/wgsl/include";
 import build from "./wgsl/build.wgsl?raw";
 import common from "./wgsl/common.wgsl?raw";
 import view from "./wgsl/view.wgsl?raw";
 
-const snippets = { "wormhole/common": common } as const;
+const snippets = { "wormhole/common": common, ...lightSnippets } as const;
 
 /** The compute pass that fills the ray table. */
 export const buildShader = resolveIncludes(build, snippets);

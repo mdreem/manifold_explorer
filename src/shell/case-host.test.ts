@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import type { Case, CaseContext, CaseEntry, KnobDef } from "./case";
+import { CaseHost } from "./case-host";
+import { encodePose } from "./url-state";
+
+const ctx = { gpu: {}, settings: { reduceMotion: false } } as unknown as CaseContext;
+
+class Fake implements Case {
+  readonly knobs: readonly KnobDef[] = [];
+  readonly about = { title: "", summary: "", tryThis: [] };
+  readonly poseVersion = 2;
+  disposed = false;
+  updates = 0;
+  pose = "";
+  constructor(
+    private readonly initDelay: Promise<void> = Promise.resolve(),
+    private readonly fail = false,
+  ) {}
+  controls() {
+    return { mode: "fly" as const, lines: [] };
+  }
+  async init(): Promise<void> {
+    await this.initDelay;
+    if (this.fail) throw new Error("no");
+  }
+  update(): void {
+    this.updates++;
+  }
+  render(): void {}
+  getPose(): string {
+    return this.pose;
+  }
+  setPose(p: string): boolean {
+    if (p === "bad") return false;
+    this.pose = p;
+    return true;
+  }
+  dispose(): void {
+    this.disposed = true;
+  }
+}
+
+function entry(id: string, make: () => Fake): CaseEntry {
+  return { id, title: id, group: "", blurb: "", mode: "fly", create: async () => make() };
+}
+
+const host = () => new CaseHost(ctx, () => Promise.resolve());
+
+describe("CaseHost", () => {
+  it("loads, warms up and disposes the previous case", async () => {
+    const h = host();
+    const a = new Fake();
+    const b = new Fake();
+    await h.load(
+      entry("a", () => a),
+      () => ({}),
+    );
+    const r = await h.load(
+      entry("b", () => b),
+      () => ({}),
+    );
+    expect(r.kind).toBe("ready");
+    expect(a.disposed).toBe(true);
+    expect(b.updates).toBe(1);
+    expect(h.running?.entry.id).toBe("b");
+    expect(h.state.kind).toBe("ready");
+  });
+
+  it("lets the latest load win and disposes the superseded one", async () => {
+    const h = host();
+    let release!: () => void;
+    const slow = new Fake(new Promise((r) => (release = r)));
+    const fast = new Fake();
+    const first = h.load(
+      entry("slow", () => slow),
+      () => ({}),
+    );
+    const second = h.load(
+      entry("fast", () => fast),
+      () => ({}),
+    );
+    expect((await second).kind).toBe("ready");
+    release();
+    expect((await first).kind).toBe("superseded");
+    expect(slow.disposed).toBe(true);
+    expect(h.running?.entry.id).toBe("fast");
+  });
+
+  it("keeps the running case when the new one fails", async () => {
+    const h = host();
+    const a = new Fake();
+    await h.load(
+      entry("a", () => a),
+      () => ({}),
+    );
+    const bad = new Fake(undefined, true);
+    const r = await h.load(
+      entry("bad", () => bad),
+      () => ({}),
+    );
+    expect(r.kind).toBe("failed");
+    expect(bad.disposed).toBe(true);
+    expect(a.disposed).toBe(false);
+    expect(h.running?.entry.id).toBe("a");
+  });
+
+  it("applies a pose of the right version after the warm-up", async () => {
+    const h = host();
+    const a = new Fake();
+    const r = await h.load(
+      entry("a", () => a),
+      () => ({}),
+      encodePose(2, "1_2_3"),
+    );
+    expect(r.kind === "ready" && r.poseOk).toBe(true);
+    expect(a.pose).toBe("1_2_3");
+    const b = new Fake();
+    const old = await h.load(
+      entry("b", () => b),
+      () => ({}),
+      encodePose(1, "1_2_3"),
+    );
+    expect(old.kind === "ready" && old.poseOk).toBe(false);
+    const c = new Fake();
+    const bad = await h.load(
+      entry("c", () => c),
+      () => ({}),
+      encodePose(2, "bad"),
+    );
+    expect(bad.kind === "ready" && bad.poseOk).toBe(false);
+  });
+});

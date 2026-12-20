@@ -10,6 +10,7 @@
     <canvas id="view" role="img" aria-label="3D view of the current world">
       Manifold Explorer draws curved and closed spaces in 3D with WebGPU.
     </canvas>
+    <div id="commands"></div>
     <div id="hud">
       <div id="fps" hidden></div>
       <div id="legend"></div>
@@ -21,7 +22,7 @@
     <div id="loading" hidden>Loading…</div>
     <div id="notice" role="status" hidden></div>
     <div id="status" hidden></div>
-    <div id="tour" class="ui-overlay" role="status" hidden></div>
+    <div id="tour" class="ui-overlay" role="region" aria-label="Guided tour" hidden></div>
     <div id="error" hidden></div>
     <script type="module" src="./src/main.ts"></script>
   </body>

@@ -5,7 +5,10 @@
 
 struct Params {
   pos: vec4f,    // camera x, y, z; spin a
-  e0: vec4f,     // tetrad, contravariant (t, x, y, z): e0 = 4-velocity
+  // Camera tetrad, contravariant (t, x, y, z): e0 = 4-velocity. It may be boosted against the
+  // ship's own frame (src/math/boost.ts): aberration then comes from the ray directions and
+  // the Doppler shift from the energies measured against e0.
+  e0: vec4f,
   e1: vec4f,     // right
   e2: vec4f,     // up
   e3: vec4f,     // back
@@ -14,6 +17,7 @@ struct Params {
   body: vec4f,   // horizon r+, surface radius (0: black hole), surface T (K), exposure
   steps: vec4f,  // max steps, step scale, escape radius, sky (0 stars, 1 grid)
   shift: vec4f,  // redshift on (1/0), disc brightness, star brightness, sky brightness
+  ship_u: vec4f, // the ship's own (unboosted) 4-velocity: equals e0 when there is no boost
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -32,6 +36,8 @@ override SCHWARZSCHILD: bool = false;
 @group(0) @binding(1) var<storage, read> blackbody: array<vec4f>;
 // Disc temperature (K) at radii evenly spaced from r_in to r_out.
 @group(0) @binding(2) var<storage, read> disc_t: array<f32>;
+
+#include "render/light"
 
 struct VsOut {
   @builtin(position) clip: vec4f,
@@ -140,13 +146,6 @@ fn deriv(x: vec3f, p: vec4f, a: f32) -> Deriv {
   return o;
 }
 
-fn bb(t: f32) -> vec3f {
-  let u = clamp((log(t) - log(500.0)) / (log(100000.0) - log(500.0)), 0.0, 1.0) * 255.0;
-  let i = u32(floor(u));
-  let j = min(i + 1u, 255u);
-  return mix(blackbody[i].rgb, blackbody[j].rgb, u - f32(i));
-}
-
 fn disc_temperature(r: f32) -> f32 {
   let n = u32(P.disc.w);
   let u = clamp((r - P.disc.x) / (P.disc.y - P.disc.x), 0.0, 1.0) * f32(n - 1u);
@@ -162,8 +161,10 @@ fn hash3(p: vec3f) -> vec3f {
 }
 
 // Stars on a cube-map grid: each cell may hold one star, jittered, with a power-law brightness
-// and a black-body colour; drawn as a Gaussian about a pixel wide.
-fn stars(d: vec3f) -> vec3f {
+// and a black-body colour; drawn as a Gaussian about a pixel wide. Their light is shifted by
+// `shift` (1 for an observer at rest far away). `wide` is how many times the sky angle at rest
+// one pixel covers compared to without a boost (the boost's Doppler factor D).
+fn stars(d: vec3f, shift: f32, wide: f32) -> vec3f {
   let ad = abs(d);
   var face: f32;
   var uv: vec2f;
@@ -181,7 +182,7 @@ fn stars(d: vec3f) -> vec3f {
   let g = (uv * 0.5 + 0.5) * n;
   let cell = floor(g);
   var col = vec3f(0.0);
-  let px = max(P.proj.z * n * 0.45, 0.3); // pixel size in cells
+  let px = max(P.proj.z * wide * n * 0.45, 0.3); // pixel size in cells
   for (var dy = -1; dy <= 1; dy++) {
     for (var dx = -1; dx <= 1; dx++) {
       let c = cell + vec2f(f32(dx), f32(dy));
@@ -194,14 +195,14 @@ fn stars(d: vec3f) -> vec3f {
       let m = pow(h.z / 0.12, 6.0) * 3.0;
       let w = exp(-0.5 * dist * dist / (px * px)) / (px * px);
       let temp = 2800.0 + 12000.0 * fract(h.x * 7.13 + h.y * 3.7);
-      let tint = bb(temp);
-      col += tint / max(tint.g, 1e-6) * (0.04 * m * w);
+      let tint = bb(temp * shift) / max(bb(temp).g, 1e-6);
+      col += tint * (0.04 * m * w);
     }
   }
   // A faint band, like the Milky Way, along a tilted great circle.
   let band = exp(-pow(dot(d, normalize(vec3f(0.3, 1.0, 0.4))) / 0.18, 2.0));
   let grain = hash3(floor(d * 300.0)).x;
-  col += vec3f(0.55, 0.5, 0.45) * band * (0.012 + 0.012 * grain);
+  col += shift_rgb(vec3f(0.55, 0.5, 0.45), shift) * band * (0.012 + 0.012 * grain);
   return col;
 }
 
@@ -219,11 +220,12 @@ fn grid(d: vec3f) -> vec3f {
   return c;
 }
 
-fn sky(d: vec3f) -> vec3f {
+// The grid stays unshifted so it stays readable; it still shows aberration.
+fn sky(d: vec3f, g: f32, wide: f32) -> vec3f {
   if (P.steps.w > 0.5) {
     return grid(d) * P.shift.w;
   }
-  return stars(d) * P.shift.w;
+  return stars(d, g, wide) * P.shift.w;
 }
 
 fn shade(c: vec3f) -> vec4f {
@@ -240,6 +242,12 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let k = -P.e0 + dir.x * P.e1 + dir.y * P.e2 + dir.z * P.e3;
   var x = P.pos.xyz;
   var p = lower(k, kerr_field(x, a));
+  // Sky light comes from observers at rest far away, u = ∂_t, so its shift is 1/p_t: the
+  // camera's own motion (Doppler, beaming) and depth in the potential (gravitational blueshift).
+  let g_sky = select(1.0, 1.0 / max(p.x, 1e-3), P.shift.x > 0.5);
+  // The boost alone: the light's energy for the camera (1) over that for the unboosted ship.
+  // A pixel covers D times the sky angle the ship would see there (dΩ_ship = D² dΩ_camera).
+  let boost_d = 1.0 / max(dot(p, P.ship_u), 1e-3);
   let rh = P.body.x;
   let surface = P.body.y;
   let max_steps = i32(P.steps.x);
@@ -262,12 +270,13 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     if (r < rh * 1.01) {
       return shade(vec3f(0.0));
     }
+    // dr/dλ, exact also off the equator of a spinning hole.
     let outward = dot(d1.gr, d1.dx);
     if (surface == 0.0 && r < r_ph && outward < 0.0) {
       return shade(vec3f(0.0));
     }
     if (r > esc && outward > 0.0) {
-      return shade(sky(normalize(d1.dx)));
+      return shade(sky(normalize(d1.dx), g_sky, boost_d));
     }
     // Step grows with r and shrinks near the horizon where rays wind. It is a coordinate length:
     // traced backwards, rays falling in move ever faster in these coordinates near r₊.
@@ -314,5 +323,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   if (bl_radius(x, a) < 2.0 * rh) {
     return shade(vec3f(0.0));
   }
-  return shade(sky(normalize(deriv(x, p, a).dx)));
+  return shade(sky(normalize(deriv(x, p, a).dx), g_sky, boost_d));
 }

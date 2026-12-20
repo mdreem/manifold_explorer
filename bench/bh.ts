@@ -3,6 +3,8 @@
 // Driven by bench/hill.mjs through Playwright; not part of the app build.
 import { BlackHoleCase } from "../src/cases/black-hole/bh-case";
 import { kerrShader } from "../src/bh/shaders";
+import { lightSnippets } from "../src/render/light";
+import { resolveIncludes } from "../src/shell/wgsl/include";
 import type { KnobValues } from "../src/shell/case";
 
 interface Job {
@@ -41,10 +43,10 @@ async function run(job: Job) {
   };
   const c = new BlackHoleCase();
   dev.pushErrorScope("validation");
-  await c.init(gpu);
+  await c.init({ gpu, settings: { reduceMotion: false } });
   if (job.shader !== undefined && job.shader !== kerrShader) {
     // Swap in the variant: both specialisations, like the case's own init().
-    const module = dev.createShaderModule({ code: job.shader });
+    const module = dev.createShaderModule({ code: resolveIncludes(job.shader, lightSnippets) });
     const info = await module.getCompilationInfo();
     const errs = info.messages.filter((m) => m.type === "error");
     if (errs.length) throw new Error(errs.map((m) => `${m.lineNum}: ${m.message}`).join("\n"));
