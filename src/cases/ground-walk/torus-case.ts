@@ -78,6 +78,10 @@ export class TorusFloorCase extends GroundWalkCase {
     },
     ...walkKnobs({ fog: 0.01, fogColor: "#bcd3ea", crowd: 8 }),
   ];
+  readonly challenges = [
+    { id: "mirrored", text: "In the mirror-flip universe, walk until you come back mirrored." },
+    { id: "flew", text: "Take off with F and fly into the copy above." },
+  ];
   readonly about: About = {
     title: "3-torus floor: walking in a closed flat universe",
     summary:

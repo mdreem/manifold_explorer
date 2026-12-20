@@ -215,6 +215,7 @@ export abstract class GroundWalkCase implements Case {
       this.flightFrame = ground.bodyFrame(this.player);
       this.flightVel = [0, 4, 0];
       this.flying = true;
+      this.reached.push("flew");
     }
   }
 
@@ -313,11 +314,17 @@ export abstract class GroundWalkCase implements Case {
     return this.news.splice(0);
   }
 
+  protected readonly reached: string[] = [];
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
   /** In a mirror-glued floor, notice when the player comes back as their mirror image. */
   private watchHandedness(): void {
     const h = Math.sign(determinant(this.player.frame)) || 1;
     if (h === this.handed) return;
     this.handed = h;
+    if (h < 0) this.reached.push("mirrored");
     this.news.push(
       h < 0
         ? "You came back mirrored: your left and right are swapped compared with the start."

@@ -1,4 +1,5 @@
-import type { Case, CaseEntry, Highlight, KnobValues } from "./case";
+import type { Case, CaseEntry, Highlight, KnobValues, Tour } from "./case";
+import { TourPlayer } from "./tour-player";
 import { Gallery } from "./gallery";
 import { FpsOverlay } from "./fps";
 import { GpuSurface } from "./gpu";
@@ -46,6 +47,12 @@ export class App {
   private readonly fps: FpsOverlay;
   private readonly hud: Hud;
   private readonly gallery: Gallery;
+  private readonly tour: TourPlayer;
+  /**
+   * Attract mode: until the first input, a slow autopilot drifts through the opening world,
+   * so the effect is already visible behind the intro card.
+   */
+  private attract = false;
   private diagramOn = false;
   /** A camera pose from the link, applied after the case's first update has built its world. */
   private pendingPose?: string;
@@ -56,6 +63,7 @@ export class App {
     private readonly gpu: GpuSurface,
     private readonly cases: readonly CaseEntry[],
     highlights: readonly Highlight[],
+    tours: readonly Tour[],
     private readonly ui: {
       canvas: HTMLCanvasElement;
       panel: HTMLElement;
@@ -67,9 +75,30 @@ export class App {
       notice: HTMLElement;
       status: HTMLElement;
       gallery: HTMLElement;
+      tour: HTMLElement;
     },
   ) {
-    this.gallery = new Gallery(ui.gallery, cases, highlights, (id, p) => this.openTile(id, p));
+    this.gallery = new Gallery(
+      ui.gallery,
+      cases,
+      highlights,
+      (id, p) => this.openTile(id, p),
+      tours,
+      (t) => void this.startTour(t),
+    );
+    this.tour = new TourPlayer(
+      ui.tour,
+      (step) => {
+        const r = this.running;
+        if (!r || !step.knobs) return;
+        Object.assign(r.values, step.knobs);
+        r.panel.refresh();
+        this.writeUrl();
+      },
+      (finished) => {
+        if (!finished) this.notify("You have the controls.", 3);
+      },
+    );
     ui.diagram.addEventListener("click", () => ui.diagram.classList.toggle("large"));
     this.input = new Input(ui.canvas);
     this.hud = new Hud(ui, () => this.input.requestLock());
@@ -82,6 +111,7 @@ export class App {
   async start(): Promise<void> {
     const params = readHash(location.hash);
     const firstVisit = Gallery.firstVisit() && !params.has("case");
+    this.attract = !params.has("at");
     await this.switchTo(this.resolveId(params.get("case")), params, false, firstVisit);
     if (Input.touchFirst) {
       this.notify(
@@ -115,6 +145,18 @@ export class App {
    * Builds the new case while the old one keeps running, then swaps them. If a later switch
    * was requested meanwhile, this one is dropped; if the new case fails, the old one stays.
    */
+  private async startTour(t: Tour): Promise<void> {
+    this.attract = false;
+    this.tour.stop(true);
+    await this.switchTo(t.caseId, new URLSearchParams(t.params ?? {}), true, true, true);
+    const r = this.running;
+    if (!r || r.entry.id !== t.caseId) return;
+    // Start from the world's own starting point, whatever the viewer did there before.
+    if (hasReset(r.instance)) r.instance.onButton?.("reset");
+    this.hud.closeAbout();
+    this.tour.start(t);
+  }
+
   /** Opens a gallery tile: its world with the tile's knobs and the presets they imply. */
   private openTile(id: string, tileParams: Record<string, string>): void {
     const r = this.running;
@@ -179,7 +221,7 @@ export class App {
       this.hud.setStatus("");
       this.writeUrl(push);
       this.showLoading();
-      if (!skipAbout) this.hud.showAbout(entry.id, instance.about);
+      if (!skipAbout) this.hud.showAbout(entry.id, instance.about, false, instance.challenges);
       this.ui.canvas.setAttribute("aria-label", `3D view: ${instance.about.title}`);
       document.title = `${entry.title} · Manifold Explorer`;
     } catch (e) {
@@ -213,7 +255,7 @@ export class App {
         onCase: (next) => void this.switchTo(next, undefined, true),
         onChange: () => this.writeUrl(),
         onButton: (key) => instance.onButton?.(key),
-        onAbout: () => this.hud.showAbout(entry.id, instance.about, true),
+        onAbout: () => this.hud.showAbout(entry.id, instance.about, true, instance.challenges),
         onCopyLink: () => this.copyLink(),
         onGallery: () => this.gallery.open(entry.id, devMode()),
         onDiagram: instance.diagram ? () => this.toggleDiagram() : undefined,
@@ -306,8 +348,24 @@ export class App {
     const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 1 / 60;
     this.last = now;
     const r = this.running;
-    const input = this.input.poll(dt);
+    let input = this.input.poll(dt);
     const act = input.actions;
+    const userActive =
+      input.move.some((v) => v !== 0) || input.look.some((v) => v !== 0) || act.size > 0;
+    if (userActive || input.pointerLocked) this.attract = false;
+    if (this.tour.active && (input.move.some((v) => v !== 0) || input.look.some((v) => v !== 0))) {
+      this.tour.stop();
+    }
+    if (this.tour.active) {
+      input = { ...input, ...this.tour.tick(dt) };
+    } else if (this.attract && r) {
+      const walk = r.instance.controls().mode === "walk";
+      input = {
+        ...input,
+        move: [0, 0, walk ? 0.5 : 0.25],
+        look: [(walk ? 0.08 : 0.05) * dt, 0, 0],
+      };
+    }
     if (act.has("map")) {
       if (r?.instance.diagram) this.toggleDiagram();
       else if (r) this.notify("This world has no map.", 3);
@@ -315,7 +373,7 @@ export class App {
     if (act.has("hideHelp")) this.hud.toggleHidden();
     if (r && act.has("about")) {
       if (this.hud.aboutOpen) this.hud.closeAbout(r.entry.id);
-      else this.hud.showAbout(r.entry.id, r.instance.about, true);
+      else this.hud.showAbout(r.entry.id, r.instance.about, true, r.instance.challenges);
     }
     if (r && act.has("reset") && hasReset(r.instance)) r.instance.onButton?.("reset");
     if (act.has("copyLink")) this.copyLink();
@@ -339,6 +397,10 @@ export class App {
         this.pendingPose = undefined;
       }
       for (const e of r.instance.events?.() ?? []) this.notify(e, 5);
+      for (const id of r.instance.achieved?.() ?? []) {
+        const c = r.instance.challenges?.find((x) => x.id === id);
+        if (c && this.hud.complete(r.entry.id, id)) this.notify(`Challenge complete: ${c.text}`, 6);
+      }
       this.hud.setStatus(r.instance.status?.() ?? "");
       this.hud.update(
         dt,

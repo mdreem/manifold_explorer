@@ -373,6 +373,16 @@ export class ClosedCase implements Case {
     return this.crossed === 0 ? "Fly into a wall to cross it" : `Walls crossed: ${this.crossed}`;
   }
 
+  readonly challenges = [
+    { id: "wall", text: "Fly through a wall and come back in through the glued one." },
+    { id: "five", text: "Cross five walls in one trip." },
+  ];
+  private readonly reached: string[] = [];
+
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
   events(): string[] {
     return this.news.splice(0);
   }
@@ -418,6 +428,8 @@ export class ClosedCase implements Case {
         const w = wrap(q, f);
         if (w.frame !== f) {
           this.crossed++;
+          if (this.crossed === 1) this.reached.push("wall");
+          if (this.crossed === 5) this.reached.push("five");
           if (this.crossed === 1) {
             this.news.push("Through a wall: you came back in through the face glued to it.");
           }

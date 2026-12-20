@@ -364,9 +364,11 @@ export class S3FlightCase implements Case {
     if (!this.wentFar && x > 0.97) {
       this.wentFar = true;
       this.news.push("You are at your antipode: as far from the start as S³ allows.");
+      this.reached.push("antipode");
     } else if (this.wentFar && x < 0.03) {
       this.wentFar = false;
       this.news.push("Back where you started, without ever turning round.");
+      this.reached.push("home");
     }
   }
 
@@ -376,6 +378,16 @@ export class S3FlightCase implements Case {
     const d = this.fromStart() * Math.PI * R;
     const lap = this.flown / (2 * Math.PI * R);
     return `${d.toFixed(1)} m from the start (at most πR = ${(Math.PI * R).toFixed(1)} m) · flown ${lap.toFixed(2)} × 2πR`;
+  }
+
+  readonly challenges = [
+    { id: "antipode", text: "Reach your antipode, as far from the start as S³ allows." },
+    { id: "home", text: "Come back to the start without turning round." },
+  ];
+  private readonly reached: string[] = [];
+
+  achieved(): string[] {
+    return this.reached.splice(0);
   }
 
   events(): string[] {

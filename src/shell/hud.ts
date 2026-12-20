@@ -3,6 +3,7 @@ import { type About, type ControlLine, type ControlSet, MODE_LABEL } from "./con
 
 const HIDE_KEY = "manifold-explorer.hideHelp";
 const SEEN_KEY = "manifold-explorer.seen.";
+const DONE_KEY = "manifold-explorer.done.";
 
 /** Global keys the shell adds under every case's own lines. */
 export interface GlobalKeys {
@@ -113,7 +114,12 @@ export class Hud {
   }
 
   /** Shows the intro card for a case the first time it is opened (or always, if `force`). */
-  showAbout(caseId: string, about: About, force = false): void {
+  showAbout(
+    caseId: string,
+    about: About,
+    force = false,
+    challenges: readonly { id: string; text: string }[] = [],
+  ): void {
     if (!force && localStorage.getItem(SEEN_KEY + caseId) === "1") return;
     const card = this.ui.about;
     card.replaceChildren();
@@ -128,6 +134,17 @@ export class Hud {
       box.append(el("h3", undefined, "Things to try"));
       const ul = el("ul");
       for (const t of about.tryThis) ul.append(el("li", undefined, t));
+      box.append(ul);
+    }
+    if (challenges.length) {
+      box.append(el("h3", undefined, "Challenges"));
+      const ul = el("ul", "challenges");
+      for (const c of challenges) {
+        const done = localStorage.getItem(`${DONE_KEY}${caseId}.${c.id}`) === "1";
+        const li = el("li", done ? "done" : undefined, c.text);
+        if (done) li.setAttribute("aria-label", `Done: ${c.text}`);
+        ul.append(li);
+      }
       box.append(ul);
     }
     const start = el("button", "start", "Start exploring");
@@ -153,6 +170,14 @@ export class Hud {
     if (caseId) localStorage.setItem(SEEN_KEY + caseId, "1");
     this.ui.about.hidden = true;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+
+  /** Marks a challenge done; true if it was not done before. */
+  complete(caseId: string, id: string): boolean {
+    const key = `${DONE_KEY}${caseId}.${id}`;
+    if (localStorage.getItem(key) === "1") return false;
+    localStorage.setItem(key, "1");
+    return true;
   }
 
   get aboutOpen(): boolean {

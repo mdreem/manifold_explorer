@@ -1,4 +1,4 @@
-import type { CaseEntry, Highlight } from "./case";
+import type { CaseEntry, Highlight, Tour } from "./case";
 
 const VISITED_KEY = "manifold-explorer.visited";
 
@@ -35,6 +35,8 @@ export class Gallery {
     private readonly cases: readonly CaseEntry[],
     private readonly highlights: readonly Highlight[],
     private readonly onPick: (caseId: string, params: Record<string, string>) => void,
+    private readonly tours: readonly Tour[] = [],
+    private readonly onTour: (tour: Tour) => void = () => {},
   ) {
     root.addEventListener("click", (e) => {
       if (e.target === root) this.close();
@@ -76,22 +78,44 @@ export class Gallery {
     head.append(close);
     box.append(head);
     let first: HTMLButtonElement | undefined;
+    const tile = (
+      caseId: string,
+      title: string,
+      blurb: string,
+      badgeText: string,
+    ): HTMLButtonElement => {
+      const b = el("button", "tile");
+      const img = el("img");
+      img.src = `${import.meta.env.BASE_URL}thumbs/${caseId}.jpg`;
+      img.alt = "";
+      img.loading = "lazy";
+      b.append(img, el("span", "badge", badgeText), el("span", "tile-title", title));
+      b.append(el("span", "tile-blurb", blurb));
+      return b;
+    };
+    if (this.tours.length) {
+      box.append(el("h3", undefined, "Guided tours"));
+      const grid = el("div", "gallery-grid");
+      for (const t of this.tours) {
+        const b = tile(t.caseId, t.title, t.blurb, "Tour");
+        b.classList.add("tour");
+        b.addEventListener("click", () => {
+          this.close();
+          this.onTour(t);
+        });
+        grid.append(b);
+        first ??= b;
+      }
+      box.append(grid);
+    }
     const groups = [...new Set(tiles.map((t) => t.group))];
     for (const g of groups) {
       box.append(el("h3", undefined, g));
       const grid = el("div", "gallery-grid");
       for (const t of tiles.filter((x) => x.group === g)) {
-        const b = el("button", "tile");
+        const b = tile(t.caseId, t.title, t.blurb, t.mode === "fly" ? "Fly" : "Walk");
         if (t.caseId === currentId && !t.highlight) b.classList.add("current");
         if (t.highlight) b.classList.add("highlight");
-        const img = el("img");
-        img.src = `${import.meta.env.BASE_URL}thumbs/${t.caseId}.jpg`;
-        img.alt = "";
-        img.loading = "lazy";
-        const badge = el("span", "badge", t.mode === "fly" ? "Fly" : "Walk");
-        const name = el("span", "tile-title", t.title);
-        const blurb = el("span", "tile-blurb", t.blurb);
-        b.append(img, badge, name, blurb);
         b.addEventListener("click", () => {
           this.close();
           this.onPick(t.caseId, t.params);

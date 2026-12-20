@@ -56,6 +56,12 @@ Needs a browser with WebGPU: current Chrome or Edge, Safari 26+, Firefox 141+ on
 highlights that open a notable scene directly (the antipodal lamp, the Poincaré space, the
 Klein-bottle floor, a spinning hole). A first visit without a link starts there.
 
+**Guided tours and challenges:** the gallery starts with tours (round the 3-sphere, the
+antipodal lamp, bowl/flat/planet, every figure is you, through the wormhole): an autopilot flies
+while captions explain, and any key or mouse move hands the controls back. Until the first input
+the opening world drifts slowly by itself (attract mode). Some worlds list challenges in their
+About card (reach your antipode, cross five walls, come back mirrored…) that tick off when done.
+
 **Touch:** drag on the left half of the screen to move, on the right half to look; ▲ and ▼ go
 up and down (or jump). On narrow screens the panel starts folded.
 

@@ -260,6 +260,16 @@ export class WormholeCase implements Case {
     return `${Math.abs(l).toFixed(2)} from the throat · ${where}`;
   }
 
+  readonly challenges = [
+    { id: "through", text: "Fly through the throat into the other universe." },
+    { id: "back", text: "Come back home through the throat." },
+  ];
+  private readonly reached: string[] = [];
+
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
   events(): string[] {
     return this.news.splice(0);
   }
@@ -268,6 +278,7 @@ export class WormholeCase implements Case {
     const side = this.ship.l >= 0 ? 1 : -1;
     if (side === this.side) return;
     this.side = side;
+    this.reached.push(side < 0 ? "through" : "back");
     this.news.push(
       side < 0
         ? "Through the throat: this is the other universe. Look back at the one you left."

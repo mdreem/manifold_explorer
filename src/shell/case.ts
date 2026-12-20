@@ -105,6 +105,10 @@ export interface Case {
   status?(): string;
   /** Things that just happened ("You passed your antipode"); drained once per frame. */
   events?(): string[];
+  /** Small goals listed in the About card and ticked off when reached (experiments). */
+  readonly challenges?: readonly { id: string; text: string }[];
+  /** Ids of challenges reached since the last call; drained once per frame. */
+  achieved?(): string[];
   /**
    * The camera pose as a compact string for a link (a memento), and back. `setPose` is called
    * after the first update, once the world is built, and returns false for a bad string.
@@ -147,4 +151,27 @@ export interface Highlight {
   readonly blurb: string;
   /** Knob values (and shell params) as in a link: key -> value. */
   readonly params: Record<string, string>;
+}
+
+/** One step of a guided tour: a caption, and what the autopilot does meanwhile. */
+export interface TourStep {
+  readonly caption: string;
+  readonly seconds: number;
+  /** Knob values set when the step starts (e.g. morph ρ). */
+  readonly knobs?: KnobValues;
+  /** Autopilot move input (right, up, forward in −1..1), held for the step. */
+  readonly move?: readonly [number, number, number];
+  /** Autopilot turn rates in radians per second (yaw, pitch, roll). */
+  readonly look?: readonly [number, number, number];
+  readonly boost?: boolean;
+}
+
+/** A guided tour: a world with some settings, then a scripted sequence of steps. */
+export interface Tour {
+  readonly id: string;
+  readonly title: string;
+  readonly blurb: string;
+  readonly caseId: string;
+  readonly params?: Record<string, string>;
+  readonly steps: readonly TourStep[];
 }
