@@ -69,6 +69,8 @@ export class TourPlayer {
     buttons.append(next, take);
     box.append(head, text, buttons);
     box.hidden = false;
+    // Lets the touch buttons sit above the tour box.
+    document.body.style.setProperty("--tour-h", `${box.offsetHeight}px`);
   }
 
   /** Advances the clock and returns the autopilot's input for this frame. */

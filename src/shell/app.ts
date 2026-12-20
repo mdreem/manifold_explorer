@@ -3,6 +3,7 @@ import { isBenchmarkable, isMapped, isPosable, isResettable, RENDER_SCALE_KEY } 
 import { arbitrate } from "./arbitrate";
 import { loadKeyboardLayout, type Trigger } from "./bindings";
 import { CaseHost, type Running } from "./case-host";
+import { CommandBar } from "./command-bar";
 import { FpsOverlay } from "./fps";
 import { Gallery } from "./gallery";
 import { GpuSurface } from "./gpu";
@@ -25,6 +26,12 @@ import {
 export function devMode(): boolean {
   return new URLSearchParams(location.search).has("dev");
 }
+
+/** Phone-sized screens: the map opens as a sheet, only on request. */
+const narrow = (): boolean => window.innerWidth < 700;
+
+/** Whether a world opens with its map: as the case asks, except on phones. */
+const mapDefault = (c: Case): boolean => isMapped(c) && (c.mapOnStart ?? false) && !narrow();
 
 /** Why a world is opened; decides history, the intro card, presets and the tour. */
 type Intent =
@@ -71,6 +78,7 @@ export class App {
   private readonly hud: Hud;
   private readonly gallery: Gallery;
   private readonly tour: TourPlayer;
+  private readonly commandBar: CommandBar;
   /**
    * Attract mode: on a first visit, until the first input, a slow autopilot drifts through
    * the opening world, so the effect is already visible behind the intro card.
@@ -100,6 +108,7 @@ export class App {
       status: HTMLElement;
       gallery: HTMLElement;
       tour: HTMLElement;
+      commands: HTMLElement;
     },
   ) {
     this.host = new CaseHost({ gpu, settings }, () => new Promise((r) => requestAnimationFrame(r)));
@@ -134,6 +143,11 @@ export class App {
     this.input = new Input(ui.canvas);
     this.hud = new Hud(ui, () => this.input.requestLock());
     void loadKeyboardLayout().then((ok) => ok && this.hud.refreshLabels());
+    this.commandBar = new CommandBar(ui.commands, (t) => {
+      const r = this.running;
+      if (r) this.commands[t]?.(r);
+    });
+    void loadKeyboardLayout().then((ok) => ok && this.commandBar.refreshLabels());
     this.fps = new FpsOverlay(ui.fps);
     this.showFps = devMode() || prefs.showFps.get();
     ui.fps.hidden = !this.showFps;
@@ -142,7 +156,7 @@ export class App {
         if (isMapped(r.instance)) this.toggleDiagram();
         else this.notify("This world has no map.", 3);
       },
-      hideHelp: () => this.hud.toggleHidden(),
+      hideHelp: () => this.hud.toggleHelp(),
       about: (r) => {
         if (this.hud.aboutOpen) this.hud.closeAbout(r.entry.id);
         else this.showAbout(r, true);
@@ -274,11 +288,7 @@ export class App {
     this.bench = false;
     this.buildPanel(r);
     const map = params?.get("map");
-    this.diagramOn = map
-      ? map === "1"
-      : isMapped(r.instance)
-        ? (r.instance.mapOnStart ?? false)
-        : false;
+    this.diagramOn = map ? map === "1" : mapDefault(r.instance);
     this.diagramAge = 1;
     this.hud.setStatus("");
     this.writeUrl(rules.push);
@@ -311,44 +321,24 @@ export class App {
   private buildPanel(r: Running): void {
     this.panel?.dispose();
     const { entry, instance, values } = r;
-    const dev = devMode();
-    const listed = this.cases.filter((c) => !c.dev || dev || c.id === entry.id);
-    const caseOptions = Object.fromEntries(listed.map((c) => [c.title, c.id]));
-    this.panel = new KnobPanel(
-      this.ui.panel,
-      "Manifold Explorer",
-      caseOptions,
-      entry.id,
-      instance.knobs,
-      values,
-      {
-        onCase: (next) => {
-          this.attract = false;
-          void this.switchTo(next, "panel");
-        },
-        onChange: () => {
-          this.attract = false;
-          this.writeUrl();
-        },
-        onButton: (key) => {
-          this.attract = false;
-          instance.onButton?.(key);
-        },
-        onReset: isResettable(instance) ? () => this.reset(instance) : undefined,
-        onAbout: () => this.showAbout(r, true),
-        onCopyLink: () => this.copyLink(),
-        onGallery: () => this.gallery.open(entry.id, devMode()),
-        onDiagram: isMapped(instance) ? () => this.toggleDiagram() : undefined,
-        onBenchmark: isBenchmarkable(instance) ? () => this.startBenchmark(instance) : undefined,
-        onFps: (on) => {
-          this.showFps = on;
-          this.ui.fps.hidden = !on;
-          prefs.showFps.set(on);
-        },
-        showFps: this.showFps,
-        collapsed: window.innerWidth < 700,
+    this.panel = new KnobPanel(this.ui.panel, entry.title, instance.knobs, values, {
+      onChange: () => {
+        this.attract = false;
+        this.writeUrl();
       },
-    );
+      onButton: (key) => {
+        this.attract = false;
+        instance.onButton?.(key);
+      },
+      onBenchmark: isBenchmarkable(instance) ? () => this.startBenchmark(instance) : undefined,
+      onFps: (on) => {
+        this.showFps = on;
+        this.ui.fps.hidden = !on;
+        prefs.showFps.set(on);
+      },
+      showFps: this.showFps,
+      collapsed: narrow(),
+    });
   }
 
   private startBenchmark(instance: Case): void {
@@ -425,7 +415,7 @@ export class App {
       defs: r.instance.knobs,
       values: r.values,
       mapOn: this.diagramOn,
-      mapOnStart: isMapped(r.instance) ? (r.instance.mapOnStart ?? false) : false,
+      mapOnStart: mapDefault(r.instance),
       pose,
     });
     if (push) history.pushState(null, "", hash);
@@ -485,12 +475,19 @@ export class App {
       }
     }
     this.hud.setStatus(inst.status?.() ?? "");
-    this.hud.update(
-      dt,
-      inst.controls(),
-      { map: isMapped(inst), reset: isResettable(inst) },
-      input.pointerLocked,
-    );
+    this.hud.update(dt, inst.controls(), input.pointerLocked, a.userMoved);
+    this.commandBar.update({
+      map: isMapped(inst),
+      mapOn: this.diagramOn,
+      reset: isResettable(inst),
+      helpOpen: this.hud.helpOpen,
+      keyboard: !Input.touchFirst,
+    });
+    // Bottom-zone slots: the tour box takes the status line's place; the status line docks
+    // beside (or, on phones, above) an open map.
+    const body = document.body.classList;
+    body.toggle("touring", this.tour.active);
+    body.toggle("map-open", this.diagramOn && isMapped(inst));
     const target = this.gpu.acquire(scale);
     const encoder = this.gpu.device.createCommandEncoder();
     inst.render(encoder, target);

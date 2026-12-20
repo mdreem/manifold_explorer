@@ -1,13 +1,7 @@
 import { Input } from "./input";
 import { prefs } from "./prefs";
-import { type Action, capsFor, keyLabel } from "./bindings";
+import { capsFor, keyLabel } from "./bindings";
 import { type About, type ControlLine, type ControlSet, MODE_LABEL } from "./controls";
-
-/** Global keys the shell adds under every case's own lines. */
-export interface GlobalKeys {
-  map: boolean;
-  reset: boolean;
-}
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -34,7 +28,11 @@ export class Hud {
   private legendKey = "";
   private locked = false;
   private lockedFor = 0;
-  private hidden = prefs.hideHelp.get();
+  /** The legend shows only its head; the rows open with H or the Controls button. */
+  private collapsed = prefs.hideHelp.get();
+  /** The viewer chose the legend's state; it no longer folds by itself. */
+  private chosen = false;
+  private movedFor = 0;
 
   constructor(
     private readonly ui: {
@@ -45,19 +43,32 @@ export class Hud {
     },
     private readonly onStart: () => void,
   ) {
-    ui.legend.hidden = this.hidden;
+    ui.legend.classList.toggle("collapsed", this.collapsed);
+    ui.legend.addEventListener("click", () => this.toggleHelp());
+  }
+
+  get helpOpen(): boolean {
+    return !this.collapsed;
   }
 
   /** Re-renders the legend when the case's controls or the mouse state change. */
-  update(dt: number, set: ControlSet, globals: GlobalKeys, locked: boolean): void {
+  update(dt: number, set: ControlSet, locked: boolean, moved: boolean): void {
     this.lockedFor = locked ? this.lockedFor + dt : 0;
     // While flying with the mouse captured, the legend steps back after a few seconds.
     this.ui.legend.classList.toggle("dim", this.lockedFor > 4);
-    const key = JSON.stringify([set, globals, locked]);
+    // Once the viewer has moved for a while, they know the keys: fold to the head line.
+    if (moved) this.movedFor += dt;
+    if (!this.chosen && !this.collapsed && this.movedFor > 3) this.setCollapsed(true);
+    const key = JSON.stringify([set, locked]);
     if (key === this.legendKey) return;
     this.legendKey = key;
     this.locked = locked;
-    this.renderLegend(set, globals);
+    this.renderLegend(set);
+  }
+
+  private setCollapsed(on: boolean): void {
+    this.collapsed = on;
+    this.ui.legend.classList.toggle("collapsed", on);
   }
 
   /** Re-renders with new key labels (after the keyboard layout has loaded). */
@@ -65,23 +76,17 @@ export class Hud {
     this.legendKey = "";
   }
 
-  private renderLegend(set: ControlSet, globals: GlobalKeys): void {
+  private renderLegend(set: ControlSet): void {
     const root = this.ui.legend;
     root.replaceChildren();
     const head = el("div", "legend-head");
     head.append(el("span", "chip", MODE_LABEL[set.mode]));
+    head.append(el("span", "legend-more", `Controls (${keyLabel("KeyH")})`));
     head.append(
       el("span", "lock", this.locked ? "Esc releases the mouse" : "Click the view to look around"),
     );
     root.append(head);
     const lines: ControlLine[] = [...set.lines];
-    const global: { actions: Action[]; label: string }[] = [];
-    if (globals.map) global.push({ actions: ["map"], label: "map" });
-    if (globals.reset) global.push({ actions: ["reset"], label: "back to start" });
-    global.push({ actions: ["gallery"], label: "choose another world" });
-    global.push({ actions: ["copyLink"], label: "copy a link to this view" });
-    global.push({ actions: ["about"], label: "about this world" });
-    global.push({ actions: ["hideHelp"], label: "hide this help" });
     const table = el("div", "legend-rows");
     const row = (keys: string[], label: string): void => {
       table.append(caps(keys), el("span", "what", label));
@@ -90,8 +95,6 @@ export class Hud {
       if (l.pointer) row(["Mouse", "←↑↓→"], l.label);
       else if (l.actions) row(capsFor(l.actions), l.label);
     }
-    table.append(el("span", "sep"), el("span", "sep"));
-    for (const g of global) row(capsFor(g.actions), g.label);
     root.append(table);
   }
 
@@ -104,11 +107,11 @@ export class Hud {
     this.ui.status.hidden = text === "";
   }
 
-  toggleHidden(): void {
-    this.hidden = !this.hidden;
-    this.ui.legend.hidden = this.hidden;
-    prefs.hideHelp.set(this.hidden);
-    if (this.hidden) this.notify(`Help hidden. Press ${keyLabel("KeyH")} to bring it back.`, 3);
+  /** H or the Controls button: open or fold the legend, and remember the choice. */
+  toggleHelp(): void {
+    this.chosen = true;
+    this.setCollapsed(!this.collapsed);
+    prefs.hideHelp.set(this.collapsed);
   }
 
   /** Shows the intro card for a case the first time it is opened (or always, if `force`). */
@@ -152,7 +155,7 @@ export class Hud {
       this.onStart();
     });
     const again = Input.touchFirst
-      ? "Open the panel and tap “About this world” to see this again."
+      ? "Tap ⓘ About at the top to see this again."
       : `Press ${keyLabel("KeyI")} to see this again.`;
     const foot = el("p", "about-foot", again);
     box.append(start, foot);

@@ -20,7 +20,7 @@ body {
 #hud {
   position: fixed;
   left: 10px;
-  top: 8px;
+  top: 48px;
   pointer-events: none;
   text-shadow: 0 0 3px #000;
 }
@@ -255,7 +255,8 @@ kbd {
   font-size: 16px;
 }
 #notice {
-  top: 12px;
+  top: 52px;
+  max-width: calc(100% - 40px);
 }
 #loading[hidden],
 #notice[hidden],
@@ -508,4 +509,123 @@ kbd {
 }
 .challenges li.done {
   color: #a9c9b2;
+}
+
+/* One command bar for the global actions (#50). */
+#commands {
+  position: fixed;
+  left: 10px;
+  top: 8px;
+  display: flex;
+  gap: 4px;
+  z-index: 2;
+}
+#commands button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(60, 70, 95, 0.7);
+  background: rgba(8, 10, 18, 0.78);
+  color: #dfe4f0;
+  font:
+    13px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+#commands button:hover,
+#commands button:focus-visible {
+  background: rgba(40, 52, 82, 0.9);
+}
+#commands button[aria-pressed="true"] {
+  border-color: #6f8fd0;
+  background: rgba(43, 74, 122, 0.85);
+}
+.cmd-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+/* The legend folds to its head line once the viewer knows the keys. */
+#legend {
+  pointer-events: auto;
+  cursor: pointer;
+}
+#legend.collapsed {
+  padding: 4px 8px;
+}
+#legend.collapsed .legend-head {
+  margin-bottom: 0;
+}
+#legend.collapsed .legend-rows,
+#legend.collapsed .lock {
+  display: none;
+}
+.legend-more {
+  font-size: 12px;
+  opacity: 0.75;
+}
+#legend:not(.collapsed) .legend-more {
+  display: none;
+}
+/* Bottom zone: the tour takes the status line's slot. */
+body.touring #status {
+  display: none;
+}
+#tour {
+  bottom: 10px;
+}
+body.touring #touch-buttons {
+  bottom: calc(var(--tour-h, 140px) + 24px);
+}
+/* With the map open, the status line and the tour dock beside it. */
+body.map-open #tour {
+  left: calc(min(440px, 46vw) + 20px);
+  transform: none;
+  width: min(560px, calc(100% - min(440px, 46vw) - 40px));
+}
+body.map-open #status {
+  left: calc(min(440px, 46vw) + 20px);
+  transform: none;
+}
+@media (max-width: 700px) {
+  .cmd-label {
+    display: none;
+  }
+  /* The folded panel sits under the command bar instead of beside it. */
+  #panel {
+    top: 56px;
+    max-height: calc(100% - 64px);
+  }
+  #notice {
+    top: 100px;
+  }
+  #commands button {
+    padding: 8px 10px;
+  }
+  /* On phones the map is a bottom sheet, and the status line sits above it. */
+  #diagram {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    height: 42vh;
+  }
+  #diagram.large {
+    width: auto;
+    height: 72vh;
+  }
+  body.map-open #status {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(42vh + 20px);
+  }
+  body.map-open #touch-buttons {
+    bottom: calc(42vh + 24px);
+  }
+  body.map-open #tour {
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 24px);
+    bottom: calc(42vh + 20px);
+  }
 }
