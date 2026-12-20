@@ -12,7 +12,13 @@ const ADVANCED_FOLDER = "Advanced";
  */
 export class KnobPanel {
   private pane: Pane;
-  private readonly controls: { def: KnobDef; api: BladeApi; marks?: HTMLElement }[] = [];
+  private readonly controls: {
+    def: KnobDef;
+    api: BladeApi;
+    /** The folder the knob landed in, explicit or the implicit "Advanced". */
+    folder?: string;
+    marks?: HTMLElement;
+  }[] = [];
   private readonly folders = new Map<string, FolderApi>();
 
   constructor(
@@ -122,7 +128,7 @@ export class KnobPanel {
         // Inside the value cell, under the slider: Tweakpane owns the order of its rows.
         (element.querySelector(".tp-lblv_v") ?? element).append(marks);
       }
-      this.controls.push({ def: d, api, marks });
+      this.controls.push({ def: d, api, folder, marks });
     }
 
     // The viewer's own preferences, the same in every world.
@@ -171,11 +177,13 @@ export class KnobPanel {
   /** Hides knobs that do not apply to the current values, and folders left empty. */
   private updateVisibility(): void {
     const shown = new Map<string, boolean>();
-    for (const { def, api, marks } of this.controls) {
+    for (const { def, api, folder, marks } of this.controls) {
       const visible = def.visible ? def.visible(this.values) : true;
       api.hidden = !visible;
       if (marks) marks.hidden = !visible;
-      if (def.folder) shown.set(def.folder, (shown.get(def.folder) ?? false) || visible);
+      // Count the folder the knob actually sits in: knobs without one land in "Advanced",
+      // which would otherwise always look empty and be hidden.
+      if (folder) shown.set(folder, (shown.get(folder) ?? false) || visible);
     }
     for (const [name, folder] of this.folders) {
       folder.hidden = name !== DEV_FOLDER && !shown.get(name);

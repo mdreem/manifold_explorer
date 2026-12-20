@@ -811,8 +811,25 @@ body.map-open #objective {
 .tile .ticks.all {
   color: #8fe0a0;
 }
+/* The hint floats over the rows below instead of pushing them down, so nothing moves away
+   from the pointer while hovering, and clicks pass through it to the row underneath. */
+.knob-hint {
+  position: relative;
+}
+.knob-hint:hover,
+.knob-hint:focus-within {
+  z-index: 5;
+}
 .knob-hint-line {
-  padding: 2px 4px 4px;
+  position: absolute;
+  top: 100%;
+  left: 4px;
+  right: 4px;
+  pointer-events: none;
+  padding: 4px 6px 5px;
+  border-radius: 4px;
+  background: rgba(12, 15, 26, 0.96);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   font:
     11.5px/1.35 system-ui,
     sans-serif;
