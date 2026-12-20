@@ -205,6 +205,8 @@ export interface Highlight {
   readonly blurb: string;
   /** Knob values (and shell params) as in a link: key -> value. */
   readonly params: Record<string, string>;
+  /** Its own picture in public/thumbs/ (without .jpg); defaults to the world's. */
+  readonly thumb?: string;
 }
 
 /** One step of a guided tour: a caption, and what the autopilot does meanwhile. */
@@ -238,4 +240,6 @@ export interface Tour {
   readonly caseId: string;
   readonly params?: Record<string, string>;
   readonly steps: readonly TourStep[];
+  /** Its picture in public/thumbs/ (without .jpg): a moment from the tour. */
+  readonly thumb?: string;
 }

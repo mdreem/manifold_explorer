@@ -7,6 +7,7 @@ import type { Tour } from "../shell/case";
 export const tours: readonly Tour[] = [
   {
     id: "round-s3",
+    thumb: "tour-round-s3",
     title: "Round the 3-sphere",
     blurb: "Fly straight ahead and come back to where you started.",
     caseId: "s3-flight",
@@ -36,6 +37,7 @@ export const tours: readonly Tour[] = [
   },
   {
     id: "antipodal-lamp",
+    thumb: "tour-antipodal-lamp",
     title: "The antipodal lamp",
     blurb: "Light spreads out, then refocuses on the far side of S³.",
     caseId: "s3-flight",
@@ -65,6 +67,7 @@ export const tours: readonly Tour[] = [
   },
   {
     id: "bowl-flat-planet",
+    thumb: "tour-bowl-flat-planet",
     title: "Bowl, flat, planet",
     blurb: "One ground in S³ that morphs from a bowl to a plane to a planet.",
     caseId: "s3-world",
@@ -97,6 +100,7 @@ export const tours: readonly Tour[] = [
   },
   {
     id: "every-figure-is-you",
+    thumb: "tour-every-figure-is-you",
     title: "Every figure is you",
     blurb: "In a closed universe, light comes back to you through the glued walls.",
     caseId: "closed",
@@ -126,6 +130,7 @@ export const tours: readonly Tour[] = [
   },
   {
     id: "through-the-wormhole",
+    thumb: "tour-through-the-wormhole",
     title: "Through the wormhole",
     blurb: "Fly through a throat into another universe and look back.",
     caseId: "wormhole",

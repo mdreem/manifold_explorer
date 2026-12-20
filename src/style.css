@@ -647,3 +647,41 @@ body.map-open #status {
     bottom: calc(42vh + 20px);
   }
 }
+
+/* Gallery hero: what this is and where to start (#51). */
+.gallery-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin: 4px 0 6px;
+}
+.gallery-hero p {
+  flex: 1 1 320px;
+  margin: 0;
+  font-size: 15px;
+  color: #cdd4e4;
+}
+.hero-start {
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid #f0c75a;
+  background: #f0c75a;
+  color: #1a1406;
+  font:
+    600 14px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.hero-start:hover,
+.hero-start:focus-visible {
+  background: #ffd977;
+  outline: 2px solid #fff3c4;
+}
+.badge.tour-badge {
+  background: #f0c75a;
+  color: #1a1406;
+}
+.tile.tour {
+  border-color: #5a4c26;
+}
