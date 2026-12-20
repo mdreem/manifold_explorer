@@ -564,6 +564,64 @@ kbd {
   font-size: 15px;
   line-height: 1;
 }
+/* Name tags over split-screen panes (#47). */
+#panes {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+#panes[hidden],
+.pane-tag[hidden],
+.pane-status[hidden] {
+  display: none;
+}
+.pane-tag {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 46vw;
+  padding: 4px 6px 4px 10px;
+  border-radius: 6px;
+  background: rgba(8, 10, 18, 0.72);
+  color: #dfe4f0;
+  font:
+    13px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.pane-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pane-status {
+  color: #aeb8cf;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pane-note {
+  font-size: 11px;
+  color: #8fb0ef;
+  border: 1px solid rgba(111, 143, 208, 0.6);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.pane-tag button {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(60, 70, 95, 0.7);
+  background: rgba(20, 26, 42, 0.9);
+  color: #dfe4f0;
+  font: inherit;
+  cursor: pointer;
+}
+.pane-tag button:hover,
+.pane-tag button:focus-visible {
+  background: rgba(40, 52, 82, 0.9);
+}
 /* The legend folds to its head line once the viewer knows the keys. */
 #legend {
   pointer-events: auto;
@@ -768,5 +826,10 @@ body.map-open #objective {
     left: 50%;
     transform: translateX(-50%);
     bottom: calc(42vh + 54px);
+  }
+}
+@media (max-width: 600px) {
+  .pane-status {
+    display: none;
   }
 }

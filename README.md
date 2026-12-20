@@ -58,13 +58,20 @@ npm run build      # static site in dist/
 
 Needs a browser with WebGPU: current Chrome or Edge, Safari 26+, Firefox 141+ on Windows.
 
-**Command bar:** the buttons at the top left (Worlds, About, Map, Restart, Share, Controls) are
-the global actions, the same on desktop and touch; each also has a key (G, I, M, R, L, H). The
+**Command bar:** the buttons at the top left (Worlds, About, Map, Restart, Compare, Share,
+Controls) are the global actions, the same on desktop and touch; each also has a key (G, I, M,
+R, V, L, H). The
 knob panel at the top right holds only the current world's knobs.
 
 **Worlds:** G (or Worlds) opens a gallery of every world, grouped by subject, with
 highlights that open a notable scene directly (the antipodal lamp, the Poincaré space, the
 Klein-bottle floor, a spinning hole). A first visit without a link starts there.
+
+**Compare:** V (or Compare) picks a second world from the gallery and shows the two side by
+side (stacked on a tall screen). Both follow the same controls, so one flight shows how two
+spaces differ; the panel sets the first, and ⇄ Swap hands it the other. Links keep both
+worlds (`vs=`). Each world draws into its own offscreen picture, and a small compositor puts
+the pictures on the screen, so worlds need no code for this.
 
 **Guided tours and challenges:** the gallery starts with tours (round the 3-sphere, the
 antipodal lamp, bowl/flat/planet, every figure is you, through the wormhole): an autopilot flies

@@ -107,6 +107,14 @@ export class CaseHost {
     }
   }
 
+  /** Disposes the running case and cancels any load in flight (closing a pane). */
+  unload(): void {
+    this.gen++;
+    this._running?.instance.dispose();
+    this._running = undefined;
+    this._state = { kind: "idle" };
+  }
+
   private drop(instance: Case): LoadResult {
     instance.dispose();
     return { kind: "superseded" };
