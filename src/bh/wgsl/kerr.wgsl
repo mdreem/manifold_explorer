@@ -48,6 +48,7 @@ override SCHWARZSCHILD: bool = false;
 @group(0) @binding(2) var<storage, read> disc_t: array<f32>;
 
 #include "render/light"
+#include "render/stars"
 
 struct VsOut {
   @builtin(position) clip: vec4f,
@@ -164,56 +165,19 @@ fn disc_temperature(r: f32) -> f32 {
   return mix(disc_t[i], disc_t[j], u - f32(i));
 }
 
-fn hash3(p: vec3f) -> vec3f {
-  var q = fract(p * vec3f(0.1031, 0.1030, 0.0973));
-  q += dot(q, q.yxz + 33.33);
-  return fract((q.xxy + q.yxx) * q.zyx);
+// What a ray ends on: light of colour `c`, or, where `d` is not zero, the sky in direction d.
+// The sky is coloured last, in fs, once neighbouring pixels' directions can be compared.
+struct Seen {
+  c: vec3f,
+  d: vec3f,
+};
+
+fn lit(c: vec3f) -> Seen {
+  return Seen(c, vec3f(0.0));
 }
 
-// Stars on a cube-map grid: each cell may hold one star, jittered, with a power-law brightness
-// and a black-body colour; drawn as a Gaussian about a pixel wide. Their light is shifted by
-// `shift` (1 for an observer at rest far away). `wide` is how many times the sky angle at rest
-// one pixel covers compared to without a boost (the boost's Doppler factor D).
-fn stars(d: vec3f, shift: f32, wide: f32) -> vec3f {
-  let ad = abs(d);
-  var face: f32;
-  var uv: vec2f;
-  if (ad.x >= ad.y && ad.x >= ad.z) {
-    face = select(1.0, 0.0, d.x > 0.0);
-    uv = d.yz / ad.x;
-  } else if (ad.y >= ad.z) {
-    face = select(3.0, 2.0, d.y > 0.0);
-    uv = d.xz / ad.y;
-  } else {
-    face = select(5.0, 4.0, d.z > 0.0);
-    uv = d.xy / ad.z;
-  }
-  let n = 520.0;
-  let g = (uv * 0.5 + 0.5) * n;
-  let cell = floor(g);
-  var col = vec3f(0.0);
-  let px = max(P.proj.z * wide * n * 0.45, 0.3); // pixel size in cells
-  for (var dy = -1; dy <= 1; dy++) {
-    for (var dx = -1; dx <= 1; dx++) {
-      let c = cell + vec2f(f32(dx), f32(dy));
-      let h = hash3(vec3f(c, face * 17.0 + 3.0));
-      if (h.z > 0.12) {
-        continue;
-      }
-      let centre = c + 0.2 + 0.6 * h.xy;
-      let dist = length(g - centre);
-      let m = pow(h.z / 0.12, 6.0) * 3.0;
-      let w = exp(-0.5 * dist * dist / (px * px)) / (px * px);
-      let temp = 2800.0 + 12000.0 * fract(h.x * 7.13 + h.y * 3.7);
-      let tint = bb(temp * shift) / max(bb(temp).g, 1e-6);
-      col += tint * (0.04 * m * w);
-    }
-  }
-  // A faint band, like the Milky Way, along a tilted great circle.
-  let band = exp(-pow(dot(d, normalize(vec3f(0.3, 1.0, 0.4))) / 0.18, 2.0));
-  let grain = hash3(floor(d * 300.0)).x;
-  col += shift_rgb(vec3f(0.55, 0.5, 0.45), shift) * band * (0.012 + 0.012 * grain);
-  return col;
+fn sky_at(d: vec3f) -> Seen {
+  return Seen(vec3f(0.0), d);
 }
 
 fn grid(d: vec3f) -> vec3f {
@@ -230,12 +194,17 @@ fn grid(d: vec3f) -> vec3f {
   return c;
 }
 
-// The grid stays unshifted so it stays readable; it still shows aberration.
-fn sky(d: vec3f, g: f32, wide: f32) -> vec3f {
+// The sky in direction d, whose light arrives shifted by g; dx and dy are the ray differentials
+// (see render/stars). The grid stays unshifted so it stays readable; it still shows aberration.
+fn sky(d: vec3f, dx: vec3f, dy: vec3f, g: f32) -> vec3f {
   if (P.steps.w > 0.5) {
     return grid(d) * P.shift.w;
   }
-  return stars(d, g, wide) * P.shift.w;
+  // A faint band, like the Milky Way, along a tilted great circle.
+  let band = exp(-pow(dot(d, normalize(vec3f(0.3, 1.0, 0.4))) / 0.18, 2.0));
+  let grain = hash3(floor(d * 300.0)).x;
+  let milky = shift_rgb(vec3f(0.55, 0.5, 0.45), g) * band * (0.012 + 0.012 * grain);
+  return (stars(d, dx, dy, P.proj.z, g, 520.0, 0.12, 3.0) + milky) * P.shift.w;
 }
 
 fn shade(c: vec3f) -> vec4f {
@@ -287,7 +256,7 @@ fn binet(s: vec2f) -> vec2f {
 // direction, and these coordinates are Schwarzschild's in space. So the orbit is the Binet
 // equation u'' = −u + 3u² in u = 1/r against the angle φ swept from the camera: two numbers
 // per step instead of a 3D state, steps of a fixed angle, and an exact asymptote at the end.
-fn trace_schwarzschild(x0: vec3f, p: vec4f, g_sky: f32, boost_d: f32) -> vec3f {
+fn trace_schwarzschild(x0: vec3f, p: vec4f) -> Seen {
   let r0 = length(x0);
   let n0 = x0 / r0;
   let d0 = deriv0(x0, p).dx;
@@ -299,12 +268,12 @@ fn trace_schwarzschild(x0: vec3f, p: vec4f, g_sky: f32, boost_d: f32) -> vec3f {
   if (length(tan) < 1e-6 * length(d0)) {
     // Straight in or out.
     if (radial > 0.0) {
-      return sky(n0, g_sky, boost_d);
+      return sky_at(n0);
     }
     if (surface > 0.0) {
-      return star_light(surface * n0, p.x, 0.0);
+      return lit(star_light(surface * n0, p.x, 0.0));
     }
-    return vec3f(0.0);
+    return lit(vec3f(0.0));
   }
   let t = normalize(tan);
   // u and du/dφ = −(dr/dλ)/L, as dφ/dλ = L/r².
@@ -323,11 +292,11 @@ fn trace_schwarzschild(x0: vec3f, p: vec4f, g_sky: f32, boost_d: f32) -> vec3f {
     if (s.x < u_stop && s.y < 0.0) {
       // Straight on from here: u = sin(φ∞ − φ)/b.
       let pf = phi + atan2(s.x, -s.y);
-      return sky(cos(pf) * n0 + sin(pf) * t, g_sky, boost_d);
+      return sky_at(cos(pf) * n0 + sin(pf) * t);
     }
     if (surface == 0.0 && s.x > 1.0 / 3.0 && s.y > 0.0) {
       // Inside the photon sphere and heading in: never gets back out.
-      return vec3f(0.0);
+      return lit(vec3f(0.0));
     }
     let h = min(BINET_H, BINET_U * s.x / max(abs(s.y), 1e-6));
     let k1 = binet(s);
@@ -348,22 +317,22 @@ fn trace_schwarzschild(x0: vec3f, p: vec4f, g_sky: f32, boost_d: f32) -> vec3f {
           let xc = rc * (cos(pc) * n0 + sin(pc) * t);
           let d = disc_light(xc, rc, p.x, lvec.z, 0.0);
           if (d.w > 0.5) {
-            return d.rgb;
+            return lit(d.rgb);
           }
         }
       }
     }
     if (hit) {
       if (surface == 0.0) {
-        return vec3f(0.0);
+        return lit(vec3f(0.0));
       }
-      return star_light(surface * (cos(ph) * n0 + sin(ph) * t), p.x, 0.0);
+      return lit(star_light(surface * (cos(ph) * n0 + sin(ph) * t), p.x, 0.0));
     }
     s = sn;
     phi += h;
   }
   // Out of steps: winding on the photon sphere.
-  return vec3f(0.0);
+  return lit(vec3f(0.0));
 }
 
 // ---- Kerr through Carter's constant (CPU reference and derivation: src/bh/mino.ts) ----
@@ -456,7 +425,7 @@ fn phi_shift(a: f32, r: f32) -> f32 {
 }
 
 // A ray from a camera outside the horizon of a hole (no star), p covariant in Kerr–Schild.
-fn trace_mino(x: vec3f, p: vec4f, a: f32, g_sky: f32, boost_d: f32) -> vec3f {
+fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
   // No 1/sin θ or 1/Δ, so this holds on the spin axis. The polar direction m = (sin θ cos φ̃,
   // sin θ sin φ̃, cos θ) is the Kerr–Schild l, and dm/dλ is w's part tangent to it. Near the axis
   // sin θ = |x_xy| / √(r² + a²) avoids the f32 cancellation in √(1 − cos²θ).
@@ -497,7 +466,7 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32, g_sky: f32, boost_d: f32) -> vec3f {
   var d1 = mino_deriv(c, s);
   for (var i = 0; i < max_steps; i++) {
     if ((s.rho.x * r_ph > 1.0 && s.rho.y > 0.0) || s.rho.x * rh * 1.01 > 1.0) {
-      return vec3f(0.0);
+      return lit(vec3f(0.0));
     }
     let h = min(MINO_HA / max(omega, abs(d1.psi)),
       MINO_HR * max(s.rho.x, MINO_RMIN) / max(abs(s.rho.y), 1e-12));
@@ -527,7 +496,7 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32, g_sky: f32, boost_d: f32) -> vec3f {
           // The disc's light depends on r, p_t and L only (it is axisymmetric).
           let dl = disc_light(vec3f(sqrt(rc * rc + a * a), 0.0, 0.0), rc, p.x, c.L, a);
           if (dl.w > 0.5) {
-            return dl.rgb;
+            return lit(dl.rgb);
           }
         }
       }
@@ -538,7 +507,7 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32, g_sky: f32, boost_d: f32) -> vec3f {
       let psi = herm(s.psi, d1.psi, sn.psi, dn.psi, h, hit);
       let cs = cos(psi);
       let sn_ = sin(psi);
-      return sky(vec3f(cs * mf.x - sn_ * mf.y, sn_ * mf.x + cs * mf.y, mf.z), g_sky, boost_d);
+      return sky_at(vec3f(cs * mf.x - sn_ * mf.y, sn_ * mf.x + cs * mf.y, mf.z));
     }
     s = sn;
     d1 = dn;
@@ -548,41 +517,30 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32, g_sky: f32, boost_d: f32) -> vec3f {
   if (s.rho.y < 0.0 && s.rho.x * r_ph < 1.0) {
     let cs = cos(s.psi);
     let sn_ = sin(s.psi);
-    return sky(vec3f(cs * s.m.x - sn_ * s.m.y, sn_ * s.m.x + cs * s.m.y, s.m.z), g_sky, boost_d);
+    return sky_at(vec3f(cs * s.m.x - sn_ * s.m.y, sn_ * s.m.x + cs * s.m.y, s.m.z));
   }
-  return vec3f(0.0);
+  return lit(vec3f(0.0));
 }
 
-@fragment
-fn fs(in: VsOut) -> @location(0) vec4f {
+fn trace(x0: vec3f, p0: vec4f) -> Seen {
   let a = P.pos.w;
-  let dir = normalize(vec3f(in.ndc.x / P.proj.x, in.ndc.y / P.proj.y, -1.0));
-  // Backwards in time along the view direction: k = −e0 + n^i e_i, so the photon reaching the
-  // camera has energy −p·u = 1 for the camera.
-  let k = -P.e0 + dir.x * P.e1 + dir.y * P.e2 + dir.z * P.e3;
-  var x = P.pos.xyz;
-  var p = lower(k, kerr_field(x, a));
-  // Sky light comes from observers at rest far away, u = ∂_t, so its shift is 1/p_t: the
-  // camera's own motion (Doppler, beaming) and depth in the potential (gravitational blueshift).
-  let g_sky = select(1.0, 1.0 / max(p.x, 1e-3), P.shift.x > 0.5);
-  // The boost alone: the light's energy for the camera (1) over that for the unboosted ship.
-  // A pixel covers D times the sky angle the ship would see there (dΩ_ship = D² dΩ_camera).
-  let boost_d = 1.0 / max(dot(p, P.ship_u), 1e-3);
+  var x = x0;
+  var p = p0;
   // Light from the sky at infinity has positive energy there, −p_t > 0 for the photon, which is
   // p_t > 0 for this backwards k. Rays with p_t ≤ 0 exist only inside the horizon (or the
   // ergosphere): traced back they come from the far side of the eternal hole (the white hole
   // and the other universe), which these coordinates do not reach. Draw them black.
   if (P.body.y == 0.0 && p.x <= 0.0) {
-    return shade(vec3f(0.0));
+    return lit(vec3f(0.0));
   }
   // The Binet tracer assumes a camera outside the horizon; inside, use the general one.
   if (SCHWARZSCHILD && (P.body.y > 0.0 || dot(x, x) > 2.05 * 2.05)) {
-    return shade(trace_schwarzschild(x, p, g_sky, boost_d));
+    return trace_schwarzschild(x, p);
   }
   let rh = P.body.x;
   let surface = P.body.y;
   if (!SCHWARZSCHILD && surface == 0.0 && bl_radius(x, a) > 1.05 * rh) {
-    return shade(trace_mino(x, p, a, g_sky, boost_d));
+    return trace_mino(x, p, a);
   }
   let max_steps = i32(P.steps.x);
   let esc = P.steps.z;
@@ -592,7 +550,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     let d1 = deriv(x, p, a);
     let r = d1.r;
     if (surface > 0.0 && r < surface) {
-      return shade(star_light(x, p.x, a));
+      return lit(star_light(x, p.x, a));
     }
     // dr/dλ, exact also off the equator of a spinning hole.
     let outward = dot(d1.gr, d1.dx);
@@ -600,13 +558,13 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     // every ray traced back moves outwards, since r only decreases to the future there, and
     // crosses the horizon out to the light that fell in after you.
     if (r < rh * 1.01 && outward <= 0.0) {
-      return shade(vec3f(0.0));
+      return lit(vec3f(0.0));
     }
     if (surface == 0.0 && r < r_ph && outward < 0.0) {
-      return shade(vec3f(0.0));
+      return lit(vec3f(0.0));
     }
     if (r > esc && outward > 0.0) {
-      return shade(sky(normalize(d1.dx), g_sky, boost_d));
+      return sky_at(normalize(d1.dx));
     }
     // Step grows with r and shrinks near the horizon where rays wind. It is a coordinate length:
     // traced backwards, rays falling in move ever faster in these coordinates near r₊.
@@ -625,12 +583,12 @@ fn fs(in: VsOut) -> @location(0) vec4f {
         let pc = mix(p, pn, s);
         let d = disc_light(xc, rc, pc.x, xc.x * pc.z - xc.y * pc.y, a);
         if (d.w > 0.5) {
-          return shade(d.rgb);
+          return lit(d.rgb);
         }
       }
     }
     if (any(xn != xn) || any(pn != pn)) {
-      return shade(vec3f(0.0));
+      return lit(vec3f(0.0));
     }
     x = xn;
     p = pn;
@@ -640,7 +598,47 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   // reach), and rays near the photon orbit wind many times: both end here. Close in, call it
   // captured; further out, take the direction the ray had.
   if (bl_radius(x, a) < 2.0 * rh) {
-    return shade(vec3f(0.0));
+    return lit(vec3f(0.0));
   }
-  return shade(sky(normalize(deriv(x, p, a).dx), g_sky, boost_d));
+  return sky_at(normalize(deriv(x, p, a).dx));
+}
+
+@fragment
+fn fs(in: VsOut) -> @location(0) vec4f {
+  let a = P.pos.w;
+  let dir = normalize(vec3f(in.ndc.x / P.proj.x, in.ndc.y / P.proj.y, -1.0));
+  // Backwards in time along the view direction: k = −e0 + n^i e_i, so the photon reaching the
+  // camera has energy −p·u = 1 for the camera.
+  let k = -P.e0 + dir.x * P.e1 + dir.y * P.e2 + dir.z * P.e3;
+  let x = P.pos.xyz;
+  let p = lower(k, kerr_field(x, a));
+  let seen = trace(x, p);
+  // Ray differentials from the neighbouring pixels of the 2 × 2 block, which the GPU shades
+  // together anyway. They mean nothing across an edge (one pixel on the sky, the other on the
+  // disc or in the shadow): there, a round footprint, as large as the good side says or else
+  // as without lensing. Derivatives must be taken here, where every pixel passes.
+  let on_sky = select(0.0, 1.0, any(seen.d != vec3f(0.0)));
+  var dx = dpdxFine(seen.d);
+  var dy = dpdyFine(seen.d);
+  let edge_x = dpdxFine(on_sky) != 0.0;
+  let edge_y = dpdyFine(on_sky) != 0.0;
+  if (on_sky == 0.0) {
+    return shade(seen.c);
+  }
+  if (edge_x && edge_y) {
+    // The boost alone: the light's energy for the camera (1) over that for the unboosted ship.
+    // A pixel covers D times the sky angle the ship would see there (dΩ_ship = D² dΩ_camera).
+    let boost_d = 1.0 / max(dot(p, P.ship_u), 1e-3);
+    let side = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(seen.d.z) < 0.7);
+    dx = normalize(cross(seen.d, side)) * P.proj.z * boost_d;
+    dy = cross(seen.d, dx);
+  } else if (edge_x) {
+    dx = cross(seen.d, dy);
+  } else if (edge_y) {
+    dy = cross(seen.d, dx);
+  }
+  // Sky light comes from observers at rest far away, u = ∂_t, so its shift is 1/p_t: the
+  // camera's own motion (Doppler, beaming) and depth in the potential (gravitational blueshift).
+  let g_sky = select(1.0, 1.0 / max(p.x, 1e-3), P.shift.x > 0.5);
+  return shade(sky(seen.d, dx, dy, g_sky));
 }
