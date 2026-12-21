@@ -30,6 +30,9 @@ export interface Relative {
   readonly dist: number;
 }
 
+/** Metres walked per radian of gait phase. */
+export const METRES_PER_PHASE = 0.7;
+
 /** A computer-controlled walker. */
 export interface Walker<P> {
   pose: P;
@@ -108,6 +111,6 @@ export function stepCrowd<P extends { h: number }>(
     }
     ground.turn(a.pose, Math.max(-2.5, Math.min(2.5, steer)) * h);
     ground.walk(a.pose, (a.speed * h) / p.R, 0);
-    a.phase += (a.speed * h) / 0.7;
+    a.phase += (a.speed * h) / METRES_PER_PHASE;
   }
 }

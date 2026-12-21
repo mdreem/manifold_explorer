@@ -123,6 +123,7 @@ src/math/           pure, tested math: vec4/mat4/quaternions, S³ and H³ (point
 src/render/curved/  projective rasterizer for S³, E³ and H³ (direct + antipodal pass in S³,
                     geodesic depth, instancing) and mesh builders
 src/character/      the gr_raytracer character, decimated and split into rigid parts
+src/people/         realistic people (Microsoft Rocketbox): loading, and the walk by distance
 src/bh/             Kerr–Schild geodesics (CPU f64 and WGSL), black-body colours
 src/wormhole/       wormhole geometry, ship transport, and the ray-table shaders
 src/thurston/       Nil and Sol as Lie groups: geodesic flow, parallel transport, lattices
@@ -165,6 +166,13 @@ shared everywhere, so every world handles the same way.
   neighbours and the player, and push apart on contact. Fixed 60 Hz steps, separate from rendering.
 - **Character.** gr_raytracer's character (~148k triangles, no rig) is decimated to ~5k and split
   into body, arms and legs by `scripts/character/build_character.py`; walking swings the limbs.
+- **People.** The crowd are ten [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)
+  avatars (MIT licence, see `public/people/LICENSE.md`) with recorded walks, converted by
+  `scripts/people/build_people.py`; the People knob switches back to the simple figures. Each
+  walk is baked into one matrix per bone and frame, and the vertex shader blends them
+  (`src/render/curved/skinned.ts`), so a walker costs the CPU one matrix and a clip time. The
+  figure bends in flat space first and is then laid into the curved one with the exponential
+  map. The clip follows the distance walked, not the time, so the feet stay planted.
 - **Even daylight.** The sun at c lights every point of the wall from distance ρ; its power is
   scaled by sin²ρ so the brightness stays the same when ρ changes.
 

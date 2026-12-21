@@ -1,4 +1,5 @@
 import type { Action } from "./bindings";
+import type { Credit } from "./credits";
 
 /** How the player is moving right now; shown as a chip above the controls legend. */
 export type Mode = "fly" | "walk" | "ship";
@@ -30,6 +31,8 @@ export interface About {
   readonly summary: string;
   /** Short things to try, each a sentence. */
   readonly tryThis: readonly string[];
+  /** Third-party work shown in this world. */
+  readonly credits?: readonly Credit[];
 }
 
 const MOVE: readonly Action[] = ["forward", "left", "back", "right"];

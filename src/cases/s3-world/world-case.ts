@@ -39,7 +39,10 @@ import {
   partTransforms,
   pieceMesh,
 } from "../../character/character";
-import { type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
+import { METRES_PER_PHASE, type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
+import { People } from "../../people/people";
+import { SkinnedPipeline } from "../../render/curved/skinned";
+import { ROCKETBOX } from "../../shell/credits";
 import { agentColour, bobAcceleration } from "../../character/appearance";
 import { drawWorldDiagram } from "./diagram";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "./props";
@@ -160,6 +163,15 @@ export class S3WorldCase implements Case {
       default: 40,
     },
     {
+      kind: "select",
+      key: "people",
+      basic: true,
+      hint: "Realistic: Microsoft Rocketbox people with recorded walks. Simple: copies of your own figure.",
+      label: "People",
+      options: { Realistic: "realistic", Simple: "simple" },
+      default: "realistic",
+    },
+    {
       kind: "number",
       key: "trees",
       basic: true,
@@ -261,6 +273,7 @@ export class S3WorldCase implements Case {
       "Press F to take off, fly up and look down at the world.",
       "Switch View to First person and look at the horizon.",
     ],
+    credits: [ROCKETBOX],
   };
 
   controls(): ControlSet {
@@ -270,6 +283,10 @@ export class S3WorldCase implements Case {
   }
 
   private renderer?: CurvedRenderer;
+  private skinned?: SkinnedPipeline;
+  /** Undefined until loaded; the simple figures stand in meanwhile. */
+  private people?: People;
+  private disposed = false;
   private world: DrawItem[] = [];
   private pieces: PieceDraw[] = [];
   private meshKey = "";
@@ -298,6 +315,12 @@ export class S3WorldCase implements Case {
     this.ctx = ctx;
     const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
+    this.skinned = new SkinnedPipeline(gpu, this.renderer);
+    // Not awaited: the world opens at once, and the people arrive when they have loaded.
+    People.load(this.skinned, () => this.disposed).then(
+      (people) => (this.people = people),
+      (e: unknown) => console.error("Could not load the realistic people", e),
+    );
   }
 
   private rebuild(R: number, rho: number): void {
@@ -676,10 +699,18 @@ export class S3WorldCase implements Case {
     const R = k.R as number;
     const rho = (k.rho as number) * Math.PI;
 
-    // Character instances: player first, then the crowd.
+    const people = k.people === "simple" ? undefined : this.people;
+    people?.setCrowd(
+      this.agents.map((a) => ({
+        frame: wallFrame(a.pose, rho),
+        distance: a.phase * METRES_PER_PHASE,
+      })),
+    );
+
+    // Simple character instances: player first, then the crowd unless it is realistic.
     const bodies: { frame: S3.S3Isometry; pose: CharacterPose; agent?: Agent }[] = [
       { frame: this.bodyFrame(), pose: this.playerPose() },
-      ...this.agents.map((a) => ({
+      ...(people ? [] : this.agents).map((a) => ({
         frame: wallFrame(a.pose, rho),
         pose: this.agentPose(a),
         agent: a,
@@ -724,10 +755,14 @@ export class S3WorldCase implements Case {
         ...this.trees,
         ...this.pieces.map((p) => ({ mesh: p.mesh, instances: p.instances })),
       ],
+      undefined,
+      people && this.skinned ? [this.skinned] : [],
     );
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.skinned?.dispose();
     this.renderer?.dispose();
     for (const d of this.world) d.instances.destroy();
     for (const d of this.trees) d.instances.destroy();
