@@ -1,4 +1,5 @@
 import type { About } from "../../shell/controls";
+import { ROCKETBOX } from "../../shell/credits";
 import { baseFrame, flatFloor } from "../../ground/frame-ground";
 import { copies as quotientCopies, buildQuotient, wrap } from "../closed/quotients";
 import { vec4 } from "../../math/vec4";
@@ -59,6 +60,7 @@ export class TorusFloorCase extends GroundWalkCase {
     {
       kind: "number",
       key: "size",
+      basic: true,
       hint: "Side of the cube. Walk this far and you are back where you started.",
       label: "Cube side L (m)",
       min: 6,
@@ -88,6 +90,7 @@ export class TorusFloorCase extends GroundWalkCase {
       "Set gravity to 0, jump, and float up into the copy above.",
       "Press F to take off and fly up through the ceiling into the next copy.",
     ],
+    credits: [ROCKETBOX],
   };
 
   protected setupKey(k: KnobValues): string {

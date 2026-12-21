@@ -1,42 +1,60 @@
-import type { Mat4 } from "../math/mat4";
+import type { CurvedRenderer, PassDrawer } from "../render/curved/renderer";
+import type { Gpu, KnobDef } from "../shell/case";
 import {
+  type ClipPose,
   FLOATS_PER_BONE,
   type Figure,
+  type LevelOfDetail,
   SKINNED_VERTEX_BYTES,
   type SkinnedData,
   type SkinnedMesh,
-  type SkinnedPipeline,
+  SkinnedPipeline,
+  type Viewpoint,
+  boneMatrix,
   mipChain,
 } from "../render/curved/skinned";
 
 /** Realistic people from Microsoft Rocketbox, converted by scripts/people/build_people.py. */
 export interface PersonInfo {
   readonly id: string;
-  readonly vertices: number;
-  readonly indices: number;
+  readonly lods: readonly LevelOfDetail[];
   readonly bones: number;
   /** Frames in the looping walk clip. */
   readonly frames: number;
   /** Metres walked in one loop of the clip. */
   readonly stride: number;
+  /** Only the player's avatar, who also stands still and carries the first-person camera. */
+  readonly player?: {
+    readonly idleFrames: number;
+    readonly headBone: number;
+    /** The camera's place in the rest pose: metres right, up and back from the feet. */
+    readonly eye: readonly [number, number, number];
+  };
 }
+
+/** Frames per second of the standing clip (every other frame of a 30 fps recording). */
+const IDLE_FPS = 15;
 
 const FOLDER = `${import.meta.env.BASE_URL}people/`;
 
 /** Splits a person's .bin file into its vertices, indices and skinning matrices. */
-export function parsePerson(
-  info: PersonInfo,
-  file: ArrayBuffer,
-): Omit<SkinnedData, "atlas" | "bones" | "frames"> {
-  const vertexBytes = info.vertices * SKINNED_VERTEX_BYTES;
-  // Indices are padded to whole 32-bit words.
-  const paletteStart = vertexBytes + Math.ceil(info.indices / 2) * 4;
-  const paletteLength = info.frames * info.bones * FLOATS_PER_BONE;
+export function parsePerson(info: PersonInfo, file: ArrayBuffer): Omit<SkinnedData, "atlas"> {
+  const total = (key: keyof LevelOfDetail): number => info.lods.reduce((n, l) => n + l[key], 0);
+  const vertexBytes = total("vertices") * SKINNED_VERTEX_BYTES;
+  // Padded to an even number, because GPU buffers are written in whole 32-bit words.
+  const indices = Math.ceil(total("indices") / 2) * 2;
+  const paletteStart = vertexBytes + indices * 2;
+  const idleFrames = info.player?.idleFrames ?? 0;
+  const paletteLength = (info.frames + idleFrames) * info.bones * FLOATS_PER_BONE;
   if (file.byteLength !== paletteStart + paletteLength * 4)
     throw new Error(`${info.id}.bin does not match people.json`);
   return {
+    lods: info.lods,
+    bones: info.bones,
+    walkFrames: info.frames,
+    idleFrames,
     vertices: new Uint8Array(file, 0, vertexBytes),
-    indices: new Uint16Array(file, vertexBytes, info.indices),
+    indices: new Uint16Array(file, vertexBytes, indices),
     palette: new Float32Array(file, paletteStart, paletteLength),
   };
 }
@@ -51,17 +69,62 @@ export function clipTime(info: PersonInfo, distance: number): number {
   return ((cycles - Math.floor(cycles)) * info.frames) % info.frames;
 }
 
+/** Where someone is seen: once, or once per copy of a closed space. */
+export type Place = Pick<Figure, "frame" | "brightness">;
+
 export interface WalkingPerson {
-  readonly frame: Mat4;
+  readonly places: readonly Place[];
   /** Metres walked so far. */
   readonly distance: number;
 }
 
-/** The people on the GPU. Person i of a crowd is always the same one of them. */
+/** What the player's avatar is doing. */
+export interface PlayerMotion {
+  /** Metres walked so far. */
+  readonly distance: number;
+  /** 0 standing … 1 walking. */
+  readonly walk: number;
+  /** Seconds, for the breathing while standing. */
+  readonly time: number;
+}
+
+/** The player's place in the clips. */
+export function playerPose(info: PersonInfo, m: PlayerMotion): ClipPose {
+  const idleFrames = info.player?.idleFrames ?? 1;
+  return {
+    walkTime: clipTime(info, m.distance),
+    idleTime: (m.time * IDLE_FPS) % idleFrames,
+    walk: m.walk,
+  };
+}
+
+/** Where the first-person camera is: metres right, up and back from the feet. */
+export function eyePosition(
+  info: PersonInfo,
+  data: Omit<SkinnedData, "atlas">,
+  m: PlayerMotion,
+): [number, number, number] {
+  if (!info.player) throw new Error(`${info.id} is not the player's avatar`);
+  const [x, y, z] = info.player.eye;
+  const b = boneMatrix(data, info.player.headBone, playerPose(info, m));
+  const row = (r: number): number => b[r] * x + b[r + 1] * y + b[r + 2] * z + b[r + 3];
+  return [row(0), row(4), row(8)];
+}
+
+interface Person {
+  readonly info: PersonInfo;
+  readonly data: Omit<SkinnedData, "atlas">;
+  readonly mesh: SkinnedMesh;
+}
+
+/**
+ * The people on the GPU: the player's avatar, whom nobody in the crowd looks like, and the
+ * others, of whom person i of a crowd is always the same one.
+ */
 export class People {
   private constructor(
-    private readonly infos: readonly PersonInfo[],
-    private readonly meshes: readonly SkinnedMesh[],
+    private readonly player: Person,
+    private readonly others: readonly Person[],
   ) {}
 
   /** Loads everyone; `cancelled` is asked before anything is uploaded. */
@@ -82,25 +145,98 @@ export class People {
           get(`${info.id}.webp`).then((r) => r.blob()),
         ]);
         const atlas = await createImageBitmap(image, { premultiplyAlpha: "none" });
-        const { bones, frames } = info;
-        return {
-          data: { ...parsePerson(info, file), bones, frames, atlas },
-          mips: await mipChain(atlas),
-        };
+        return { info, data: { ...parsePerson(info, file), atlas }, mips: await mipChain(atlas) };
       }),
     );
-    const meshes = cancelled() ? [] : loaded.map((p) => pipeline.createMesh(p.data, p.mips));
+    const people = cancelled()
+      ? []
+      : loaded.map(({ info, data, mips }) => ({
+          info,
+          data,
+          mesh: pipeline.createMesh(data, mips),
+        }));
     for (const p of loaded) for (const m of p.mips) m.close();
-    return cancelled() ? undefined : new People(infos, meshes);
+    if (cancelled()) return undefined;
+    const player = people.find((p) => p.info.player);
+    if (!player) throw new Error("people.json has no avatar for the player");
+    return new People(
+      player,
+      people.filter((p) => p !== player),
+    );
   }
 
-  /** Sets who is drawn this frame. */
-  setCrowd(crowd: readonly WalkingPerson[]): void {
-    const figures: Figure[][] = this.infos.map(() => []);
+  /** Sets who is drawn this frame, as seen `from` the camera. */
+  set(
+    from: Viewpoint,
+    player: { readonly places: readonly Place[]; readonly motion: PlayerMotion },
+    crowd: readonly WalkingPerson[] = [],
+  ): void {
+    const pose = playerPose(this.player.info, player.motion);
+    this.player.mesh.setFigures(
+      player.places.map((p) => ({ ...p, ...pose })),
+      from,
+    );
+    const figures: Figure[][] = this.others.map(() => []);
     crowd.forEach((p, i) => {
-      const kind = i % this.infos.length;
-      figures[kind].push({ frame: p.frame, clipTime: clipTime(this.infos[kind], p.distance) });
+      const kind = i % this.others.length;
+      const walkTime = clipTime(this.others[kind].info, p.distance);
+      for (const place of p.places)
+        figures[kind].push({ ...place, walkTime, idleTime: 0, walk: 1 });
     });
-    this.meshes.forEach((m, kind) => m.setFigures(figures[kind]));
+    this.others.forEach((p, kind) => p.mesh.setFigures(figures[kind], from));
+  }
+
+  /** The first-person camera's place for this motion: metres right, up and back of the feet. */
+  eye(motion: PlayerMotion): [number, number, number] {
+    return eyePosition(this.player.info, this.player.data, motion);
+  }
+}
+
+/** Realistic or simple people, for every world that has some. */
+export const PEOPLE_KNOB: KnobDef = {
+  kind: "select",
+  key: "people",
+  basic: true,
+  hint: "Realistic: Microsoft Rocketbox people with recorded walks, you among them. Simple: the plain figures.",
+  label: "People",
+  options: { Realistic: "realistic", Simple: "simple" },
+  default: "realistic",
+};
+
+/** Eases the player between standing (0) and walking (1), so the avatar does not snap. */
+export function easeWalk(walk: number, target: number, h: number): number {
+  return walk + (target - walk) * (1 - Math.exp(-h / 0.08));
+}
+
+/**
+ * The people of one world: loads them in the background, so the world opens at once, and is
+ * asked every frame whether they are there yet. The world draws its simple figures until then.
+ */
+export class PeopleLoader {
+  private readonly pipeline: SkinnedPipeline;
+  private people?: People;
+  private disposed = false;
+
+  constructor(gpu: Gpu, renderer: CurvedRenderer) {
+    this.pipeline = new SkinnedPipeline(gpu, renderer);
+    People.load(this.pipeline, () => this.disposed).then(
+      (people) => (this.people = people),
+      (e: unknown) => console.error("Could not load the realistic people", e),
+    );
+  }
+
+  /** The people, if the knob asks for them and they have loaded. */
+  get(knob: unknown): People | undefined {
+    return knob === "simple" ? undefined : this.people;
+  }
+
+  /** What to hand the renderer when `get` returned people. */
+  get drawers(): readonly PassDrawer[] {
+    return [this.pipeline];
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.pipeline.dispose();
   }
 }

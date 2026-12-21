@@ -112,6 +112,11 @@ export interface FrameParams {
   readonly lampFloor?: number;
   readonly headlight: number;
   readonly ambient: number;
+  /**
+   * Extra even light on skinned figures, as if bounced off the ground and the sky: with a lamp
+   * overhead, faces and clothes, which are mostly upright, would be nearly black.
+   */
+  readonly figureFill?: number;
   readonly antipodal: boolean;
   /** Sectional curvature sign of the space: +1 for S³ (default), 0 for E³, −1 for H³. */
   readonly curvature?: 1 | 0 | -1;
@@ -246,7 +251,7 @@ export class CurvedRenderer {
     } else {
       f.fill(0, 24, 32);
     }
-    f.set([frame.headlight, frame.ambient, frame.lampFloor ?? 0.002, 0], 32);
+    f.set([frame.headlight, frame.ambient, frame.lampFloor ?? 0.002, frame.figureFill ?? 0], 32);
     const curvature = frame.curvature ?? 1;
     f.set([curvature, 1 / (frame.maxDistance ?? 2 * Math.PI), 0, 0], 36);
     this.gpu.device.queue.writeBuffer(this.frameBuffer, 0, f);

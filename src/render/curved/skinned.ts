@@ -7,42 +7,121 @@ import { skinnedShader } from "./shaders";
 export const SKINNED_VERTEX_BYTES = 28;
 /** Floats per bone and frame: three rows of an affine matrix. */
 export const FLOATS_PER_BONE = 12;
-/** Model matrix (16) and clip time (4). */
+/** Model matrix (16), clip pose (3) and brightness. */
 const FLOATS_PER_FIGURE = 20;
 /** Fewer mip levels than the atlas allows, so its parts do not bleed into each other. */
 const MIP_LEVELS = 6;
 
-/** A figure with a baked, looping clip (see scripts/people/build_people.py). */
+export interface LevelOfDetail {
+  readonly vertices: number;
+  readonly indices: number;
+}
+
+/** A figure with a baked, looping walk and perhaps a standing clip (see scripts/people/build_people.py). */
 export interface SkinnedData {
+  /** Levels of detail, the full figure first; they follow each other in the buffers. */
+  readonly lods: readonly LevelOfDetail[];
   readonly vertices: Uint8Array<ArrayBuffer>;
   readonly indices: Uint16Array<ArrayBuffer>;
   readonly bones: number;
-  readonly frames: number;
-  /** frames × bones × FLOATS_PER_BONE. */
+  readonly walkFrames: number;
+  /** 0 if the figure has no standing clip. */
+  readonly idleFrames: number;
+  /** (walkFrames + idleFrames) × bones × FLOATS_PER_BONE. */
   readonly palette: Float32Array<ArrayBuffer>;
   readonly atlas: ImageBitmap;
 }
 
-/** Where a figure stands (its feet) and how far it is into its clip, in frames (≥ 0). */
-export interface Figure {
+/** How a figure moves: times in frames (≥ 0) into its clips, blended by `walk`. */
+export interface ClipPose {
+  readonly walkTime: number;
+  readonly idleTime: number;
+  /** 0 standing … 1 walking. */
+  readonly walk: number;
+}
+
+/** A figure's pose and where it stands (its feet). */
+export interface Figure extends ClipPose {
   readonly frame: Mat4;
-  readonly clipTime: number;
+  /** Dims far copies in closed spaces; 1 by default. */
+  readonly brightness?: number;
+}
+
+/** What decides how much detail a figure needs, and whether it can be seen at all. */
+export interface Viewpoint {
+  /** World to camera, as for the renderer. */
+  readonly view: Mat4;
+  /** Metres per model unit. */
+  readonly unit: number;
+  readonly curvature: 1 | 0 | -1;
+}
+
+/**
+ * From this many metres on, the next level of detail. The metres are those at which a figure
+ * would look as small in flat space, so that a person near the antipode, who looks large, is
+ * drawn in full.
+ */
+export const LOD_METRES = [10, 30] as const;
+
+/** The level of detail for a figure standing at `frame`, or −1 if it is behind the camera. */
+export function levelOfDetail(frame: Mat4, v: Viewpoint): number {
+  const m = v.view;
+  const at = (r: number): number =>
+    m[r] * frame[12] + m[r + 4] * frame[13] + m[r + 8] * frame[14] + m[r + 12] * frame[15];
+  const [x, y, z] = [at(0), at(1), at(2)];
+  // Behind the camera, by more than a person's size. In S³ light comes round from there.
+  if (v.curvature < 1 && z * v.unit > 2.5) return -1;
+  // |xyz| is sin d, d or sinh d: in every space, apparent size goes as 1 over it.
+  const metres = Math.hypot(x, y, z) * v.unit;
+  return LOD_METRES.filter((limit) => metres > limit).length;
+}
+
+/**
+ * A bone's skinning matrix (three rows of an affine map, metres) in a pose: what the vertex
+ * shader computes, for things that ride on a bone, such as a camera on the head.
+ */
+export function boneMatrix(
+  data: Pick<SkinnedData, "palette" | "bones" | "walkFrames" | "idleFrames">,
+  bone: number,
+  pose: ClipPose,
+): Float64Array {
+  const out = new Float64Array(FLOATS_PER_BONE);
+  const play = (first: number, frames: number, t: number, weight: number): void => {
+    if (weight === 0) return;
+    const f0 = Math.floor(t) % frames;
+    const a = t - Math.floor(t);
+    for (const [f, w] of [
+      [f0, 1 - a],
+      [(f0 + 1) % frames, a],
+    ]) {
+      const at = ((first + f) * data.bones + bone) * FLOATS_PER_BONE;
+      for (let i = 0; i < FLOATS_PER_BONE; i++) out[i] += weight * w * data.palette[at + i];
+    }
+  };
+  const walk = data.idleFrames > 0 ? pose.walk : 1;
+  play(0, data.walkFrames, pose.walkTime, walk);
+  play(data.walkFrames, data.idleFrames, pose.idleTime, 1 - walk);
+  return out;
 }
 
 /** One kind of figure on the GPU, with its instances of this frame. */
 export interface SkinnedMesh {
-  setFigures(figures: readonly Figure[]): void;
+  setFigures(figures: readonly Figure[], from: Viewpoint): void;
 }
 
 interface GpuSkinnedMesh extends SkinnedMesh {
   readonly vertexBuffer: GPUBuffer;
   readonly indexBuffer: GPUBuffer;
-  readonly indexCount: number;
+  readonly lods: readonly LevelOfDetail[];
   readonly figureGroup: GPUBindGroup;
-  readonly count: number;
+  /** Figures per level of detail; they are stored in that order. */
+  readonly counts: readonly number[];
 }
 
-/** Draws crowds of skinned figures in S³, E³ or H³: one instanced draw per kind of figure. */
+/**
+ * Draws crowds of skinned figures in S³, E³ or H³: one instanced draw per kind of figure and
+ * level of detail.
+ */
 export class SkinnedPipeline implements PassDrawer {
   private readonly pipeline: GPURenderPipeline;
   private readonly meshLayout: GPUBindGroupLayout;
@@ -135,7 +214,7 @@ export class SkinnedPipeline implements PassDrawer {
     );
     const palette = this.buffer(data.palette, GPUBufferUsage.STORAGE);
     const clip = this.buffer(
-      new Uint32Array([data.bones, data.frames, 0, 0]),
+      new Uint32Array([data.bones, data.walkFrames, data.idleFrames, 0]),
       GPUBufferUsage.UNIFORM,
     );
     const meshGroup = device.createBindGroup({
@@ -147,20 +226,20 @@ export class SkinnedPipeline implements PassDrawer {
         { binding: 3, resource: this.sampler },
       ],
     });
-    const instances = new FigureBuffer(device, this.figureLayout);
+    const instances = new FigureBuffer(device, this.figureLayout, data.lods.length);
     this.resources.push(instances);
     const mesh = {
       vertexBuffer: this.buffer(data.vertices, GPUBufferUsage.VERTEX),
       indexBuffer: this.buffer(data.indices, GPUBufferUsage.INDEX),
-      indexCount: data.indices.length,
+      lods: data.lods,
       meshGroup,
       get figureGroup() {
         return instances.bindGroup;
       },
-      get count() {
-        return instances.count;
+      get counts() {
+        return instances.counts;
       },
-      setFigures: (figures: readonly Figure[]) => instances.write(figures),
+      setFigures: (figures: readonly Figure[], from: Viewpoint) => instances.write(figures, from),
     };
     this.meshes.push(mesh);
     return mesh;
@@ -169,12 +248,21 @@ export class SkinnedPipeline implements PassDrawer {
   draw(pass: GPURenderPassEncoder): void {
     pass.setPipeline(this.pipeline);
     for (const m of this.meshes) {
-      if (m.count === 0) continue;
+      if (m.counts.every((n) => n === 0)) continue;
       pass.setBindGroup(1, m.meshGroup);
       pass.setBindGroup(2, m.figureGroup);
       pass.setVertexBuffer(0, m.vertexBuffer);
       pass.setIndexBuffer(m.indexBuffer, "uint16");
-      pass.drawIndexed(m.indexCount, m.count);
+      let firstIndex = 0;
+      let baseVertex = 0;
+      let firstFigure = 0;
+      m.lods.forEach((lod, i) => {
+        if (m.counts[i] > 0)
+          pass.drawIndexed(lod.indices, m.counts[i], firstIndex, baseVertex, firstFigure);
+        firstIndex += lod.indices;
+        baseVertex += lod.vertices;
+        firstFigure += m.counts[i];
+      });
     }
   }
 
@@ -198,9 +286,9 @@ export async function mipChain(atlas: ImageBitmap): Promise<ImageBitmap[]> {
   return [atlas, ...(await Promise.all(rest))];
 }
 
-/** A growable storage buffer of figures. */
+/** A growable storage buffer of figures, sorted by level of detail. */
 class FigureBuffer {
-  count = 0;
+  readonly counts: number[];
   bindGroup: GPUBindGroup;
   private buffer: GPUBuffer;
   private data = new Float32Array(16 * FLOATS_PER_FIGURE);
@@ -208,7 +296,9 @@ class FigureBuffer {
   constructor(
     private readonly device: GPUDevice,
     private readonly layout: GPUBindGroupLayout,
+    levels: number,
   ) {
+    this.counts = new Array<number>(levels).fill(0);
     [this.buffer, this.bindGroup] = this.allocate();
   }
 
@@ -221,19 +311,29 @@ class FigureBuffer {
     return [buffer, this.device.createBindGroup({ layout: this.layout, entries })];
   }
 
-  write(figures: readonly Figure[]): void {
-    this.count = figures.length;
-    if (figures.length * FLOATS_PER_FIGURE > this.data.length) {
-      this.data = new Float32Array(2 * figures.length * FLOATS_PER_FIGURE);
+  write(figures: readonly Figure[], from: Viewpoint): void {
+    const byLevel: Figure[][] = this.counts.map(() => []);
+    for (const f of figures) {
+      const level = levelOfDetail(f.frame, from);
+      if (level >= 0) byLevel[Math.min(level, byLevel.length - 1)].push(f);
+    }
+    byLevel.forEach((fs, level) => (this.counts[level] = fs.length));
+    const count = this.counts.reduce((a, b) => a + b, 0);
+    if (count * FLOATS_PER_FIGURE > this.data.length) {
+      this.data = new Float32Array(2 * count * FLOATS_PER_FIGURE);
       this.buffer.destroy();
       [this.buffer, this.bindGroup] = this.allocate();
     }
-    figures.forEach((f, i) => {
-      this.data.set(f.frame, i * FLOATS_PER_FIGURE);
-      this.data[i * FLOATS_PER_FIGURE + 16] = f.clipTime;
-    });
-    if (this.count > 0)
-      this.device.queue.writeBuffer(this.buffer, 0, this.data, 0, this.count * FLOATS_PER_FIGURE);
+    let at = 0;
+    for (const f of byLevel.flat()) {
+      this.data.set(f.frame, at);
+      this.data[at + 16] = f.walkTime;
+      this.data[at + 17] = f.idleTime;
+      this.data[at + 18] = f.walk;
+      this.data[at + 19] = f.brightness ?? 1;
+      at += FLOATS_PER_FIGURE;
+    }
+    if (at > 0) this.device.queue.writeBuffer(this.buffer, 0, this.data, 0, at);
   }
 
   destroy(): void {

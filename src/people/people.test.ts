@@ -1,8 +1,15 @@
 /// <reference types="node" />
 import { readFileSync, statSync } from "node:fs";
+import { type Mat4, identity } from "../math/mat4";
+import * as S3 from "../math/s3";
 import { describe, expect, it } from "vitest";
-import { FLOATS_PER_BONE, SKINNED_VERTEX_BYTES } from "../render/curved/skinned";
-import { type PersonInfo, clipTime, parsePerson } from "./people";
+import {
+  FLOATS_PER_BONE,
+  SKINNED_VERTEX_BYTES,
+  type Viewpoint,
+  levelOfDetail,
+} from "../render/curved/skinned";
+import { type PersonInfo, clipTime, eyePosition, parsePerson } from "./people";
 
 const FOLDER = "public/people/";
 const infos = JSON.parse(readFileSync(`${FOLDER}people.json`, "utf8")) as PersonInfo[];
@@ -19,7 +26,7 @@ function read(info: PersonInfo) {
 function skinned(info: PersonInfo, frame: number): number[][] {
   const { vertices, palette } = read(info);
   const view = new DataView(vertices.buffer, vertices.byteOffset, vertices.byteLength);
-  return Array.from({ length: info.vertices }, (_, i) => {
+  return Array.from({ length: info.lods[0].vertices }, (_, i) => {
     const at = i * SKINNED_VERTEX_BYTES;
     const p = [0, 4, 8].map((o) => view.getFloat32(at + o, true));
     const out = [0, 0, 0];
@@ -42,8 +49,14 @@ describe("people", () => {
   it.each(infos)("$id has valid indices, joints and weights", (info) => {
     const { vertices, indices } = read(info);
     expect(statSync(`${FOLDER}${info.id}.webp`).size).toBeGreaterThan(1000);
-    expect(Math.max(...indices)).toBe(info.vertices - 1);
-    for (let i = 0; i < info.vertices; i++) {
+    // WebGPU writes buffers in whole 32-bit words.
+    expect(indices.byteLength % 4).toBe(0);
+    let first = 0;
+    for (const lod of info.lods) {
+      expect(Math.max(...indices.subarray(first, first + lod.indices))).toBe(lod.vertices - 1);
+      first += lod.indices;
+    }
+    for (let i = 0; i < vertices.length / SKINNED_VERTEX_BYTES; i++) {
       const at = i * SKINNED_VERTEX_BYTES;
       const w = vertices.subarray(at + 24, at + 28);
       expect(w[0] + w[1] + w[2] + w[3]).toBe(255);
@@ -52,13 +65,56 @@ describe("people", () => {
   });
 
   it.each(infos)("$id is of adult height and stands on the ground all through the walk", (info) => {
-    for (let f = 0; f < info.frames; f += 6) {
+    // The player's standing clip follows the walk.
+    for (let f = 0; f < info.frames + (info.player?.idleFrames ?? 0); f += 6) {
       const ys = skinned(info, f).map((p) => p[1]);
       expect(Math.abs(Math.min(...ys))).toBeLessThan(0.025);
       const height = Math.max(...ys) - Math.min(...ys);
       expect(height).toBeGreaterThan(1.5);
       expect(height).toBeLessThan(2);
     }
+  });
+
+  it("puts the player's camera at eye height, just in front of the face, moving smoothly", () => {
+    const players = infos.filter((i) => i.player);
+    expect(players).toHaveLength(1);
+    const [info] = players;
+    const data = read(info);
+    const at = (distance: number, walk: number) =>
+      eyePosition(info, data, { distance, walk, time: 0.4 });
+    for (const walk of [0, 0.5, 1]) {
+      let last = at(0, walk);
+      for (let d = 0; d <= 2 * info.stride; d += info.stride / 64) {
+        const [x, y, z] = at(d, walk);
+        expect(Math.abs(x)).toBeLessThan(0.08);
+        expect(y).toBeGreaterThan(1.55);
+        expect(y).toBeLessThan(1.8);
+        expect(z).toBeLessThan(-0.08);
+        expect(z).toBeGreaterThan(-0.35);
+        // At most a centimetre per 64th of a cycle, also where the clip starts over.
+        expect(Math.hypot(x - last[0], y - last[1], z - last[2])).toBeLessThan(0.01);
+        last = [x, y, z];
+      }
+    }
+  });
+
+  it("chooses detail by apparent size, and drops only what cannot be seen", () => {
+    const R = 20;
+    const from = (curvature: 1 | 0 | -1): Viewpoint => ({ view: identity(), unit: R, curvature });
+    const s3 = (metres: number): Mat4 => S3.translation(S3.tangentAtOrigin(0, 0, -metres / R));
+    expect(levelOfDetail(s3(3), from(1))).toBe(0);
+    expect(levelOfDetail(s3(15), from(1))).toBe(1);
+    // Close to the antipode a person looks as large as close by.
+    expect(levelOfDetail(s3(Math.PI * R - 3), from(1))).toBe(0);
+    const flat = (z: number): Mat4 => {
+      const m = identity();
+      m[14] = z / R;
+      return m;
+    };
+    expect(levelOfDetail(flat(-50), from(0))).toBe(2);
+    expect(levelOfDetail(flat(1), from(0))).toBe(0);
+    expect(levelOfDetail(flat(5), from(0))).toBe(-1);
+    expect(levelOfDetail(flat(5), from(1))).toBe(0);
   });
 
   it("advances the clip by distance walked, and loops", () => {

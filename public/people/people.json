@@ -1,82 +1,231 @@
 [
   {
     "id": "female-adult-01",
-    "vertices": 5561,
-    "indices": 26196,
+    "lods": [
+      {
+        "vertices": 5561,
+        "indices": 26196
+      },
+      {
+        "vertices": 1475,
+        "indices": 5400
+      },
+      {
+        "vertices": 477,
+        "indices": 1350
+      }
+    ],
     "bones": 52,
     "frames": 37,
     "stride": 1.5966
   },
   {
     "id": "male-adult-08",
-    "vertices": 4584,
-    "indices": 22092,
+    "lods": [
+      {
+        "vertices": 4584,
+        "indices": 22092
+      },
+      {
+        "vertices": 1419,
+        "indices": 5397
+      },
+      {
+        "vertices": 501,
+        "indices": 1350
+      }
+    ],
     "bones": 52,
     "frames": 32,
     "stride": 1.4959
   },
   {
     "id": "business-female-01",
-    "vertices": 6110,
-    "indices": 26898,
+    "lods": [
+      {
+        "vertices": 6110,
+        "indices": 26898
+      },
+      {
+        "vertices": 1653,
+        "indices": 5400
+      },
+      {
+        "vertices": 583,
+        "indices": 1350
+      }
+    ],
     "bones": 52,
     "frames": 36,
     "stride": 1.4565
   },
   {
     "id": "male-adult-12",
-    "vertices": 4043,
-    "indices": 20166,
+    "lods": [
+      {
+        "vertices": 4043,
+        "indices": 20166
+      },
+      {
+        "vertices": 1239,
+        "indices": 5400
+      },
+      {
+        "vertices": 408,
+        "indices": 1350
+      }
+    ],
     "bones": 52,
     "frames": 47,
     "stride": 1.086
   },
   {
     "id": "female-adult-03",
-    "vertices": 6226,
-    "indices": 27624,
+    "lods": [
+      {
+        "vertices": 6226,
+        "indices": 27624
+      },
+      {
+        "vertices": 1692,
+        "indices": 5400
+      },
+      {
+        "vertices": 595,
+        "indices": 1347
+      }
+    ],
     "bones": 52,
     "frames": 42,
     "stride": 1.2967
   },
   {
     "id": "male-adult-13",
-    "vertices": 3949,
-    "indices": 20130,
+    "lods": [
+      {
+        "vertices": 3949,
+        "indices": 20130
+      },
+      {
+        "vertices": 1202,
+        "indices": 5397
+      },
+      {
+        "vertices": 393,
+        "indices": 1350
+      }
+    ],
     "bones": 52,
     "frames": 36,
     "stride": 1.214
   },
   {
     "id": "female-adult-14",
-    "vertices": 5723,
-    "indices": 26172,
+    "lods": [
+      {
+        "vertices": 5723,
+        "indices": 26172
+      },
+      {
+        "vertices": 1552,
+        "indices": 5397
+      },
+      {
+        "vertices": 550,
+        "indices": 1350
+      }
+    ],
     "bones": 52,
     "frames": 37,
     "stride": 1.5966
   },
   {
     "id": "business-male-02",
-    "vertices": 4641,
-    "indices": 22344,
+    "lods": [
+      {
+        "vertices": 4641,
+        "indices": 22344
+      },
+      {
+        "vertices": 1403,
+        "indices": 5400
+      },
+      {
+        "vertices": 488,
+        "indices": 1350
+      }
+    ],
     "bones": 52,
     "frames": 32,
     "stride": 1.4959
   },
   {
     "id": "female-adult-17",
-    "vertices": 5243,
-    "indices": 25548,
+    "lods": [
+      {
+        "vertices": 5243,
+        "indices": 25548
+      },
+      {
+        "vertices": 1375,
+        "indices": 5400
+      },
+      {
+        "vertices": 457,
+        "indices": 1350
+      }
+    ],
     "bones": 52,
     "frames": 36,
     "stride": 1.4565
   },
   {
     "id": "male-adult-04",
-    "vertices": 5667,
-    "indices": 26052,
+    "lods": [
+      {
+        "vertices": 5667,
+        "indices": 26052
+      },
+      {
+        "vertices": 1553,
+        "indices": 5394
+      },
+      {
+        "vertices": 523,
+        "indices": 1347
+      }
+    ],
     "bones": 52,
     "frames": 47,
     "stride": 1.086
+  },
+  {
+    "id": "male-adult-06",
+    "lods": [
+      {
+        "vertices": 4743,
+        "indices": 22368
+      },
+      {
+        "vertices": 1480,
+        "indices": 5400
+      },
+      {
+        "vertices": 505,
+        "indices": 1350
+      }
+    ],
+    "bones": 52,
+    "frames": 32,
+    "stride": 1.4959,
+    "player": {
+      "idleFrames": 41,
+      "headBone": 5,
+      "eye": [
+        0,
+        1.686,
+        -0.1678
+      ]
+    }
   }
 ]

@@ -6,7 +6,7 @@ struct Frame {
   fog: vec4f,        // rgb, density per unit length
   lamp: vec4f,       // lamp position in camera coordinates
   lamp_color: vec4f, // rgb · power, w = 1 point lamp, 2 lamp at infinity (E³, H³)
-  light: vec4f,      // headlight, ambient, lamp falloff floor, unused
+  light: vec4f,      // headlight, ambient, lamp falloff floor, fill light on figures
   geom: vec4f,       // curvature K (+1, 0, −1), depth per unit distance, unused, unused
 };
 

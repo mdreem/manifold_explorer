@@ -13,7 +13,8 @@ import {
   pieceMesh,
 } from "../../character/character";
 import { FrameGround, type FramePose, type Surface } from "../../ground/frame-ground";
-import { type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
+import { METRES_PER_PHASE, type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
+import { PEOPLE_KNOB, PeopleLoader, type PlayerMotion, easeWalk } from "../../people/people";
 import { type Mat4, determinant, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import type { Vec4 } from "../../math/vec4";
@@ -106,6 +107,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     {
       kind: "number",
       key: "crowd",
+      basic: true,
       hint: "People in each copy of the cell.",
       label: "Crowd size (per domain)",
       min: 0,
@@ -113,6 +115,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
       step: 1,
       default: defaults.crowd,
     },
+    PEOPLE_KNOB,
     {
       kind: "number",
       key: "walkSpeed",
@@ -231,6 +234,7 @@ export abstract class GroundWalkCase implements Case {
       const [vr, vu, vf] = this.flightVel;
       f = multiply(f, space.translation((vr * h) / R, (vu * h) / R, (-vf * h) / R));
       f = multiply(w.surface.wrap(f), f);
+      this.playerWalk = easeWalk(this.playerWalk, 0, h);
       stepCrowd(ground, this.agents, [], { R, personal: 1.2 }, h, this.rnd);
       this.playerHair.step(h, 0.6 * this.flightVel[2], 0.6 * this.flightVel[0], 0);
       // Touching the ground from above lands. Checked every step, so a fast dive cannot
@@ -253,6 +257,7 @@ export abstract class GroundWalkCase implements Case {
   protected k: KnobValues = {};
   private ctx?: CaseContext;
   private renderer?: CurvedRenderer;
+  private people?: PeopleLoader;
   private world?: WorldSetup;
   private ground?: FrameGround;
   private key = "";
@@ -266,6 +271,8 @@ export abstract class GroundWalkCase implements Case {
   private vh = 0;
   private playerSpeed = 0;
   private playerPhase = 0;
+  /** 0 standing … 1 walking, eased. */
+  private playerWalk = 0;
   private playerPrevSpeed = 0;
   private camPitch = 0.35;
   private time = 0;
@@ -276,6 +283,7 @@ export abstract class GroundWalkCase implements Case {
     this.ctx = ctx;
     const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
+    this.people = new PeopleLoader(gpu, this.renderer);
   }
 
   private rebuild(): void {
@@ -445,9 +453,10 @@ export abstract class GroundWalkCase implements Case {
       const moving = Math.hypot(mf, mr) * speed;
       this.walked += moving * h;
       this.playerSpeed = moving;
-      this.playerPhase += (moving * h) / 0.7;
+      this.playerPhase += (moving * h) / METRES_PER_PHASE;
       const airborne = this.heightM !== 0;
       const stride = airborne ? 0 : Math.min(1, moving / 1.4);
+      this.playerWalk = easeWalk(this.playerWalk, stride, h);
       this.playerHair.step(
         h,
         (moving - this.playerPrevSpeed) / h,
@@ -477,6 +486,17 @@ export abstract class GroundWalkCase implements Case {
   private eyePose(): CharacterPose {
     const pose = this.playerPose();
     return this.ctx?.settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
+  }
+
+  private playerMotion(): PlayerMotion {
+    // In first person the avatar holds still too, or its face would swing past the camera.
+    if (this.k.view === "eye" && this.ctx?.settings.reduceMotion)
+      return { distance: 0, walk: 0, time: 0 };
+    return {
+      distance: this.playerPhase * METRES_PER_PHASE,
+      walk: this.playerWalk,
+      time: this.time,
+    };
   }
 
   private playerPose(): CharacterPose {
@@ -514,11 +534,23 @@ export abstract class GroundWalkCase implements Case {
     const R = w.unit;
     if (this.flying) {
       const eye = multiply(this.flightFrame, space.translation(0, EYE_HEIGHT / R, 0));
+      const people = this.people?.get(this.k.people);
+      if (this.k.view === "eye" && people) {
+        const [x, y, z] = people.eye(this.playerMotion());
+        return multiply(this.flightFrame, space.translation(x / R, y / R, z / R));
+      }
       if (this.k.view === "eye") return eye;
       return multiply(eye, space.translation(0, 0.3 / R, (this.k.camDistance as number) / R));
     }
     const body = this.ground!.bodyFrame(this.player);
     if (this.k.view === "eye") {
+      const people = this.people?.get(this.k.people);
+      if (people) {
+        // The recorded walk moves the head; the view follows its place but not its turning.
+        const [x, y, z] = people.eye(this.playerMotion());
+        const eye = multiply(body, space.translation(x / R, y / R, z / R));
+        return multiply(eye, S3.axisRotation(2, 1, this.camPitch - 0.35));
+      }
       const [x, y, z] = EYE_POINT;
       const head = multiply(body, partTransforms(this.eyePose(), R, space).head);
       const eye = multiply(head, space.translation(x / R, y / R, z / R));
@@ -567,17 +599,30 @@ export abstract class GroundWalkCase implements Case {
       p.instances.write(p.data, i);
     }
 
-    const bodies: { frame: Mat4; pose: CharacterPose; hue?: number }[] = [
-      {
-        frame: this.flying ? this.flightFrame : ground.bodyFrame(this.player),
-        pose: this.playerPose(),
-      },
-      ...this.agents.map((a) => ({
-        frame: ground.bodyFrame(a.pose),
-        pose: this.agentPose(a),
-        hue: a.hue,
+    const you = this.flying ? this.flightFrame : ground.bodyFrame(this.player);
+    const people = this.people?.get(k.people);
+    // Everyone, once per copy of the domain, already in camera coordinates.
+    const places = (frame: Mat4) =>
+      viewCopies.map((v, c) => ({ frame: multiply(v, frame), brightness: dims[c] }));
+    people?.set(
+      { view: identity(), unit: R, curvature: space.curvature },
+      { places: places(you), motion: this.playerMotion() },
+      this.agents.map((a) => ({
+        places: places(ground.bodyFrame(a.pose)),
+        distance: a.phase * METRES_PER_PHASE,
       })),
-    ];
+    );
+
+    const bodies: { frame: Mat4; pose: CharacterPose; hue?: number }[] = people
+      ? []
+      : [
+          { frame: you, pose: this.playerPose() },
+          ...this.agents.map((a) => ({
+            frame: ground.bodyFrame(a.pose),
+            pose: this.agentPose(a),
+            hue: a.hue,
+          })),
+        ];
     const poses = bodies.map((b) => partTransforms(b.pose, R, space));
     for (const p of this.pieces) {
       let i = 0;
@@ -610,6 +655,7 @@ export abstract class GroundWalkCase implements Case {
         },
         headlight: 0.25,
         ambient: 0.3,
+        figureFill: 0.2,
         antipodal: false,
         curvature: space.curvature,
         maxDistance: w.maxDistance,
@@ -618,6 +664,8 @@ export abstract class GroundWalkCase implements Case {
         mesh: d.mesh,
         instances: d.instances,
       })),
+      undefined,
+      people && this.people?.drawers,
     );
   }
 
@@ -678,6 +726,7 @@ export abstract class GroundWalkCase implements Case {
   }
 
   dispose(): void {
+    this.people?.dispose();
     this.renderer?.dispose();
   }
 }

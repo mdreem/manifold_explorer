@@ -40,8 +40,7 @@ import {
   pieceMesh,
 } from "../../character/character";
 import { METRES_PER_PHASE, type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
-import { People } from "../../people/people";
-import { SkinnedPipeline } from "../../render/curved/skinned";
+import { PEOPLE_KNOB, PeopleLoader, type PlayerMotion, easeWalk } from "../../people/people";
 import { ROCKETBOX } from "../../shell/credits";
 import { agentColour, bobAcceleration } from "../../character/appearance";
 import { drawWorldDiagram } from "./diagram";
@@ -120,6 +119,7 @@ export class S3WorldCase implements Case {
       kind: "number",
       key: "R",
       hint: "Radius of the 3-sphere this world lives in.",
+      basic: true,
       label: "Radius R (m)",
       min: 5,
       max: 200,
@@ -162,15 +162,7 @@ export class S3WorldCase implements Case {
       step: 1,
       default: 40,
     },
-    {
-      kind: "select",
-      key: "people",
-      basic: true,
-      hint: "Realistic: Microsoft Rocketbox people with recorded walks. Simple: copies of your own figure.",
-      label: "People",
-      options: { Realistic: "realistic", Simple: "simple" },
-      default: "realistic",
-    },
+    PEOPLE_KNOB,
     {
       kind: "number",
       key: "trees",
@@ -283,10 +275,7 @@ export class S3WorldCase implements Case {
   }
 
   private renderer?: CurvedRenderer;
-  private skinned?: SkinnedPipeline;
-  /** Undefined until loaded; the simple figures stand in meanwhile. */
-  private people?: People;
-  private disposed = false;
+  private people?: PeopleLoader;
   private world: DrawItem[] = [];
   private pieces: PieceDraw[] = [];
   private meshKey = "";
@@ -302,6 +291,8 @@ export class S3WorldCase implements Case {
   private vh = 0;
   private playerSpeed = 0;
   private playerPhase = 0;
+  /** 0 standing … 1 walking, eased. */
+  private playerWalk = 0;
   private playerPrevSpeed = 0;
   private time = 0;
   private readonly playerHair = new HairSpring();
@@ -315,12 +306,7 @@ export class S3WorldCase implements Case {
     this.ctx = ctx;
     const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
-    this.skinned = new SkinnedPipeline(gpu, this.renderer);
-    // Not awaited: the world opens at once, and the people arrive when they have loaded.
-    People.load(this.skinned, () => this.disposed).then(
-      (people) => (this.people = people),
-      (e: unknown) => console.error("Could not load the realistic people", e),
-    );
+    this.people = new PeopleLoader(gpu, this.renderer);
   }
 
   private rebuild(R: number, rho: number): void {
@@ -533,6 +519,7 @@ export class S3WorldCase implements Case {
         f = flyStep(f, this.flightVel, target, R, h);
         stepCrowd(this.ground(), this.agents, [], this.crowdParams(R), h, this.rnd);
         this.stepAgentHair(h);
+        this.easeWalk(h);
         // Flying, the air stream blows the hair back.
         this.playerHair.step(h, 0.6 * this.flightVel[2], 0.6 * this.flightVel[0], 0);
       });
@@ -568,6 +555,7 @@ export class S3WorldCase implements Case {
       const moving = Math.hypot(mf, mr) * speed;
       this.playerSpeed = moving;
       this.playerPhase += (moving * h) / 0.7;
+      this.easeWalk(h);
       const airborne = this.heightM > 0;
       const stride = airborne ? 0 : Math.min(1, moving / 1.4);
       this.playerHair.step(
@@ -602,6 +590,22 @@ export class S3WorldCase implements Case {
   private eyePose(): CharacterPose {
     const pose = this.playerPose();
     return this.ctx?.settings.reduceMotion ? { ...pose, phase: 0, stride: 0, headPitch: 0 } : pose;
+  }
+
+  private easeWalk(h: number): void {
+    const target = this.flying || this.heightM > 0 ? 0 : Math.min(1, this.playerSpeed / 1.4);
+    this.playerWalk = easeWalk(this.playerWalk, target, h);
+  }
+
+  private playerMotion(): PlayerMotion {
+    // In first person the avatar holds still too, or its face would swing past the camera.
+    if (this.k.view === "eye" && this.ctx?.settings.reduceMotion)
+      return { distance: 0, walk: 0, time: 0 };
+    return {
+      distance: this.playerPhase * METRES_PER_PHASE,
+      walk: this.playerWalk,
+      time: this.time,
+    };
   }
 
   private playerPose(): CharacterPose {
@@ -657,6 +661,13 @@ export class S3WorldCase implements Case {
     if (this.k.view === "eye") {
       // At the character's eye, 1 cm in front of the face, as in gr_raytracer's self-portrait.
       // The camera rides on the head, so steps bob it and the gait nods it.
+      const people = this.people?.get(this.k.people);
+      if (people) {
+        // The recorded walk moves the head; the view follows its place but not its turning.
+        const [x, y, z] = people.eye(this.playerMotion());
+        const eye = S3.compose(body, S3.translation(S3.tangentAtOrigin(x / R, y / R, z / R)));
+        return S3.compose(eye, S3.axisRotation(2, 1, this.camPitch - 0.35));
+      }
       const [x, y, z] = EYE_POINT;
       const head = S3.compose(body, partTransforms(this.eyePose(), R).head);
       const eye = S3.compose(head, S3.translation(S3.tangentAtOrigin(x / R, y / R, z / R)));
@@ -699,23 +710,28 @@ export class S3WorldCase implements Case {
     const R = k.R as number;
     const rho = (k.rho as number) * Math.PI;
 
-    const people = k.people === "simple" ? undefined : this.people;
-    people?.setCrowd(
+    const view = S3.inverse(this.cameraFrame());
+    const people = this.people?.get(k.people);
+    people?.set(
+      { view, unit: R, curvature: 1 },
+      { places: [{ frame: this.bodyFrame() }], motion: this.playerMotion() },
       this.agents.map((a) => ({
-        frame: wallFrame(a.pose, rho),
+        places: [{ frame: wallFrame(a.pose, rho) }],
         distance: a.phase * METRES_PER_PHASE,
       })),
     );
 
-    // Simple character instances: player first, then the crowd unless it is realistic.
-    const bodies: { frame: S3.S3Isometry; pose: CharacterPose; agent?: Agent }[] = [
-      { frame: this.bodyFrame(), pose: this.playerPose() },
-      ...(people ? [] : this.agents).map((a) => ({
-        frame: wallFrame(a.pose, rho),
-        pose: this.agentPose(a),
-        agent: a,
-      })),
-    ];
+    // Simple character instances, unless everyone is realistic: player first, then the crowd.
+    const bodies: { frame: S3.S3Isometry; pose: CharacterPose; agent?: Agent }[] = people
+      ? []
+      : [
+          { frame: this.bodyFrame(), pose: this.playerPose() },
+          ...this.agents.map((a) => ({
+            frame: wallFrame(a.pose, rho),
+            pose: this.agentPose(a),
+            agent: a,
+          })),
+        ];
     const poses = bodies.map((b) => partTransforms(b.pose, R));
     for (const p of this.pieces) {
       bodies.forEach((b, i) => {
@@ -728,7 +744,6 @@ export class S3WorldCase implements Case {
       p.instances.write(p.data, bodies.length);
     }
 
-    const view = S3.inverse(this.cameraFrame());
     const s = Math.sin(rho);
     r.render(
       encoder,
@@ -748,6 +763,7 @@ export class S3WorldCase implements Case {
         lampFloor: 0.6 * s * s,
         headlight: 0.15,
         ambient: 0.22,
+        figureFill: 0.3,
         antipodal: k.antipodal as boolean,
       },
       [
@@ -756,13 +772,12 @@ export class S3WorldCase implements Case {
         ...this.pieces.map((p) => ({ mesh: p.mesh, instances: p.instances })),
       ],
       undefined,
-      people && this.skinned ? [this.skinned] : [],
+      people && this.people?.drawers,
     );
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.skinned?.dispose();
+    this.people?.dispose();
     this.renderer?.dispose();
     for (const d of this.world) d.instances.destroy();
     for (const d of this.trees) d.instances.destroy();
