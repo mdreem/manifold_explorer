@@ -83,6 +83,14 @@ export interface DrawItem {
   readonly instances: InstanceSet;
 }
 
+/**
+ * Draws things the instanced-mesh pipeline cannot (e.g. skinned people) inside the renderer's
+ * pass. Called once per image (direct, antipodal), with the frame's bind group 0 already set.
+ */
+export interface PassDrawer {
+  draw(pass: GPURenderPassEncoder): void;
+}
+
 export interface FrameParams {
   /** World to camera: the inverse (transpose) of the camera frame. */
   readonly view: Mat4;
@@ -121,13 +129,15 @@ export class CurvedRenderer {
   private readonly passBuffers: GPUBuffer[];
   private readonly frameBindGroups: GPUBindGroup[];
   readonly instanceLayout: GPUBindGroupLayout;
+  /** Bind group 0: the frame and the image being drawn, for pipelines of a `PassDrawer`. */
+  readonly frameLayout: GPUBindGroupLayout;
   private readonly frameData = new Float32Array(16 + 4 * 6);
   private readonly meshes = new Set<GpuMesh>();
 
   constructor(private readonly gpu: Gpu) {
     const device = gpu.device;
     const module = device.createShaderModule({ label: "curved", code: curvedShader });
-    const frameLayout = device.createBindGroupLayout({
+    this.frameLayout = device.createBindGroupLayout({
       entries: [
         { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
         { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: {} },
@@ -140,7 +150,9 @@ export class CurvedRenderer {
     });
     this.pipeline = device.createRenderPipeline({
       label: "curved",
-      layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, this.instanceLayout] }),
+      layout: device.createPipelineLayout({
+        bindGroupLayouts: [this.frameLayout, this.instanceLayout],
+      }),
       vertex: {
         module,
         entryPoint: "vs",
@@ -178,7 +190,7 @@ export class CurvedRenderer {
     });
     this.frameBindGroups = this.passBuffers.map((pb) =>
       device.createBindGroup({
-        layout: frameLayout,
+        layout: this.frameLayout,
         entries: [
           { binding: 0, resource: { buffer: this.frameBuffer } },
           { binding: 1, resource: { buffer: pb } },
@@ -220,6 +232,7 @@ export class CurvedRenderer {
     frame: FrameParams,
     items: readonly DrawItem[],
     pane?: Pane,
+    drawers: readonly PassDrawer[] = [],
   ): void {
     const f = this.frameData;
     for (let i = 0; i < 16; i++) f[i] = frame.view[i];
@@ -259,7 +272,6 @@ export class CurvedRenderer {
       },
       timestampWrites: pane?.load ? undefined : target.timestampWrites,
     });
-    pass.setPipeline(this.pipeline);
     if (pane) {
       pass.setViewport(vx, vy, vw, vh, 0, 1);
       pass.setScissorRect(vx, vy, vw, vh);
@@ -268,6 +280,7 @@ export class CurvedRenderer {
     const passes = frame.antipodal && (frame.curvature ?? 1) === 1 ? 2 : 1;
     for (let k = 0; k < passes; k++) {
       pass.setBindGroup(0, this.frameBindGroups[k]);
+      pass.setPipeline(this.pipeline);
       for (const item of items) {
         if (item.instances.count === 0 || item.mesh.indexCount === 0) continue;
         pass.setBindGroup(1, item.instances.bindGroup);
@@ -275,6 +288,7 @@ export class CurvedRenderer {
         pass.setIndexBuffer(item.mesh.indexBuffer, "uint32");
         pass.drawIndexed(item.mesh.indexCount, item.instances.count);
       }
+      for (const d of drawers) d.draw(pass);
     }
     pass.end();
   }

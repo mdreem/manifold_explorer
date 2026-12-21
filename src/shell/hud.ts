@@ -3,6 +3,7 @@ import { prefs } from "./prefs";
 import { capsFor, keyLabel } from "./bindings";
 import { type About, type ControlLine, type ControlSet, MODE_LABEL } from "./controls";
 import type { Challenge } from "./case";
+import { creditLine } from "./credits";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -212,6 +213,7 @@ export class Hud {
       : `Press ${keyLabel("KeyI")} to see this again.`;
     const foot = el("p", "about-foot", again);
     box.append(start, foot);
+    if (about.credits?.length) box.append(creditLine(about.credits));
     card.append(box);
     card.hidden = false;
     // Clicking outside the box closes the card too.

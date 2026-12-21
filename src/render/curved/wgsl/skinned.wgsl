@@ -1,0 +1,98 @@
+#include "curved/scene"
+
+// Skinned, textured figures. The walk cycle is baked into one matrix per frame and bone, so
+// the vertex shader does all the animation: a figure is one instance with a clip time.
+// The figure bends in its own flat space (metres), and only then is it laid into the curved
+// one: the skinned point x goes to exp(x / R) at the instance's origin.
+
+struct Figure {
+  model: mat4x4f, // object -> world, an isometry of the space
+  clip: vec4f,    // clip time in frames, unused, unused, unused
+};
+
+struct Clip {
+  bones: u32,
+  frames: u32,
+};
+
+// Light bounced off the ground and the sky. With the sun overhead, faces and clothes, which
+// are mostly upright, would otherwise be nearly black.
+const FILL = 0.3;
+
+@group(1) @binding(0) var<storage, read> palette: array<mat3x4f>; // rows, frame-major
+@group(1) @binding(1) var<uniform> clip: Clip;
+@group(1) @binding(2) var atlas: texture_2d<f32>;
+@group(1) @binding(3) var atlas_sampler: sampler;
+@group(2) @binding(0) var<storage, read> figures: array<Figure>;
+
+struct VsIn {
+  @location(0) pos: vec3f,
+  @location(1) normal: vec4f,
+  @location(2) uv: vec2f,
+  @location(3) joints: vec4u,
+  @location(4) weights: vec4f,
+};
+
+struct VsOut {
+  @builtin(position) clip: vec4f,
+  @location(0) p: vec4f,
+  @location(1) n: vec4f,
+  @location(2) uv: vec2f,
+  @location(3) chi: f32,
+};
+
+fn skin(frame_index: u32, joints: vec4u, weights: vec4f) -> mat3x4f {
+  let base = frame_index * clip.bones;
+  return palette[base + joints.x] * weights.x + palette[base + joints.y] * weights.y +
+    palette[base + joints.z] * weights.z + palette[base + joints.w] * weights.w;
+}
+
+@vertex
+fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
+  let figure = figures[ii];
+  let k = frame.geom.x;
+  let t = figure.clip.x;
+  let f0 = u32(t) % clip.frames;
+  let f1 = (f0 + 1u) % clip.frames;
+  let a = fract(t);
+  // The matrices are stored by rows, so the vector goes on the left.
+  let m = skin(f0, v.joints, v.weights) * (1.0 - a) + skin(f1, v.joints, v.weights) * a;
+  let x = vec4f(v.pos, 1.0) * m / frame.proj.z;
+  let n = normalize(vec4f(v.normal.xyz, 0.0) * m);
+
+  // exp(x) at the origin, and the normal carried there by parallel transport.
+  let r = length(x);
+  let u = x / max(r, 1e-9);
+  var c = 1.0;
+  var s = r;
+  if (k > 0.5) {
+    c = cos(r);
+    s = sin(r);
+  } else if (k < -0.5) {
+    c = cosh(r);
+    s = sinh(r);
+  }
+  let along = dot(n, u);
+  let point = vec4f(s * u, c);
+  let normal = vec4f(n + along * (c - 1.0) * u, -k * along * s);
+
+  let p = frame.view * (figure.model * point);
+  let q = pass_info.sign * p;
+  let chi = distance_from_camera(q, k) + pass_info.offset;
+  var out: VsOut;
+  out.clip = project(q, frame.proj.x, frame.proj.y, chi * frame.geom.y);
+  out.p = p;
+  out.n = frame.view * (figure.model * normal);
+  out.uv = v.uv;
+  out.chi = chi;
+  return out;
+}
+
+@fragment
+fn fs(in: VsOut) -> @location(0) vec4f {
+  let texel = textureSample(atlas, atlas_sampler, in.uv);
+  let p = to_model(in.p, frame.geom.x);
+  let rgb = texel.rgb * (surface_light(p, unit_normal(p, in.n)) + FILL);
+  // Hair and lashes fade out through alpha to coverage: alpha becomes covered samples.
+  return vec4f(haze(rgb, in.chi), texel.a);
+}
