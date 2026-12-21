@@ -1,4 +1,5 @@
 import type { About } from "../../shell/controls";
+import { ROCKETBOX } from "../../shell/credits";
 import { horosphere, horosphereCopies } from "../../ground/frame-ground";
 import { identity } from "../../math/mat4";
 import { type Vec4, vec4 } from "../../math/vec4";
@@ -56,6 +57,7 @@ export class HorosphereCase extends GroundWalkCase {
     {
       kind: "number",
       key: "R",
+      basic: true,
       hint: "Curvature radius of hyperbolic space. Smaller bends the ground more.",
       label: "Curvature radius R (m)",
       min: 2,
@@ -66,6 +68,7 @@ export class HorosphereCase extends GroundWalkCase {
     {
       kind: "number",
       key: "size",
+      basic: true,
       hint: "Side of the square cell that repeats. Walk this far and you meet the same trees.",
       label: "Lattice cell (m)",
       min: 10,
@@ -95,6 +98,7 @@ export class HorosphereCase extends GroundWalkCase {
       "Walk in one direction until you meet the same trees again.",
       "Press F to take off and look down: the ground keeps curving away.",
     ],
+    credits: [ROCKETBOX],
   };
 
   protected setupKey(k: KnobValues): string {

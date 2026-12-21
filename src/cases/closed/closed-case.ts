@@ -1,5 +1,7 @@
 import { easeVelocity, flyTarget } from "../../shell/motion";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
+import { ROCKETBOX } from "../../shell/credits";
+import { PEOPLE_KNOB, PeopleLoader } from "../../people/people";
 import { EYE_POINT, characterPieces } from "../../character/character";
 import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
@@ -146,6 +148,7 @@ export class ClosedCase implements Case {
       label: "Show yourself",
       default: true,
     },
+    PEOPLE_KNOB,
     {
       kind: "boolean",
       key: "lattice",
@@ -251,6 +254,7 @@ export class ClosedCase implements Case {
       "Try the Poincaré dodecahedral space, S³ divided by a group of 120 rotations.",
       "Turn on Show domain lattice to see the glued walls.",
     ],
+    credits: [ROCKETBOX],
   };
 
   controls(): ControlSet {
@@ -258,6 +262,7 @@ export class ClosedCase implements Case {
   }
 
   private renderer?: CurvedRenderer;
+  private people?: PeopleLoader;
   private items: Item[] = [];
   private quotient?: Quotient;
   private copyList: Copy[] = [];
@@ -271,9 +276,13 @@ export class ClosedCase implements Case {
   /** Distance from the domain's centre to its nearest face, in model units. */
   private inradius = 1;
 
+  private reduceMotion = () => false;
+
   init(ctx: CaseContext): void {
     const gpu = ctx.gpu;
+    this.reduceMotion = () => ctx.settings.reduceMotion;
     this.renderer = new CurvedRenderer(gpu);
+    this.people = new PeopleLoader(gpu, this.renderer);
   }
 
   /** Metres per model unit: the curvature radius R in S³ and H³, 1 in E³. */
@@ -343,7 +352,7 @@ export class ClosedCase implements Case {
     );
     add(ball(space, rodRadius * 2.5, 10, 16), [0.95, 0.95, 0.95], identity(), MATERIAL_EMISSIVE);
 
-    // You: the gr_raytracer character, placed each frame so its eye is at the camera.
+    // You as the simple figure (the gr_raytracer character), placed each frame so its eye is at the camera.
     for (const piece of characterPieces) {
       const pos = Array.from(piece.positions, (x) => x / unit);
       add(fromEuclideanIn(space, pos, piece.normals, piece.indices), piece.colour);
@@ -461,16 +470,29 @@ export class ClosedCase implements Case {
     const unit = this.unit();
     const view = space.inverse(this.camera);
     const fade = k.wallFade as number;
-    const [ex, ey, ez] = EYE_POINT;
+    // You float, breathing; the camera is at your eyes, so the figure hangs below it.
+    const people = k.self ? this.people?.get(k.people) : undefined;
+    const motion = { distance: 0, walk: 0, time: this.reduceMotion() ? 0 : this.time };
+    const [ex, ey, ez] = people?.eye(motion) ?? EYE_POINT;
     const you = multiply(this.camera, space.translation(-ex / unit, -ey / unit, -ez / unit));
 
     const n = this.copyList.length;
     const viewCopies = this.copyList.map((c) => multiply(view, c.g));
     if (this.scratch.length < n * FLOATS_PER_INSTANCE)
       this.scratch = new Float32Array(n * FLOATS_PER_INSTANCE);
+    people?.set(
+      { view: identity(), unit, curvature: space.curvature },
+      {
+        places: viewCopies.map((v, i) => ({
+          frame: multiply(v, you),
+          brightness: Math.pow(fade, this.copyList[i].walls),
+        })),
+        motion,
+      },
+    );
     const draw: DrawItem[] = [];
     for (const item of this.items) {
-      if (item.lattice ? !k.lattice : !k.self) continue;
+      if (item.lattice ? !k.lattice : !k.self || people) continue;
       const model = item.model ?? you;
       for (let i = 0; i < n; i++) {
         const c = this.copyList[i];
@@ -515,10 +537,13 @@ export class ClosedCase implements Case {
         maxDistance,
       },
       draw,
+      undefined,
+      people && this.people?.drawers,
     );
   }
 
   dispose(): void {
+    this.people?.dispose();
     this.renderer?.dispose();
     for (const item of this.items) item.instances.destroy();
   }

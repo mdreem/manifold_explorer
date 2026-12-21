@@ -4,7 +4,8 @@ Usage: pip install bpy numpy pillow; python scripts/people/build_people.py [cach
 
 For each person in PEOPLE it writes
   <id>.webp  one atlas: body (1024²) on top, head and opacity (hair, lashes; 512² each) below
-  <id>.bin   vertices, indices and one skinning matrix per bone and frame of a walk cycle
+  <id>.bin   vertices and indices (three levels of detail), and one skinning matrix per bone and frame of a walk
+             cycle, then of a standing clip for the player's avatar
 and people.json, which describes them. src/people/people.ts reads this format.
 
 The avatars and the animations share one skeleton (same bones, same rest axes), so a walk is
@@ -26,9 +27,15 @@ from PIL import Image
 COMMIT = "0943055db6ec570bcef9f2c8b41c9e5467c808f9"
 RAW = f"https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/{COMMIT}/"
 OUT = Path(__file__).resolve().parents[2] / "public" / "people"
-ANIMATIONS = "Assets/Animations/all_animations_max_motextr_xy/"
+WALKS = "Assets/Animations/all_animations_max_motextr_xy/"
+IDLES = "Assets/Animations/all_animations_max_motextr_static/"
+# Every how many frames of the standing clip to keep: breathing is slow.
+IDLE_STEP = 2
+# Triangles of the simplified figures; src/render/curved/skinned.ts says how far away they are used.
+LOD_TRIANGLES = (1800, 450)
 
-# avatar folder, texture prefix, has an opacity texture, walk clip
+# avatar folder, texture prefix, has an opacity texture, walk clip, standing clip (only for the
+# player's avatar: the crowd never stops)
 PEOPLE = [
     ("Adults/Female_Adult_01", "f001", True, "f_walk_neutral"),
     ("Adults/Male_Adult_08", "m014", True, "m_walk_neutral"),
@@ -40,6 +47,7 @@ PEOPLE = [
     ("Professions/Business_Male_02", "m008", True, "m_walk_neutral"),
     ("Adults/Female_Adult_17", "f006", True, "f_walk_neutral_01"),
     ("Adults/Male_Adult_04", "m006", True, "m_walk_stroll_01"),
+    ("Adults/Male_Adult_06", "m011", True, "m_walk_neutral", "m_idle_breathe_01"),
 ]
 
 BODY, SMALL = 1024, 512
@@ -103,8 +111,11 @@ def deforming(bone):
     return bone.name
 
 
-def build(cache: Path, folder: str, prefix: str, has_opacity: bool, clip_name: str) -> dict:
-    clip, stride = read_clip(fetch(cache, f"{ANIMATIONS}{clip_name}.max.fbx"))
+def build(cache: Path, folder: str, prefix: str, has_opacity: bool, walk: str, idle="") -> dict:
+    clip, stride = read_clip(fetch(cache, f"{WALKS}{walk}.max.fbx"))
+    clips = [clip]
+    if idle:
+        clips.append(read_clip(fetch(cache, f"{IDLES}{idle}.max.fbx"))[0][::IDLE_STEP])
     name = folder.split("/")[1]
     arm = load(fetch(cache, f"Assets/Avatars/{folder}/Export/{name}.fbx"))
     bpy.context.scene.frame_set(1)
@@ -123,70 +134,94 @@ def build(cache: Path, folder: str, prefix: str, has_opacity: bool, clip_name: s
     # Vertices: one per distinct (position, normal, uv) corner.
     obj = next(o for o in bpy.data.objects if o.type == "MESH")
     mesh = obj.data
-    mesh.calc_loop_triangles()
     world = matrix(obj.matrix_world)
     normal_matrix = TO_APP[:3, :3] @ rotation(world)
     group = {g.index: index[target[g.name]] for g in obj.vertex_groups}
     slot = [SLOTS[m.name.split("_")[-1].split(".")[0]] for m in mesh.materials]
-    uvs = mesh.uv_layers[0].data
-    vertices, indices, seen = [], [], {}
-    for tri in mesh.loop_triangles:
-        ox, oy, size = slot[tri.material_index]
-        for loop in tri.loops:
-            vi = mesh.loops[loop].vertex_index
-            u, v = uvs[loop].uv
-            uv = ((ox + u * size) / ATLAS[0], (oy + (1 - v) * size) / ATLAS[1])
-            n = normal_matrix @ np.array(mesh.corner_normals[loop].vector)
-            key = (vi, tuple(np.round(n, 2)), tuple(np.round(uv, 5)))
-            if key not in seen:
-                weights = np.zeros(len(used))
-                for g in mesh.vertices[vi].groups:
-                    weights[group[g.group]] += g.weight
-                top = np.argsort(-weights, kind="stable")[:4]
-                w = np.floor(weights[top] / weights[top].sum() * 255 + 0.5).astype(int)
-                w[0] += 255 - w.sum()
-                p = TO_APP @ world @ np.append(np.array(mesh.vertices[vi].co), 1)
-                seen[key] = len(vertices)
-                vertices.append((p[:3], np.append(n, 0) * 127, np.clip(uv, 0, 1), top, w))
-            indices.append(seen[key])
-    layout = np.dtype(
-        [("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("j", "u1", 4), ("w", "u1", 4)]
-    )
-    vb = np.zeros(len(vertices), layout)
-    for i, (p, n, uv, j, w) in enumerate(vertices):
-        vb[i] = (p, np.round(n), np.round(np.array(uv) * 65535), j, w)
+
+    def extract(mesh) -> tuple[np.ndarray, np.ndarray]:
+        mesh.calc_loop_triangles()
+        uvs = mesh.uv_layers[0].data
+        vertices, indices, seen = [], [], {}
+        for tri in mesh.loop_triangles:
+            ox, oy, size = slot[tri.material_index]
+            for loop in tri.loops:
+                vi = mesh.loops[loop].vertex_index
+                u, v = uvs[loop].uv
+                uv = ((ox + u * size) / ATLAS[0], (oy + (1 - v) * size) / ATLAS[1])
+                n = normal_matrix @ np.array(mesh.corner_normals[loop].vector)
+                key = (vi, tuple(np.round(n, 2)), tuple(np.round(uv, 5)))
+                if key not in seen:
+                    weights = np.zeros(len(used))
+                    for g in mesh.vertices[vi].groups:
+                        weights[group[g.group]] += g.weight
+                    top = np.argsort(-weights, kind="stable")[:4]
+                    w = np.floor(weights[top] / weights[top].sum() * 255 + 0.5).astype(int)
+                    w[0] += 255 - w.sum()
+                    p = TO_APP @ world @ np.append(np.array(mesh.vertices[vi].co), 1)
+                    seen[key] = len(vertices)
+                    vertices.append((p[:3], np.append(n, 0) * 127, np.clip(uv, 0, 1), top, w))
+                indices.append(seen[key])
+        layout = np.dtype(
+            [("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("j", "u1", 4), ("w", "u1", 4)]
+        )
+        vb = np.zeros(len(vertices), layout)
+        for i, (p, n, uv, j, w) in enumerate(vertices):
+            vb[i] = (p, np.round(n), np.round(np.array(uv) * 65535), j, w)
+        return vb, np.array(indices, "<u2")
+
+    # The full figure, and simplified ones for people far away.
+    for m in list(obj.modifiers):
+        obj.modifiers.remove(m)
+    lods = [extract(mesh)]
+    full = len(lods[0][1]) // 3
+    for triangles in LOD_TRIANGLES:
+        simplify = obj.modifiers.new("simplify", "DECIMATE")
+        simplify.ratio = triangles / full
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        lods.append(extract(evaluated.to_mesh()))
+        evaluated.to_mesh_clear()
+        obj.modifiers.remove(simplify)
+    vb = lods[0][0]
 
     # Skinning matrices, app space to app space: (posed bone) · (rest bone)⁻¹.
     to_blender = np.linalg.inv(TO_APP)
     unbind = {b: np.linalg.inv(rest[b]) @ to_blender for b in used}
-    start = clip[0][0]
-    lift = root[2, 3] / np.mean([p[2] for p, _, _ in clip])  # longer legs, higher hips
-    palette = np.zeros((len(clip), len(used), 3, 4), "<f4")
-    lowest = []
-    for t, (pos, rot, local) in enumerate(clip):
-        g = np.eye(4)
-        g[:3, :3] = rot * scale
-        g[:3, 3] = [pos[0] - start[0], pos[1] - start[1], pos[2] * lift]
-        posed = {}
-        for b in bones:
-            m = np.eye(4)
-            m[:3, :3] = local[b.name]
-            m[:3, 3] = offset[b.name]
-            posed[b.name] = (posed[b.parent.name] if b.parent else g) @ m
-        for b in used:
-            palette[t, index[b]] = (TO_APP @ posed[b] @ unbind[b])[:3]
-        ps = np.c_[vb["p"], np.ones(len(vb))]
-        m = palette[t][vb["j"]]  # vertex, influence, 3, 4
-        y = np.einsum("vi,vij,vj->v", vb["w"] / 255.0, m[:, :, 1, :], ps)
-        lowest.append(y.min())
-    # Stand on the ground: the sole of the planted foot is the lowest point of the cycle.
-    palette[:, :, 1, 3] -= np.median(lowest)
+    ps = np.c_[vb["p"], np.ones(len(vb))]
+
+    def bake(clip) -> np.ndarray:
+        start = clip[0][0]
+        lift = root[2, 3] / np.mean([p[2] for p, _, _ in clip])  # longer legs, higher hips
+        palette = np.zeros((len(clip), len(used), 3, 4), "<f4")
+        lowest = []
+        for t, (pos, rot, local) in enumerate(clip):
+            g = np.eye(4)
+            g[:3, :3] = rot * scale
+            g[:3, 3] = [pos[0] - start[0], pos[1] - start[1], pos[2] * lift]
+            posed = {}
+            for b in bones:
+                m = np.eye(4)
+                m[:3, :3] = local[b.name]
+                m[:3, 3] = offset[b.name]
+                posed[b.name] = (posed[b.parent.name] if b.parent else g) @ m
+            for b in used:
+                palette[t, index[b]] = (TO_APP @ posed[b] @ unbind[b])[:3]
+            m = palette[t][vb["j"]]  # vertex, influence, 3, 4
+            y = np.einsum("vi,vij,vj->v", vb["w"] / 255.0, m[:, :, 1, :], ps)
+            lowest.append(y.min())
+        # Stand on the ground: the sole of the planted foot is the lowest point of the cycle.
+        palette[:, :, 1, 3] -= np.median(lowest)
+        print(name, "feet", np.round([min(lowest), np.median(lowest), max(lowest)], 3))
+        return palette
+
+    palette = np.concatenate([bake(c) for c in clips])
 
     ident = name.lower().replace("_", "-")
-    ib = np.array(indices, "<u2")
+    ib = np.concatenate([i for _, i in lods])
     if len(ib) % 2:
         ib = np.append(ib, 0).astype("<u2")
-    (OUT / f"{ident}.bin").write_bytes(vb.tobytes() + ib.tobytes() + palette.tobytes())
+    vertices = b"".join(v.tobytes() for v, _ in lods)
+    (OUT / f"{ident}.bin").write_bytes(vertices + ib.tobytes() + palette.tobytes())
 
     atlas = Image.new("RGBA", ATLAS, (0, 0, 0, 255))
     for part, (x, y, size) in SLOTS.items():
@@ -196,16 +231,23 @@ def build(cache: Path, folder: str, prefix: str, has_opacity: bool, clip_name: s
         image = image.convert("RGBA" if part == "opacity" else "RGB").resize((size, size), Image.LANCZOS)
         atlas.paste(image, (x, y))
     atlas.save(OUT / f"{ident}.webp", quality=82, method=6, exact=True)
-    print(name, len(vb), len(indices) // 3, len(used), len(clip), round(stride, 3),
-          "feet", np.round([min(lowest), np.median(lowest), max(lowest)], 3))
-    return {
+    print(name, [len(i) // 3 for _, i in lods], len(used), len(palette), round(stride, 3))
+    info = {
         "id": ident,
-        "vertices": len(vb),
-        "indices": len(indices),
+        "lods": [{"vertices": len(v), "indices": len(i)} for v, i in lods],
         "bones": len(used),
         "frames": len(clip),
         "stride": round(stride, 4),
     }
+    if idle:
+        # The first-person camera: level with the eyes, 2 cm in front of the face, on the head.
+        head = index["Bip01 Head"]
+        eyes = TO_APP @ (rest["Bip01 LEye"][:, 3] + rest["Bip01 REye"][:, 3]) / 2
+        on_head = (vb["j"][:, 0] == head) & (vb["w"][:, 0] > 200)
+        front = vb["p"][on_head][:, 2].min()
+        eye = [0, round(float(eyes[1]), 4), round(float(front) - 0.02, 4)]
+        info["player"] = {"idleFrames": len(clips[1]), "headBone": head, "eye": eye}
+    return info
 
 
 def main() -> None:
