@@ -5,6 +5,7 @@
 @group(0) @binding(2) var<storage, read> blackbody: array<vec4f>;
 
 #include "render/light"
+#include "render/stars"
 
 struct VsOut {
   @builtin(position) clip: vec4f,
@@ -20,58 +21,14 @@ fn vs(@builtin(vertex_index) i: u32) -> VsOut {
   return o;
 }
 
-fn hash3(p: vec3f) -> vec3f {
-  var q = fract(p * vec3f(0.1031, 0.1030, 0.0973));
-  q += dot(q, q.yxz + 33.33);
-  return fract((q.xxy + q.yxx) * q.zyx);
-}
-
-// Stars on a cube-map grid, one per cell at most, jittered; `seed` makes each universe's own.
-fn stars(d: vec3f, seed: f32, fp: f32) -> vec3f {
-  let ad = abs(d);
-  var face: f32;
-  var uv: vec2f;
-  if (ad.x >= ad.y && ad.x >= ad.z) {
-    face = select(1.0, 0.0, d.x > 0.0);
-    uv = d.yz / ad.x;
-  } else if (ad.y >= ad.z) {
-    face = select(3.0, 2.0, d.y > 0.0);
-    uv = d.xz / ad.y;
-  } else {
-    face = select(5.0, 4.0, d.z > 0.0);
-    uv = d.xy / ad.z;
-  }
-  let n = 420.0;
-  let g = (uv * 0.5 + 0.5) * n;
-  let cell = floor(g);
-  var col = vec3f(0.0);
-  let spread = max(fp * n * 0.45, 0.3);
-  let px = min(spread, 3.0);
-  for (var dy = -1; dy <= 1; dy++) {
-    for (var dx = -1; dx <= 1; dx++) {
-      let c = cell + vec2f(f32(dx), f32(dy));
-      let h = hash3(vec3f(c, face * 17.0 + seed));
-      if (h.z > 0.06) {
-        continue;
-      }
-      let centre = c + 0.2 + 0.6 * h.xy;
-      let dist = length(g - centre);
-      let m = pow(h.z / 0.06, 6.0) * 3.0;
-      let w = exp(-0.5 * dist * dist / (px * px)) / (px * px);
-      let tint = mix(vec3f(1.0, 0.62, 0.38), vec3f(0.72, 0.84, 1.0), fract(h.x * 7.13 + h.y * 3.7));
-      col += tint * (0.04 * m * w);
-    }
-  }
-  // Blurred wider than the 3 × 3 cells summed: their mean brightness instead.
-  return mix(col, vec3f(0.0052, 0.0052, 0.0058), smoothstep(1.5, 3.0, spread));
-}
-
 // The upper universe: a cool sky with a pale band. The lower one: warm, with a band of its own
 // and a large red-gold nebula, so the view through the throat is easy to tell apart.
-// `fp` is the pixel's footprint on the sky (rad): far larger than the pixel itself where
-// the lensing magnifies strongly, as at the rim of the throat. Detail finer than that is
-// averaged away instead of aliasing into noise.
-fn sky(d: vec3f, side: f32, fp: f32) -> vec3f {
+// `dx` and `dy` are the ray differentials: how d changes from one pixel to the next. The pixel's
+// footprint on the sky is far larger than the pixel itself where lensing squeezes the sky, as at
+// the rim of the throat: detail finer than that is averaged away instead of aliasing into noise.
+// The light arrives shifted by g; the checker stays unshifted (g = 1).
+fn sky(d: vec3f, dx: vec3f, dy: vec3f, side: f32, g: f32) -> vec3f {
+  let fp = max(length(dx), length(dy));
   if (P.look.x > 0.5) {
     let theta = acos(clamp(d.z, -1.0, 1.0));
     let phi = atan2(d.y, d.x);
@@ -89,13 +46,15 @@ fn sky(d: vec3f, side: f32, fp: f32) -> vec3f {
   let grain = mix(hash3(floor(d * 300.0) + side).x, 0.5, smoothstep(0.004, 0.02, fp));
   if (side > 0.0) {
     let band = exp(-pow(dot(d, normalize(vec3f(0.3, 1.0, 0.4))) / 0.18, 2.0));
-    return stars(d, 3.0, fp) + vec3f(0.45, 0.5, 0.6) * band * (0.012 + 0.012 * grain);
+    return stars(d, dx, dy, P.proj.z, g, 420.0, 0.06, 3.0)
+      + shift_rgb(vec3f(0.45, 0.5, 0.6) * band * (0.012 + 0.012 * grain), g);
   }
   let band = exp(-pow(dot(d, normalize(vec3f(-0.6, 0.2, 1.0))) / 0.25, 2.0));
   let neb = exp(-pow(acos(clamp(dot(d, normalize(vec3f(0.2, -0.5, -0.8))), -1.0, 1.0)) / 0.45, 2.0));
-  return stars(d, 11.0, fp) * vec3f(1.1, 0.95, 0.8)
-    + vec3f(0.7, 0.45, 0.25) * band * (0.015 + 0.015 * grain)
+  let glow = vec3f(0.7, 0.45, 0.25) * band * (0.015 + 0.015 * grain)
     + vec3f(0.55, 0.18, 0.12) * neb * (0.05 + 0.03 * grain);
+  return stars(d, dx, dy, P.proj.z, g, 420.0, 0.06, 11.0) * vec3f(1.1, 0.95, 0.8)
+    + shift_rgb(glow, g);
 }
 
 fn shade(c: vec3f) -> vec4f {
@@ -153,6 +112,8 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   // there is no potential, the light's shift is g = 1 / (−kᵗ) (Doppler and beaming).
   let k = -P.e0 + v.x * P.e1 + v.y * P.e2 + v.z * P.e3;
   let d = normalize(k.xyz);
+  let ddx = dpdx(d);
+  let ddy = dpdy(d);
   let boost_d = 1.0 / max(-k.w, 1e-4);
   let g = select(1.0, boost_d, P.look.w > 0.5 && P.look.x < 0.5);
   let n = P.cam.xyz;
@@ -196,16 +157,25 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     }
   }
   var entry = select(b.xy, a.xy, f < 0.5);
-  // How fast the sky angle turns with α here (a ray differential), times the pixel's size.
-  // Under a boost a pixel covers D times the angle at rest (dΩ_rest = D² dΩ_seen; D = boost_d).
-  var fp = P.proj.z * boost_d;
+  // How fast the sky angle turns with α here. Where the two entries end on different skies (the
+  // rim of the throat) it turns without bound: the mean of the sky.
+  var turn = 1e3;
   if (a.y == b.y) {
     entry = vec2f(mix(a.x, b.x, f), a.y);
-    fp = max(fp, abs(b.x - a.x) / (PI / (count - 1.0)) * P.proj.z * boost_d);
+    turn = (b.x - a.x) / (PI / (count - 1.0));
   }
   if (entry.y == 0.0) {
     return shade(vec3f(0.0));
   }
   let dir = cos(entry.x) * n + sin(entry.x) * t;
-  return shade(shift_rgb(sky(dir, entry.y, fp), g));
+  // Ray differentials, exactly: a step on the screen moves d by ddx or ddy. Its part along α
+  // turns the sky direction by `turn`; its part around the centre goes from a circle of radius
+  // sin α to one of radius sin φ. (A boost's aberration is already in ddx and ddy.)
+  let along = cos(alpha) * t - sin(alpha) * n;
+  let out = cos(entry.x) * t - sin(entry.x) * n;
+  let around = cross(n, t);
+  let widen = sin(entry.x) / max(sin(alpha), 1e-6);
+  let dx = turn * dot(ddx, along) * out + widen * dot(ddx, around) * around;
+  let dy = turn * dot(ddy, along) * out + widen * dot(ddy, around) * around;
+  return shade(sky(dir, dx, dy, entry.y, g));
 }
