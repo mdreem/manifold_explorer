@@ -122,6 +122,22 @@ export function hamiltonian(a: number, s: ArrayLike<number>): number {
   return 0.5 * (-pt * pt + px * px + py * py + pz * pz - f * L * L);
 }
 
+/**
+ * The state with p_t set anew so that p is a unit future-directed 4-velocity, g(u, u) = −1, for its
+ * spatial part. Thrust and the integrator both let the norm drift, and a camera tetrad built on a
+ * u that is off is not orthonormal: its "light rays" are not null, which moves the edge of the
+ * shadow. H = −½ is a quadratic for p_t with two real roots everywhere; this one has u^t > 0.
+ */
+export function unitMomentum(a: number, s: State): State {
+  const { f, l } = field(a, s[1], s[2], s[3]);
+  const [px, py, pz] = [s[5], s[6], s[7]];
+  const lp = l[0] * px + l[1] * py + l[2] * pz;
+  const ut = Math.sqrt((1 + f) * (1 + px * px + py * py + pz * pz) - f * lp * lp);
+  const out = Float64Array.from(s);
+  out[4] = (f * lp - ut) / (1 + f);
+  return out;
+}
+
 const k1 = new Float64Array(8),
   k2 = new Float64Array(8),
   k3 = new Float64Array(8),
