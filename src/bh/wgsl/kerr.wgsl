@@ -424,8 +424,15 @@ fn phi_shift(a: f32, r: f32) -> f32 {
   return a / (2.0 * d) * log((r - 1.0 - d) / (r - 1.0 + d));
 }
 
-// A ray from a camera outside the horizon of a hole (no star), p covariant in Kerr–Schild.
-fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
+struct MinoStart {
+  c: MinoC,
+  Q: f32,
+  m: vec3f,
+  v: vec3f,
+};
+
+// The constants and the polar motion of a ray at x with covariant momentum p.
+fn mino_start(x: vec3f, p: vec4f, a: f32) -> MinoStart {
   // No 1/sin θ or 1/Δ, so this holds on the spin axis. The polar direction m = (sin θ cos φ̃,
   // sin θ sin φ̃, cos θ) is the Kerr–Schild l, and dm/dλ is w's part tangent to it. Near the axis
   // sin θ = |x_xy| / √(r² + a²) avoids the f32 cancellation in √(1 − cos²θ).
@@ -441,7 +448,7 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
   c.E = -p.x;
   c.L = x.x * p.z - x.y * p.y;
   c.ae2 = a * a * c.E * c.E;
-  var s: MinoS;
+  var s: MinoStart;
   s.m = vec3f(st * cos(pk), st * sin(pk), ct);
   let w = vec3f(r * p.y + a * p.z, r * p.z - a * p.y, r * p.w);
   s.v = w - dot(w, s.m) * s.m;
@@ -455,6 +462,52 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
   }
   c.w0 = Q + c.L * c.L;
   c.K = Q + (c.L - a * c.E) * (c.L - a * c.E);
+  s.c = c;
+  s.Q = Q;
+  return s;
+}
+
+// Where a ray heading outwards from radius r turns back, or 0 if it gets away to infinity
+// (derivation: turningRadius in src/bh/mino.ts). Needs E > 0.
+fn turning_radius(c: MinoC, Q: f32, r: f32) -> f32 {
+  let a = c.a;
+  let E = max(c.E, 1e-4);
+  let l = c.L / E;
+  let eta = Q / (E * E);
+  let kp = 0.5 * (a * a - l * l - eta);
+  let kq = 0.5 * (eta + (l - a) * (l - a));
+  if (kp >= 0.0) {
+    return 0.0;
+  }
+  let w = sqrt(-kp / 3.0);
+  let cs = 1.5 * kq / (kp * w);
+  if (cs < -1.0) {
+    return 0.0;
+  }
+  var hi = 2.0 * w * cos(acos(min(cs, 1.0)) / 3.0);
+  var lo = max(r, P.body.x);
+  if (hi <= lo || ((hi * hi + 2.0 * kp) * hi + 4.0 * kq) * hi - a * a * eta >= 0.0) {
+    return 0.0;
+  }
+  for (var i = 0; i < 20; i++) {
+    let mid = 0.5 * (lo + hi);
+    if (((mid * mid + 2.0 * kp) * mid + 4.0 * kq) * mid - a * a * eta < 0.0) {
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  return hi;
+}
+
+// A ray from a camera outside the horizon of a hole (no star), p covariant in Kerr–Schild.
+fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
+  let r = bl_radius(x, a);
+  let start = mino_start(x, p, a);
+  let c = start.c;
+  var s: MinoS;
+  s.m = start.m;
+  s.v = start.v;
   let D = r * r - 2.0 * r + a * a;
   s.rho = vec2f(1.0 / r, -(D * dot(s.m, p.yzw) + 2.0 * r * p.x + a * c.L) / (r * r));
   s.psi = -phi_shift(a, r);
@@ -542,6 +595,28 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
   if (!SCHWARZSCHILD && surface == 0.0 && bl_radius(x, a) > 1.05 * rh) {
     return trace_mino(x, p, a);
   }
+  // A camera inside the horizon (or just above it): decide from the constants of motion which
+  // rays get out, not from the integration. A ray with little energy −p_t turns back right at
+  // the horizon, where these coordinates blow up for it (it runs along the past horizon), and
+  // one long step there used to throw it out to the sky: a ring of false stars in the shadow.
+  var wall = 1e9;
+  if (surface == 0.0) {
+    // The backwards ray k = −(photon): E and L are the photon's with p → −p.
+    let start = mino_start(x, -p, a);
+    let r0 = bl_radius(x, a);
+    // Out through the future horizon only: E (r₊² + a²) − aL > 0 there.
+    if (r0 < rh && start.c.E * (rh * rh + a * a) - a * start.c.L <= 0.0) {
+      return lit(vec3f(0.0));
+    }
+    let turn = turning_radius(start.c, start.Q, r0);
+    if (turn > 0.0) {
+      if (P.disc.z < 0.5 || turn < P.disc.x) {
+        return lit(vec3f(0.0));
+      }
+      // It can still end on the disc's inner part, but no further out than this.
+      wall = turn * 1.001;
+    }
+  }
   let max_steps = i32(P.steps.x);
   let esc = P.steps.z;
   // Prograde equatorial photon orbit: no ray moving inwards inside it gets back out.
@@ -563,6 +638,9 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
     if (surface == 0.0 && r < r_ph && outward < 0.0) {
       return lit(vec3f(0.0));
     }
+    if (r > wall) {
+      return lit(vec3f(0.0));
+    }
     if (r > esc && outward > 0.0) {
       return sky_at(normalize(d1.dx));
     }
@@ -579,7 +657,7 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
       let s = x.z / (x.z - xn.z);
       let xc = mix(x, xn, s);
       let rc = bl_radius(vec3f(xc.xy, 0.0), a);
-      if (rc >= P.disc.x && rc <= P.disc.y) {
+      if (rc >= P.disc.x && rc <= min(P.disc.y, wall)) {
         let pc = mix(p, pn, s);
         let d = disc_light(xc, rc, pc.x, xc.x * pc.z - xc.y * pc.y, a);
         if (d.w > 0.5) {
@@ -597,7 +675,7 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
   // approaches the horizon (it would cross the past horizon, which these coordinates do not
   // reach), and rays near the photon orbit wind many times: both end here. Close in, call it
   // captured; further out, take the direction the ray had.
-  if (bl_radius(x, a) < 2.0 * rh) {
+  if (wall < 1e9 || bl_radius(x, a) < 2.0 * rh) {
     return lit(vec3f(0.0));
   }
   return sky_at(normalize(deriv(x, p, a).dx));

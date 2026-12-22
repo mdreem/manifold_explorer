@@ -105,6 +105,34 @@ export function radialPotential(m: Mino, p: number): number {
 }
 
 /**
+ * Where a ray heading outwards from radius r turns back, or 0 if it gets away to infinity
+ * (E > 0). With E² divided out, R(r) = r⁴ + 2Pr² + 4qr − a²Q/E²; it has a barrier exactly if it is
+ * negative at its outer minimum r*, the largest root of the cubic R'/4 = r³ + Pr + q. For a = 0
+ * this is the familiar b > √27.
+ */
+export function turningRadius(m: Mino, r: number): number {
+  const { a, E, L, Q } = m;
+  const l = L / E;
+  const eta = Q / (E * E);
+  const P = 0.5 * (a * a - l * l - eta);
+  const q = 0.5 * (eta + (l - a) * (l - a));
+  if (P >= 0) return 0;
+  const w = Math.sqrt(-P / 3);
+  const c = (1.5 * q) / (P * w); // cos of three times the root's angle
+  if (c < -1) return 0;
+  const R = (x: number) => ((x * x + 2 * P) * x + 4 * q) * x - a * a * eta;
+  let hi = 2 * w * Math.cos(Math.acos(Math.min(c, 1)) / 3);
+  let lo = Math.max(r, 1 + Math.sqrt(1 - a * a));
+  if (hi <= lo || R(hi) >= 0) return 0;
+  for (let i = 0; i < 20; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (R(mid) < 0) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
+/**
  * One RK4 step, then back onto the constraints, keeping signs: m on the unit sphere, m' tangent
  * with |m'|² = Q + L² + a²E²u², and dρ/dλ on the radial potential. The constants stay exact.
  */

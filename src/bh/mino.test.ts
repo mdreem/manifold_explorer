@@ -11,7 +11,7 @@ import {
   tetrad,
   type State,
 } from "./kerr";
-import { radialPotential, toMino, traceMino } from "./mino";
+import { radialPotential, toMino, traceMino, turningRadius } from "./mino";
 
 /** A backwards ray from a static camera at x looking along spatial direction n (tetrad frame). */
 function cameraRay(a: number, x: [number, number, number], n: [number, number, number]): State {
@@ -180,5 +180,31 @@ describe("Kerr rays from the Carter separation", () => {
           expect(Math.abs(got.r - truth.r) / truth.r).toBeLessThan(1e-3);
       }
     }
+  });
+});
+
+describe("turningRadius", () => {
+  it("is b > √27 without spin", () => {
+    const at = (b: number) => turningRadius({ a: 0, E: 1, L: b, Q: 0, s: [] }, 0.7);
+    expect(at(Math.sqrt(27) - 1e-3)).toBe(0);
+    expect(at(Math.sqrt(27) + 1e-3)).toBeCloseTo(3, 1);
+    // Hardly any energy: back almost at the horizon.
+    expect(at(100)).toBeCloseTo(2, 2);
+  });
+
+  it("finds the first zero of the radial potential outside the horizon", () => {
+    for (const a of [0, 0.5, 0.9, 0.998])
+      for (const L of [-9, -6, -3, 0, 1, 2, 2.5, 4, 8])
+        for (const Q of [0, 1, 10, 20, 26, 30, 90]) {
+          const m = { a, E: 1, L, Q, s: [] };
+          let first = 0;
+          for (let r = horizon(a) + 1e-6; r < 40 && !first; r += 1e-3)
+            if (radialPotential(m, 1 / r) < 0) first = r;
+          // Rays with E(r₊² + a²) < aL never came through the future horizon.
+          if (horizon(a) ** 2 + a * a <= a * L) continue;
+          const got = turningRadius(m, 0.5);
+          if (first) expect(Math.abs(got - first)).toBeLessThan(2e-3);
+          else expect(got).toBe(0);
+        }
   });
 });

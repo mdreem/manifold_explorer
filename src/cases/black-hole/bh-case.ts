@@ -15,6 +15,7 @@ import {
   staticVelocity,
   innerHorizon,
   observerSpeed,
+  unitMomentum,
   tetrad,
   velocity,
 } from "../../bh/kerr";
@@ -489,7 +490,8 @@ export class BlackHoleCase implements Case {
     if (this.k.body === "star") {
       if (!(r > (this.k.starRadius as number) * 1.05)) return false;
     } else if (!(r > this.innerLimit()) || (xs[17] !== 1 && !(r > horizon(a) * 1.05))) return false;
-    this.state = Float64Array.from(xs.slice(0, 8));
+    // Links are rounded, and older ones may carry a drifted 4-velocity.
+    this.state = unitMomentum(a, Float64Array.from(xs.slice(0, 8)));
     this.axes = axes;
     this.falling = xs[17] === 1;
     return true;
@@ -547,9 +549,10 @@ export class BlackHoleCase implements Case {
         );
         const g = metric(a, this.state[1], this.state[2], this.state[3]);
         const accLow = lower(g, acc);
-        this.state = rk4(a, this.state, h * tau, (_s, out) => {
+        const next = rk4(a, this.state, h * tau, (_s, out) => {
           for (let i = 0; i < 4; i++) out[4 + i] += accLow[i];
         });
+        this.state = unitMomentum(a, next);
       });
       const rNow = field(a, ...this.position()).r;
       if (k.body === "star") {

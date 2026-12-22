@@ -15,6 +15,8 @@ interface Job {
   frames: number;
   /** Hover this far (M) towards the hole from the benchmark view. */
   forward?: number;
+  /** A ship pose as in the app's links (the part after `at=p1_`), instead of the benchmark view. */
+  pose?: string;
 }
 
 const FORMAT: GPUTextureFormat = "rgba8unorm";
@@ -97,6 +99,7 @@ async function run(job: Job) {
     } as never,
     k,
   );
+  if (job.pose !== undefined && !c.setPose(job.pose)) throw new Error("pose refused");
   const size = { width: job.width, height: job.height };
   const out = dev.createTexture({
     size,
