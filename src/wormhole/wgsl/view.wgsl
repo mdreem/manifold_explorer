@@ -4,6 +4,7 @@
 // Linear sRGB of black-body light, as in the black hole (src/bh/blackbody.ts).
 @group(0) @binding(2) var<storage, read> blackbody: array<vec4f>;
 
+#include "wormhole/lookup"
 #include "render/light"
 #include "render/stars"
 
@@ -62,46 +63,9 @@ fn shade(c: vec3f) -> vec4f {
   return vec4f(pow(mapped, vec3f(1.0 / 2.2)), 1.0);
 }
 
-// The object: a small planet of radius R centred on the shell ℓ = ℓ_obj in direction m. `ray`
-// is one pass of the ray by that shell, a straight line in the unrolled cone (see `cone` and
-// `straighten`), hit here against a ball. Returns the colour and 1 in w on a hit, 0 in w on a
-// miss.
-fn object(ray: vec4f, n: vec3f, t: vec3f) -> vec4f {
+// The object's colour where the ray meets it, given the outward normal there.
+fn object(nrm: vec3f) -> vec3f {
   let m = P.obj.xyz;
-  let big = P.obj.w;
-  let k = cone();
-  // The planet's centre: its height above the ray's plane, and its angle φ in that plane, on
-  // the same turn about the centre as the ray.
-  let axis = cross(n, t);
-  let lift = dot(m, axis);
-  let r = k.x * k.y;
-  let height = r * lift;
-  if (abs(height) > big) {
-    return vec4f(0.0);
-  }
-  var turn = ray.x - atan2(dot(m, t), dot(m, n));
-  turn -= 2.0 * PI * round(turn / (2.0 * PI));
-  // On the far side of the centre the line would reach the planet through the throat: it does not.
-  if (abs(k.x * turn) > 0.5 * PI) {
-    return vec4f(0.0);
-  }
-  // In the plane, x is the direction from the apex to the planet and y that of increasing φ.
-  let heading = ray.y - k.x * (ray.x - turn);
-  let w = vec2f(cos(heading), sin(heading));
-  let centre = vec2f(k.y - r * (1.0 - sqrt(1.0 - lift * lift)), 0.0);
-  let foot = ray.z * vec2f(w.y, -w.x) - centre;
-  let along = dot(foot, w);
-  let d2 = dot(foot, foot) - along * along + height * height;
-  if (d2 > big * big) {
-    return vec4f(0.0);
-  }
-  let s = -along - sqrt(big * big - d2);
-  if (s < ray.w) {
-    return vec4f(0.0);  // behind the camera
-  }
-  let at = (foot + s * w) / big;
-  let radial = normalize(m - lift * axis);
-  let nrm = at.x * radial + at.y * cross(axis, radial) - (height / big) * axis;
   // A fixed frame on the planet: a pole perpendicular to m, a face towards increasing ℓ (the
   // throat, from the far side), and a sun off to one side of it.
   let face = sign(P.look.z) * m;
@@ -122,7 +86,7 @@ fn object(ray: vec4f, n: vec3f, t: vec3f) -> vec4f {
   }
   let lit = max(dot(nrm, sun), 0.0);
   let col = base * (0.06 + 1.4 * lit);
-  return vec4f(col * 2.5, 1.0);
+  return col * 2.5;
 }
 
 @fragment
@@ -147,31 +111,16 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     t = P.e2.xyz - dot(P.e2.xyz, n) * n;
   }
   t = normalize(t);
-  let count = P.trace.w;
-  let u = alpha / PI * (count - 1.0);
-  let i0 = u32(clamp(floor(u), 0.0, count - 2.0));
-  let f = u - f32(i0);
-  let a = table[3u * i0];
-  let b = table[3u * i0 + 3u];
   if (P.obj.w > 0.0) {
-    // Passes: interpolated where both neighbours have them, else the nearer one's.
-    let hits = select(b.z, a.z, f < 0.5);
-    for (var i = 1u; i <= u32(hits); i++) {
-      let near = select(f, step(0.5, f), min(a.z, b.z) < f32(i));
-      let o = object(mix(table[3u * i0 + i], table[3u * i0 + 3u + i], near), n, t);
-      if (o.w > 0.0) {
-        return shade(shift_rgb(o.xyz, g));
+    for (var i = 1u; i <= passes(alpha); i++) {
+      let hit = strike(pass_by(alpha, i), n, t);
+      if (hit.w > 0.0) {
+        return shade(shift_rgb(object(hit.xyz), g));
       }
     }
   }
-  var entry = select(b.xy, a.xy, f < 0.5);
-  // How fast the sky angle turns with α here. Where the two entries end on different skies (the
-  // rim of the throat) it turns without bound: the mean of the sky.
-  var turn = 1e3;
-  if (a.y == b.y) {
-    entry = vec2f(mix(a.x, b.x, f), a.y);
-    turn = (b.x - a.x) / (PI / (count - 1.0));
-  }
+  let entry = sky_angle(alpha);
+  let turn = entry.z;
   if (entry.y == 0.0) {
     return shade(vec3f(0.0));
   }

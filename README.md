@@ -52,7 +52,7 @@ along different geodesics.
 ```sh
 npm install
 npm run dev        # http://localhost:5173
-npm test           # unit and property tests
+npm test           # unit and property tests, and shader tests if there is a GPU driver
 npm run build      # static site in dist/
 ```
 
@@ -238,6 +238,15 @@ hole, or a compact star, with a thin accretion disc and a starry sky, all bent b
 - **Checks.** The tests verify r′ against finite differences, the conserved impact parameter
   b = r sin α, that the Ellis throat lets through exactly the rays with b < ρ, the weak-field
   bending πρ²/4b², and that the ship's transport keeps b.
+- **Checks of the shaders.** `table.gpu.test.ts` and `planet.gpu.test.ts` run the shipped WGSL in
+  Node, through Dawn (the `webgpu` package), and compare it with a calculation that takes no
+  steps: since b is conserved, the sky angle is an integral, ∫ b dℓ / (r √(r² − b²)). Errors are
+  measured as the change in the ray's aim that would explain them (backward error), because near
+  the throat's rim a tiny change of aim swings a ray all around the sky. With the default steps
+  the table must be right to 1e-4 rad in the listed views, about a tenth of a pixel. The planet
+  is compared with a true ball, the points within a geodesic distance R of its centre. These
+  tests are skipped, with a warning, where there is no graphics driver; CI uses Mesa's software
+  driver.
 
 ## How Nil and Sol are drawn
 
