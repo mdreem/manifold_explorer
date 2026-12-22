@@ -7,7 +7,13 @@ import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import { type Space, rotationTowards } from "../../math/space";
 import { vec4 } from "../../math/vec4";
-import { type MeshData, ball, fromEuclideanIn, geodesicTube } from "../../render/curved/mesh-data";
+import {
+  type MeshData,
+  ball,
+  fromEuclideanIn,
+  geodesicTube,
+  joined,
+} from "../../render/curved/mesh-data";
 import {
   CurvedRenderer,
   type DrawItem,
@@ -23,6 +29,7 @@ import type {
   RenderTarget,
   CaseContext,
 } from "../../shell/case";
+import { Cover, type Sight, sightTest } from "./cover";
 import { drawClosedDiagram } from "./diagram";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { FixedStep } from "../../shell/fixed-step";
@@ -52,7 +59,11 @@ const FLAG_COLOUR: [number, number, number] = [0.98, 0.9, 0.35];
 /** gr_raytracer's flag direction (0.62, 0.48, 0.62), in our axes (x, −y, −z). */
 const FLAG_DIRECTION = [0.62, -0.48, -0.62];
 
-const GEOMETRY_KEYS = ["space", "R", "RH", "size", "p", "thickness", "reach", "hReach"];
+const GEOMETRY_KEYS = ["space", "R", "RH", "size", "p", "thickness"];
+/** From this many metres on (as they would look in flat space), rods are drawn with fewer sides. */
+const COARSE_METRES = 12;
+/** No part of you is farther than this from your eyes, in metres. */
+const FIGURE_METRES = 2;
 
 function hexToRgb(hex: string): [number, number, number] {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
@@ -61,11 +72,17 @@ function hexToRgb(hex: string): [number, number, number] {
 interface Item {
   mesh: GpuMesh;
   instances: InstanceSet;
-  /** Placement in the fundamental domain; undefined for parts that ride with the camera. */
-  model?: Mat4;
   colour: readonly number[];
   material: number;
-  lattice: boolean;
+  /** Part of the lattice, for near or for far copies; or of you. */
+  part: "near" | "far" | "you";
+}
+
+/** 1 near the camera, falling smoothly to 0 for a figure `end` away (model units). */
+function fadeOut(space: Space, frame: Mat4, end: number): number {
+  const d = space.distanceFromOrigin(vec4(frame[12], frame[13], frame[14], frame[15]));
+  const t = Math.min(1, Math.max(0, (end - d) / (0.6 * end)));
+  return t * t * (3 - 2 * t);
 }
 
 /**
@@ -92,8 +109,9 @@ export class ClosedCase implements Case {
         quaternionic: { R: 5, thickness: 0.06, speed: 2 },
         poincare: { R: 10, thickness: 0.08, speed: 2 },
         lens: { R: 6, p: 5, thickness: 0.06, speed: 2 },
-        "seifert-weber": { RH: 3, thickness: 0.06, speed: 2 },
-        "right-angled": { RH: 3, thickness: 0.06, speed: 2 },
+        "seifert-weber": { RH: 3, hReach: 4, thickness: 0.06, speed: 2 },
+        // Its cells are smaller, so more of them are in sight.
+        "right-angled": { RH: 3, hReach: 3.5, thickness: 0.06, speed: 2 },
       },
     },
     {
@@ -169,26 +187,26 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "reach",
-      hint: "How far out copies are drawn, in cube sides.",
+      hint: "How far you see. Copies fade out towards this distance, in cube sides.",
       visible: (v) => ["three-torus", "half-turn", "mirror-flip"].includes(v.space as string),
       folder: "Scene details",
-      label: "Copies out to (cube sides, flat)",
+      label: "View distance (cube sides, flat)",
       min: 1,
       max: 8,
       step: 0.5,
-      default: 4,
+      default: 6,
     },
     {
       kind: "number",
       key: "hReach",
-      hint: "How far out copies are drawn in hyperbolic space.",
+      hint: "How far you see in hyperbolic space. The number of copies grows exponentially with it.",
       visible: (v) => ["seifert-weber", "right-angled"].includes(v.space as string),
       folder: "Scene details",
-      label: "Copies out to (R, hyperbolic)",
+      label: "View distance (R, hyperbolic)",
       min: 1.5,
-      max: 5,
+      max: 4.5,
       step: 0.1,
-      default: 3.5,
+      default: 4,
     },
     {
       kind: "number",
@@ -203,7 +221,7 @@ export class ClosedCase implements Case {
     {
       kind: "number",
       key: "wallFade",
-      hint: "How much darker a copy gets for each wall the light crosses, so near copies stand out.",
+      hint: "How much darker things get for each wall the light crosses (on average over directions), so near copies stand out.",
       folder: "Scene details",
       label: "Dimming per wall crossed",
       min: 0.5,
@@ -265,6 +283,8 @@ export class ClosedCase implements Case {
   private people?: PeopleLoader;
   private items: Item[] = [];
   private quotient?: Quotient;
+  private cover?: Cover;
+  /** The copies around the domain, for the map. */
   private copyList: Copy[] = [];
   private geometryKey = "";
   private camera: Mat4 = identity();
@@ -275,6 +295,8 @@ export class ClosedCase implements Case {
   private scratch = new Float32Array(0);
   /** Distance from the domain's centre to its nearest face, in model units. */
   private inradius = 1;
+  /** Within this distance of the centre lies all of the lattice in one copy. */
+  private latticeRadius = 1;
 
   private reduceMotion = () => false;
 
@@ -291,7 +313,7 @@ export class ClosedCase implements Case {
     return c === 0 ? 1 : c === 1 ? (this.k.R as number) : (this.k.RH as number);
   }
 
-  /** How far out copies are drawn, in model units; everything for a finite group. */
+  /** How far you see, in model units; everything for a finite group. */
   private reach(): number {
     const k = this.k;
     const c = this.quotient!.space.curvature;
@@ -311,21 +333,21 @@ export class ClosedCase implements Case {
     this.quotient = q;
     const space = q.space;
     const unit = this.unit();
-    this.copyList = copies(q, this.reach());
+    this.cover = new Cover(q);
+    this.copyList = copies(q, space.curvature === 0 ? 4 * (k.size as number) : 3.5);
 
     const add = (
+      part: Item["part"],
       mesh: MeshData,
       colour: readonly number[],
-      model?: Mat4,
       material = MATERIAL_LIT,
     ) =>
       this.items.push({
         mesh: r.createMesh(mesh),
-        instances: r.createInstances(this.copyList.length),
-        model,
+        instances: r.createInstances(),
         colour,
         material,
-        lattice: model !== undefined,
+        part,
       });
 
     // The lattice: a rod from the domain's centre to the centre of every face. Each pairing
@@ -333,29 +355,38 @@ export class ClosedCase implements Case {
     const rodRadius = (k.thickness as number) / 2 / unit;
     const origin = vec4(0, 0, 0, 1);
     let inradius = Infinity;
+    const rods = new Map<number, { d: number; model: Mat4 }[]>();
     for (const f of q.faces) {
       const beyond = transformVec(space.inverse(f.pairing), origin);
       const centre = space.midpoint(origin, beyond);
       const d = space.distanceFromOrigin(centre);
       inradius = Math.min(inradius, d);
       const dir = [centre[0], centre[1], centre[2]];
-      add(
-        geodesicTube(space, d, rodRadius, 24, 10),
-        PAIR_COLOURS[f.pair % 6],
-        rotationTowards(dir),
-      );
+      const colour = f.pair % 6;
+      rods.set(colour, [...(rods.get(colour) ?? []), { d, model: rotationTowards(dir) }]);
     }
-    add(
-      geodesicTube(space, 0.3 * inradius, rodRadius * 1.3, 8, 10),
-      FLAG_COLOUR,
-      rotationTowards(FLAG_DIRECTION),
-    );
-    add(ball(space, rodRadius * 2.5, 10, 16), [0.95, 0.95, 0.95], identity(), MATERIAL_EMISSIVE);
+    const flag = rotationTowards(FLAG_DIRECTION);
+    for (const [part, along, sides] of [
+      ["near", 24, 10],
+      ["far", 4, 6],
+    ] as const) {
+      const tube = (d: number, radius: number, model: Mat4) => ({
+        mesh: geodesicTube(space, d, radius, along, sides),
+        model,
+      });
+      // One mesh per colour, so a copy needs few instances.
+      for (const [colour, rs] of rods)
+        add(part, joined(rs.map((x) => tube(x.d, rodRadius, x.model))), PAIR_COLOURS[colour]);
+      add(part, joined([tube(0.3 * inradius, rodRadius * 1.3, flag)]), FLAG_COLOUR);
+      const hub = ball(space, rodRadius * 2.5, sides, sides + 6);
+      add(part, hub, [0.95, 0.95, 0.95], MATERIAL_EMISSIVE);
+    }
+    this.latticeRadius = inradius + 3 * rodRadius;
 
     // You as the simple figure (the gr_raytracer character), placed each frame so its eye is at the camera.
     for (const piece of characterPieces) {
       const pos = Array.from(piece.positions, (x) => x / unit);
-      add(fromEuclideanIn(space, pos, piece.normals, piece.indices), piece.colour);
+      add("you", fromEuclideanIn(space, pos, piece.normals, piece.indices), piece.colour);
     }
 
     this.inradius = inradius;
@@ -469,72 +500,94 @@ export class ClosedCase implements Case {
     const space: Space = q.space;
     const unit = this.unit();
     const view = space.inverse(this.camera);
-    const fade = k.wallFade as number;
     // You float, breathing; the camera is at your eyes, so the figure hangs below it.
     const people = k.self ? this.people?.get(k.people) : undefined;
     const motion = { distance: 0, walk: 0, time: this.reduceMotion() ? 0 : this.time };
     const [ex, ey, ez] = people?.eye(motion) ?? EYE_POINT;
     const you = multiply(this.camera, space.translation(-ex / unit, -ey / unit, -ez / unit));
 
-    const n = this.copyList.length;
-    const viewCopies = this.copyList.map((c) => multiply(view, c.g));
-    if (this.scratch.length < n * FLOATS_PER_INSTANCE)
-      this.scratch = new Float32Array(n * FLOATS_PER_INSTANCE);
+    const reach = this.reach();
+    const finite = !Number.isFinite(reach);
+    const figure = FIGURE_METRES / unit;
+    const sight: Sight = {
+      view,
+      distance: reach,
+      fovY: ((k.fov as number) * Math.PI) / 180,
+      aspect: target.width / target.height,
+    };
+    // In H³ most of the volume of a ball is near its surface, so every bit of search radius costs
+    // dearly: search only as far as the lattice needs. You may be nearer the corner of a copy
+    // than its lattice gets; then your copies fade out that much sooner.
+    const radius = space.curvature < 0 ? this.latticeRadius : q.circumradius + figure;
+    const placed = this.cover!.inSight(sight, radius);
+    const fromCentre = space.distanceFromOrigin(transformVec(this.camera, vec4(0, 0, 0, 1)));
+    const lastFigure = reach - Math.max(0, fromCentre - radius);
+    const seen = (ball: number, frames: Mat4[]): Mat4[] => {
+      if (finite) return frames;
+      const inSight = sightTest(space, sight, ball);
+      return frames.filter((m) => inSight(m[12], m[13], m[14]));
+    };
+    const lattice = k.lattice ? seen(this.latticeRadius, placed) : [];
+    const isFar = (m: Mat4): boolean => Math.hypot(m[12], m[13], m[14]) * unit > COARSE_METRES;
+    // view · g · model is composed in f64: in H³ the entries of g grow like cosh(d), and an f32
+    // product on the GPU would lose the copies far out.
+    const yous = k.self
+      ? seen(
+          figure,
+          placed.map((v) => multiply(v, you)),
+        )
+      : [];
+    const shown = yous.map((m) => (lastFigure < reach ? fadeOut(space, m, lastFigure) : 1));
     people?.set(
       { view: identity(), unit, curvature: space.curvature },
       {
-        places: viewCopies.map((v, i) => ({
-          frame: multiply(v, you),
-          brightness: Math.pow(fade, this.copyList[i].walls),
-        })),
+        places: yous.map((frame, i) => ({ frame, brightness: shown[i] })),
         motion,
       },
     );
+    const frames = {
+      near: lattice.filter((m) => !isFar(m)),
+      far: lattice.filter(isFar),
+      you: people ? [] : yous,
+    };
     const draw: DrawItem[] = [];
     for (const item of this.items) {
-      if (item.lattice ? !k.lattice : !k.self || people) continue;
-      const model = item.model ?? you;
-      for (let i = 0; i < n; i++) {
-        const c = this.copyList[i];
-        // view · g · model composed here in f64: in H³ the entries of g grow like cosh(d), and
-        // an f32 product on the GPU would lose the copies far out.
-        const m = multiply(viewCopies[i], model);
+      const places = frames[item.part];
+      if (places.length === 0) continue;
+      if (this.scratch.length < places.length * FLOATS_PER_INSTANCE)
+        this.scratch = new Float32Array(2 * places.length * FLOATS_PER_INSTANCE);
+      places.forEach((m, i) => {
         const off = i * FLOATS_PER_INSTANCE;
         this.scratch.set(m, off);
-        const dim = Math.pow(fade, c.walls);
-        this.scratch[off + 16] = item.colour[0] * dim;
-        this.scratch[off + 17] = item.colour[1] * dim;
-        this.scratch[off + 18] = item.colour[2] * dim;
+        const dim = item.part === "you" ? shown[i] : 1;
+        for (let j = 0; j < 3; j++) this.scratch[off + 16 + j] = item.colour[j] * dim;
         this.scratch[off + 19] = item.material;
-      }
-      item.instances.write(this.scratch, n);
+      });
+      item.instances.write(this.scratch, places.length);
       draw.push(item);
     }
 
-    // Depth spans out to the farthest copy (two domain diameters past the reach is plenty).
-    const reach = this.reach();
-    const maxDistance = Number.isFinite(reach) ? reach + 4 * this.inradius : 2 * Math.PI;
-    // Where the copies stop (flat, hyperbolic), fog hides the edge.
-    const fogDensity = Number.isFinite(reach)
-      ? Math.max(k.fog as number, 1.2 / (reach * unit))
-      : (k.fog as number);
     r.render(
       encoder,
       target,
       {
         // Instances already carry the view (composed in f64 above).
         view: identity(),
-        fovY: ((k.fov as number) * Math.PI) / 180,
+        fovY: sight.fovY,
         radius: unit,
         time: this.time,
         fogColor: hexToRgb(k.fogColor as string),
-        fogDensity,
+        fogDensity: k.fog as number,
+        // Dimming by distance, not by a count of walls per copy: the count starts at the camera's
+        // cell, so every copy would change brightness when you cross a wall.
+        dimming: -Math.log(k.wallFade as number) * this.cover!.wallsPerUnit,
+        endDistance: finite ? undefined : reach,
         headlight: 0.85,
         ambient: 0.15,
         // With −1 in the group the antipodal images are copies already.
         antipodal: !q.containsAntipode,
         curvature: space.curvature,
-        maxDistance,
+        maxDistance: finite ? 2 * Math.PI : reach + 2 * this.latticeRadius,
       },
       draw,
       undefined,

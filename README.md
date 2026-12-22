@@ -219,7 +219,9 @@ hole, or a compact star, with a thin accretion disc and a starry sky, all bent b
   shader takes a lamp at infinity).
 - **Closed floors.** The floor is perpendicular to the axis the gluings twist about, so
   gravity survives every crossing. A mirror crossing makes the walker's frame left-handed:
-  settling keeps that handedness instead of flipping it back, so the view does not jump.
+  settling keeps that handedness instead of flipping it back, so the view does not jump. The
+  sun must be fixed by the gluings too: straight overhead in the half-turn space, and with no
+  part along the mirrored axis for the Klein bottle.
 
 ## How the wormhole is drawn
 
@@ -262,16 +264,21 @@ hole, or a compact star, with a thin accretion disc and a starry sky, all bent b
 
 - **Quotients.** A closed space is S³ or E³ divided by a group G of isometries. From inside it
   looks like the whole cover filled with copies of one fundamental domain, one per element of G.
-  The case draws every object once per copy (instancing with the matrix g·model), dimmed a little
-  for each wall crossed to reach that copy.
+  The case draws every object once per copy (instancing with the matrix g·model).
+- **No pop-in** (`src/cases/closed/cover.ts`). What is drawn depends only on where the camera is in
+  the cover, never on which copy counts as the first, so the picture is the same just before and
+  just after a glued wall. The copies in sight are found by a walk over the Cayley graph of the
+  group from the camera's cell; everything fades into the background by the view distance; and
+  the dimming per wall is a smooth function of distance, exp(−c·d), with c from the average
+  number of walls a line crosses per metre (by Cauchy's formula S/4V: 3/2 per side for a cube).
 - **Dirichlet domains.** For the spherical spaces the domain is the set of points nearer the
   origin than any of its images. Its faces bisect the origin and its nearest images g, and the
   face towards g is glued by g⁻¹: a cube for Q8 (8 copies), a dodecahedron for I* (120 copies),
   a lens for L(p,1) (p copies). The groups are gr_raytracer's, in the same orientation.
 - **Hyperbolic spaces.** The Seifert–Weber space glues opposite faces of a dodecahedron with
   72° dihedral angles after a 3/10 turn; the mirror room reflects in every face of one with
-  90° angles. Their groups are infinite and grow exponentially (465 copies within 4R), so the
-  copies stop at a reach knob and fog hides the edge. View × copy × model is composed in f64 on
+  90° angles. Their groups are infinite and grow exponentially, so the view distance is a knob,
+  and only the copies inside the field of view are drawn. View × copy × model is composed in f64 on
   the CPU, since the entries of an H³ isometry grow like cosh d.
 - **Wrapping.** When the camera leaves the domain through a face, the face's pairing carries it
   back in through the glued face, as gr_raytracer's `quotient.rs` does for rays.

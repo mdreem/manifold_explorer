@@ -122,6 +122,10 @@ export interface FrameParams {
   readonly curvature?: 1 | 0 | -1;
   /** Geodesic distance (in units of the radius) that maps to the far plane; 2π for S³. */
   readonly maxDistance?: number;
+  /** Light lost per unit of geodesic distance (as exp(−dimming · d)), e.g. to walls crossed. */
+  readonly dimming?: number;
+  /** Geodesic distance by which everything has faded into the background; none by default. */
+  readonly endDistance?: number;
 }
 
 /**
@@ -253,7 +257,8 @@ export class CurvedRenderer {
     }
     f.set([frame.headlight, frame.ambient, frame.lampFloor ?? 0.002, frame.figureFill ?? 0], 32);
     const curvature = frame.curvature ?? 1;
-    f.set([curvature, 1 / (frame.maxDistance ?? 2 * Math.PI), 0, 0], 36);
+    f.set([curvature, 1 / (frame.maxDistance ?? 2 * Math.PI)], 36);
+    f.set([frame.dimming ?? 0, frame.endDistance ?? 0], 38);
     this.gpu.device.queue.writeBuffer(this.frameBuffer, 0, f);
 
     const [r, g, b] = frame.fogColor;
