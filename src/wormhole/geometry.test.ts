@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Shape, move, radius, rotateAbout, trace } from "./geometry";
+import { type Shape, type Ship, move, radius, rotateAbout, trace } from "./geometry";
 
 const ellis: Shape = { kind: "ellis", rho: 1, a: 0, m: 0 };
 const dneg: Shape = { kind: "dneg", rho: 1, a: 0.5, m: 0.3 };
@@ -86,6 +86,25 @@ describe("ship", () => {
     expect(radius(dneg, after.l)[0] * Math.sin(heading)).toBeCloseTo(b, 6);
     expect(dot(after.axes[2], axis)).toBeCloseTo(1, 9);
     expect(after.l).toBeLessThan(4);
+  });
+
+  it("stays at a unit direction on a flight through a long throat", () => {
+    const long: Shape = { kind: "dneg", rho: 1, a: 5, m: 0.3 };
+    const tilt = 1e-3;
+    const back: Vec3 = [Math.cos(tilt), Math.sin(tilt), 0];
+    let ship: Ship = {
+      l: 11,
+      n: [1, 0, 0],
+      axes: [[-Math.sin(tilt), Math.cos(tilt), 0], [0, 0, 1], back],
+    };
+    // Straight ahead in small steps, as the app flies: rounding errors must not build up.
+    for (let i = 0; i < 2000 && ship.l > -10; i++) {
+      const [x, y, z] = ship.axes[2];
+      ship = move(long, ship, [-x, -y, -z], 1 / 60);
+    }
+    expect(ship.l).toBeLessThan(-9.9);
+    expect(Math.hypot(...ship.n)).toBeCloseTo(1, 12);
+    for (const a of ship.axes) expect(Math.hypot(...a)).toBeCloseTo(1, 10);
   });
 
   it("does not turn in flat space", () => {
