@@ -173,5 +173,9 @@ export function move(s: Shape, ship: Ship, v: Vec3, dist: number): Ship {
   }
   const dpsi = y.phi + y.alpha - alpha0;
   const axes = ship.axes.map((a) => rotateAbout(a, k, dpsi)) as [Vec3, Vec3, Vec3];
-  return { l: y.l, n: rotateIn(n, t, y.phi), axes };
+  // Back to unit length: moving towards −ℓ, a rounding error in |n| grows by exp(2 ∫ ds / r),
+  // about 10¹³ over one flight through a long throat.
+  const m = rotateIn(n, t, y.phi);
+  const ml = Math.hypot(...m);
+  return { l: y.l, n: [m[0] / ml, m[1] / ml, m[2] / ml], axes };
 }
