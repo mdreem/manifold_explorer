@@ -53,6 +53,16 @@ fn build(@builtin(global_invocation_id) id: vec3u) {
       out = vec2f(y.y + PI - y.z, -1.0);
       break;
     }
+    // Inside Dneg's cylinder r is constant, so the ray winds along a helix of constant α: follow
+    // it to the end in one go. In small steps, a long throat or a ray going nearly sideways
+    // would use up all the steps in here and come out black.
+    let end = sign(c) * P.shape.z;
+    if (P.shape.x > 0.5 && abs(y.x) < P.shape.z - 1e-4 * P.shape.y && abs(c) > 1e-7) {
+      let length = (end - y.x) / c;
+      y = vec3f(end, y.y + length * sin(y.z) / P.shape.y, y.z);
+      run += length;
+      continue;
+    }
     let h = P.trace.x * max(radius(y.x).x, P.shape.y);
     let k1 = deriv(y);
     let k2 = deriv(y + 0.5 * h * k1);

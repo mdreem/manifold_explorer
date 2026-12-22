@@ -2,7 +2,8 @@ import { FixedStep } from "../../shell/fixed-step";
 import { easeVelocity, flyTarget, inAxes, lookAxes, orthonormalAxes } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
-import { type Shape, type Ship, escapeDistance, move, radius } from "../../wormhole/geometry";
+import { type Shape, type Ship, move, radius } from "../../wormhole/geometry";
+import { PARAMS_LENGTH, TABLE_STRIDE, packParams } from "../../wormhole/params";
 import { buildShader, viewShader } from "../../wormhole/shaders";
 import type {
   Case,
@@ -218,7 +219,7 @@ export class WormholeCase implements Case {
   private tableSize = 0;
   private buildGroup?: GPUBindGroup;
   private viewGroup?: GPUBindGroup;
-  private readonly data = new Float32Array(40);
+  private readonly data = new Float32Array(PARAMS_LENGTH);
   private lutBuffer?: GPUBuffer;
   private k: KnobValues = {};
   private ship!: Ship;
@@ -264,7 +265,7 @@ export class WormholeCase implements Case {
     this.table?.destroy();
     const device = this.gpu!.device;
     this.tableSize = size;
-    this.table = device.createBuffer({ size: size * 48, usage: GPUBufferUsage.STORAGE });
+    this.table = device.createBuffer({ size: size * TABLE_STRIDE, usage: GPUBufferUsage.STORAGE });
     this.buildGroup = device.createBindGroup({
       layout: this.buildPipeline!.getBindGroupLayout(0),
       entries: [
@@ -468,21 +469,24 @@ export class WormholeCase implements Case {
     const k = this.k;
     const size = Math.round(k.table as number);
     this.ensureTable(size);
-    const s = this.shape();
-    const d = this.data;
     const fy = 1 / Math.tan(((k.fov as number) * Math.PI) / 360);
-    const fx = (fy * target.height) / target.width;
-    const { n, l } = this.ship;
-    d.set([...n, l], 0);
-    const e = this.cameraFrame();
-    for (let i = 0; i < 4; i++) d.set(e[i], 4 + 4 * i);
-    d.set([fx, fy, 2 / (fy * target.height), this.time], 20);
-    d.set([s.kind === "ellis" ? 0 : 1, s.rho, s.a, s.m], 24);
-    d.set([k.stepScale as number, 6000, escapeDistance(s, l), size], 28);
-    const obj = this.object();
-    d.set([k.sky === "grid" ? 1 : 0, k.exposure as number, obj?.l ?? 0, k.doppler ? 1 : 0], 32);
-    d.set([...(obj?.m ?? [1, 0, 0]), obj?.size ?? 0], 36);
-    this.gpu!.device.queue.writeBuffer(this.uniforms!, 0, d);
+    packParams(this.data, {
+      shape: this.shape(),
+      l: this.ship.l,
+      n: this.ship.n,
+      frame: this.cameraFrame(),
+      fx: (fy * target.height) / target.width,
+      fy,
+      pixel: 2 / (fy * target.height),
+      time: this.time,
+      tableSize: size,
+      stepScale: k.stepScale as number,
+      grid: k.sky === "grid",
+      exposure: k.exposure as number,
+      doppler: k.doppler as boolean,
+      object: this.object(),
+    });
+    this.gpu!.device.queue.writeBuffer(this.uniforms!, 0, this.data);
 
     const compute = encoder.beginComputePass();
     compute.setPipeline(this.buildPipeline!);
