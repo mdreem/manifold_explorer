@@ -47,3 +47,13 @@ fn deriv(y: vec3f) -> vec3f {
   return vec3f(cos(y.z), sa / r.x, -r.y * sa / r.x);
 }
 
+
+// Near the object's shell ℓ = ℓ_obj, each plane through the centre is close to the cone that
+// touches it there: r grows at a constant rate k = |r′| with the distance from the throat.
+// Unrolled, that cone is flat: angles about its apex are k φ, distances from it r / k, and rays
+// are straight lines. Returns k and the shell's distance from the apex.
+fn cone() -> vec2f {
+  let r = radius(P.look.z);
+  let k = max(abs(r.y), 0.05);
+  return vec2f(k, r.x / k);
+}

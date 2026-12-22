@@ -62,37 +62,58 @@ fn shade(c: vec3f) -> vec4f {
   return vec4f(pow(mapped, vec3f(1.0 / 2.2)), 1.0);
 }
 
-// The object: a small planet of radius R centred on the shell ℓ = ℓ_obj in direction m. Space
-// is close to flat across it, so near the point where a ray crosses that shell the ray is
-// taken as a straight line in the local orthonormal frame (radial unit = direction of
-// increasing ℓ, which is p itself in the picture) and hit against a ball. Returns the colour
-// and 1 in w on a hit, 0 in w on a miss.
-fn object(phi: f32, a: f32, n: vec3f, t: vec3f) -> vec4f {
-  let p = cos(phi) * n + sin(phi) * t;
-  let tp = -sin(phi) * n + cos(phi) * t;
-  let w = cos(a) * p + sin(a) * tp;
+// The object: a small planet of radius R centred on the shell ℓ = ℓ_obj in direction m. `ray`
+// is one pass of the ray by that shell, a straight line in the unrolled cone (see `cone` and
+// `straighten`), hit here against a ball. Returns the colour and 1 in w on a hit, 0 in w on a
+// miss.
+fn object(ray: vec4f, n: vec3f, t: vec3f) -> vec4f {
   let m = P.obj.xyz;
   let big = P.obj.w;
-  let r = radius(P.look.z).x;
-  // Offset of the crossing from the centre, in the shell's tangent plane at m.
-  let u = r * (p - dot(p, m) * m);
-  let uw = dot(u, w);
-  let d2 = dot(u, u) - uw * uw;
+  let k = cone();
+  // The planet's centre: its height above the ray's plane, and its angle φ in that plane, on
+  // the same turn about the centre as the ray.
+  let axis = cross(n, t);
+  let lift = dot(m, axis);
+  let r = k.x * k.y;
+  let height = r * lift;
+  if (abs(height) > big) {
+    return vec4f(0.0);
+  }
+  var turn = ray.x - atan2(dot(m, t), dot(m, n));
+  turn -= 2.0 * PI * round(turn / (2.0 * PI));
+  // On the far side of the centre the line would reach the planet through the throat: it does not.
+  if (abs(k.x * turn) > 0.5 * PI) {
+    return vec4f(0.0);
+  }
+  // In the plane, x is the direction from the apex to the planet and y that of increasing φ.
+  let heading = ray.y - k.x * (ray.x - turn);
+  let w = vec2f(cos(heading), sin(heading));
+  let centre = vec2f(k.y - r * (1.0 - sqrt(1.0 - lift * lift)), 0.0);
+  let foot = ray.z * vec2f(w.y, -w.x) - centre;
+  let along = dot(foot, w);
+  let d2 = dot(foot, foot) - along * along + height * height;
   if (d2 > big * big) {
     return vec4f(0.0);
   }
-  let s = -uw - sqrt(big * big - d2);
-  let nrm = (u + s * w) / big;
-  // A fixed frame on the planet: a pole perpendicular to m, and a sun off to one side.
+  let s = -along - sqrt(big * big - d2);
+  if (s < ray.w) {
+    return vec4f(0.0);  // behind the camera
+  }
+  let at = (foot + s * w) / big;
+  let radial = normalize(m - lift * axis);
+  let nrm = at.x * radial + at.y * cross(axis, radial) - (height / big) * axis;
+  // A fixed frame on the planet: a pole perpendicular to m, a face towards increasing ℓ (the
+  // throat, from the far side), and a sun off to one side of it.
+  let face = sign(P.look.z) * m;
   var pole = vec3f(0.0, 0.0, 1.0) - m.z * m;
   if (dot(pole, pole) < 1e-6) {
     pole = vec3f(0.0, 1.0, 0.0) - m.y * m;
   }
   pole = normalize(pole);
   let east = cross(pole, m);
-  let sun = normalize(0.55 * m + 0.75 * east + 0.35 * pole);
+  let sun = normalize(0.55 * face + 0.75 * east + 0.35 * pole);
   let lat = asin(clamp(dot(nrm, pole), -1.0, 1.0));
-  let lon = atan2(dot(nrm, east), dot(nrm, m));
+  let lon = atan2(dot(nrm, east), dot(nrm, face));
   // Pale blue-green with bands by latitude and a dark meridian stripe, so turning is visible.
   let band = 0.5 + 0.5 * cos(lat * 9.0);
   var base = mix(vec3f(0.18, 0.42, 0.5), vec3f(0.55, 0.85, 0.8), band);
@@ -130,27 +151,14 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let u = alpha / PI * (count - 1.0);
   let i0 = u32(clamp(floor(u), 0.0, count - 2.0));
   let f = u - f32(i0);
-  let a = table[2u * i0];
-  let b = table[2u * i0 + 2u];
+  let a = table[3u * i0];
+  let b = table[3u * i0 + 3u];
   if (P.obj.w > 0.0) {
-    let a2 = table[2u * i0 + 1u];
-    let b2 = table[2u * i0 + 3u];
-    // Crossings: interpolated where both neighbours agree on how many, else the nearer one.
-    var h1 = select(b.zw, a.zw, f < 0.5);
-    var h2 = select(b2.xy, a2.xy, f < 0.5);
-    var hits = select(b2.z, a2.z, f < 0.5);
-    if (a2.z == b2.z) {
-      h1 = mix(a.zw, b.zw, f);
-      h2 = mix(a2.xy, b2.xy, f);
-    }
-    if (hits > 0.5) {
-      let o = object(h1.x, h1.y, n, t);
-      if (o.w > 0.0) {
-        return shade(shift_rgb(o.xyz, g));
-      }
-    }
-    if (hits > 1.5) {
-      let o = object(h2.x, h2.y, n, t);
+    // Passes: interpolated where both neighbours have them, else the nearer one's.
+    let hits = select(b.z, a.z, f < 0.5);
+    for (var i = 1u; i <= u32(hits); i++) {
+      let near = select(f, step(0.5, f), min(a.z, b.z) < f32(i));
+      let o = object(mix(table[3u * i0 + i], table[3u * i0 + 3u + i], near), n, t);
       if (o.w > 0.0) {
         return shade(shift_rgb(o.xyz, g));
       }

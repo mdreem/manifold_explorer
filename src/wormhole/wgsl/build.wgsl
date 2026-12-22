@@ -1,12 +1,25 @@
 #include "wormhole/common"
 
 // Table entry i: the ray leaving the camera at α = π i / (N − 1) to the direction of
-// increasing ℓ. Two vec4s per entry:
-//   [2i]     sky angle in its plane, side it ends on (+1, −1; 0 trapped), φ and α where it first
-//            crosses the object's shell ℓ = ℓ_obj;
-//   [2i + 1] φ and α at a second crossing, the number of crossings (0, 1 or 2), unused.
-// A ray crosses that shell at most twice: once on the way in, once after turning back out.
+// increasing ℓ. Three vec4s per entry:
+//   [3i]     sky angle in its plane, side it ends on (+1, −1; 0 trapped), number of times it
+//            passes the object's shell ℓ = ℓ_obj (0, 1 or 2), unused;
+//   [3i + 1] its first pass, as `straighten` gives it;
+//   [3i + 2] its second pass.
+// A pass is where the ray comes closest to the shell: where it crosses it, or where it starts
+// or turns back just short of it, since the object sticks out of its shell on both sides. ℓ
+// turns round at most once along a ray, so there are at most two.
 @group(0) @binding(1) var<storage, read_write> table: array<vec4f>;
+
+// The ray at y, a distance `run` from the camera, as a straight line in the cone (see `cone`):
+// φ, its heading, its signed distance from the apex, and where the camera is along it.
+fn straighten(y: vec3f, run: f32) -> vec4f {
+  let k = cone();
+  let out = sign(P.look.z);
+  let away = select(PI - y.z, y.z, out > 0.0);
+  let r = k.y + out * (y.x - P.look.z);
+  return vec4f(y.y, k.x * y.y + away, r * sin(away), r * cos(away) - run);
+}
 
 @compute @workgroup_size(64)
 fn build(@builtin(global_invocation_id) id: vec3u) {
@@ -22,8 +35,14 @@ fn build(@builtin(global_invocation_id) id: vec3u) {
   let lo = P.look.z;
   var out = vec2f(0.0, 0.0);
   var hits = 0u;
-  var c1 = vec2f(0.0);
-  var c2 = vec2f(0.0);
+  var pass1 = vec4f(0.0);
+  var pass2 = vec4f(0.0);
+  var run = 0.0;
+  if (watch && abs(y.x - lo) < P.obj.w && (y.x - lo) * cos(y.z) >= 0.0) {
+    // Starts next to the shell, heading away from it.
+    pass1 = straighten(y, 0.0);
+    hits = 1u;
+  }
   for (var i = 0; i < steps; i++) {
     let c = cos(y.z);
     if (y.x > far && c > 0.0) {
@@ -41,18 +60,33 @@ fn build(@builtin(global_invocation_id) id: vec3u) {
     let k4 = deriv(y + h * k3);
     let prev = y;
     y += (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
-    if (watch && hits < 2u && (prev.x - lo) * (y.x - lo) <= 0.0 && prev.x != y.x) {
-      // Crossed the shell during this step: interpolate φ and α to it.
-      let f = (lo - prev.x) / (y.x - prev.x);
-      let at = mix(prev.yz, y.yz, f);
-      if (hits == 0u) {
-        c1 = at;
-      } else {
-        c2 = at;
+    run += h;
+    if (watch && hits < 2u) {
+      let before = prev.x - lo;
+      let after = y.x - lo;
+      var at = vec4f(0.0);
+      var passed = false;
+      if (before * after <= 0.0 && before != after && before != 0.0) {
+        // Crossed the shell during this step: interpolate to it.
+        let f = before / (before - after);
+        at = straighten(mix(prev, y, f), run - (1.0 - f) * h);
+        passed = true;
+      } else if (abs(after) < P.obj.w && before * c < 0.0 && after * cos(y.z) >= 0.0) {
+        // Turned back just short of it.
+        at = straighten(y, run);
+        passed = true;
       }
-      hits += 1u;
+      if (passed) {
+        if (hits == 0u) {
+          pass1 = at;
+        } else {
+          pass2 = at;
+        }
+        hits += 1u;
+      }
     }
   }
-  table[2u * id.x] = vec4f(out, c1);
-  table[2u * id.x + 1u] = vec4f(c2, f32(hits), 0.0);
+  table[3u * id.x] = vec4f(out, f32(hits), 0.0);
+  table[3u * id.x + 1u] = pass1;
+  table[3u * id.x + 2u] = pass2;
 }

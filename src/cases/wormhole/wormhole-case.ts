@@ -264,7 +264,7 @@ export class WormholeCase implements Case {
     this.table?.destroy();
     const device = this.gpu!.device;
     this.tableSize = size;
-    this.table = device.createBuffer({ size: size * 32, usage: GPUBufferUsage.STORAGE });
+    this.table = device.createBuffer({ size: size * 48, usage: GPUBufferUsage.STORAGE });
     this.buildGroup = device.createBindGroup({
       layout: this.buildPipeline!.getBindGroupLayout(0),
       entries: [
