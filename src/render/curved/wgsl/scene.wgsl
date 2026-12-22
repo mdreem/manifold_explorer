@@ -7,7 +7,8 @@ struct Frame {
   lamp: vec4f,       // lamp position in camera coordinates
   lamp_color: vec4f, // rgb · power, w = 1 point lamp, 2 lamp at infinity (E³, H³)
   light: vec4f,      // headlight, ambient, lamp falloff floor, fill light on figures
-  geom: vec4f,       // curvature K (+1, 0, −1), depth per unit distance, unused, unused
+  geom: vec4f,       // curvature K (+1, 0, −1), depth per unit distance, dimming per unit distance,
+                     // distance where the drawn world ends (0: nowhere)
 };
 
 struct PassInfo {
@@ -74,7 +75,13 @@ fn surface_light(p: vec4f, n: vec4f) -> vec3f {
   return light + lamp_rgb;
 }
 
-// The colour after haze over the distance chi.
+// The colour after dimming and haze over the distance chi. Where the drawn world ends, it has
+// faded into the background, so nothing appears or disappears at the edge.
 fn haze(rgb: vec3f, chi: f32) -> vec3f {
-  return mix(frame.fog.rgb, rgb, exp(-frame.fog.w * chi * frame.proj.z));
+  let end = frame.geom.w;
+  var seen = exp(-frame.fog.w * chi * frame.proj.z);
+  if (end > 0.0) {
+    seen *= 1.0 - smoothstep(0.4 * end, end, chi);
+  }
+  return mix(frame.fog.rgb, rgb * exp(-frame.geom.z * chi), seen);
 }

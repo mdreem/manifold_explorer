@@ -1,6 +1,6 @@
 import { type Vec4, combine, length, normalize, orthogonalize, vec4 } from "../../math/vec4";
 import { cross3 } from "../../math/vec4";
-import { transformVec } from "../../math/mat4";
+import { type Mat4, transformVec } from "../../math/mat4";
 import type { Space } from "../../math/space";
 
 /**
@@ -338,6 +338,25 @@ export function geodesicTube(
     }
   }
   b.grid(0, segments, sides);
+  return b.build();
+}
+
+/** Several meshes as one, each moved by its own isometry. */
+export function joined(parts: readonly { mesh: MeshData; model: Mat4 }[]): MeshData {
+  const b = new MeshBuilder();
+  for (const { mesh, model } of parts) {
+    const base = b.vertexCount;
+    const v = mesh.vertices;
+    for (let i = 0; i < v.length; i += FLOATS_PER_VERTEX)
+      b.vertex(
+        transformVec(model, vec4(v[i], v[i + 1], v[i + 2], v[i + 3])),
+        transformVec(model, vec4(v[i + 4], v[i + 5], v[i + 6], v[i + 7])),
+        v[i + 8],
+        v[i + 9],
+      );
+    for (let i = 0; i < mesh.indices.length; i += 3)
+      b.triangle(base + mesh.indices[i], base + mesh.indices[i + 1], base + mesh.indices[i + 2]);
+  }
   return b.build();
 }
 

@@ -25,6 +25,8 @@ export interface Quotient {
   readonly faces: readonly Face[];
   /** Whether −1 is in the group (S³ only): then the antipodal images are copies too. */
   readonly containsAntipode: boolean;
+  /** Distance from the domain's centre to its farthest corner (at most π in S³). */
+  readonly circumradius: number;
   /** Finite order of the group, or undefined for the infinite flat groups. */
   readonly order?: number;
 }
@@ -162,6 +164,7 @@ function sphericalQuotient(elements: Vec4[]): Quotient {
     space: SPHERICAL,
     faces,
     containsAntipode: elements.some((g) => Math.abs(g[3] + 1) < 1e-9),
+    circumradius: Math.PI,
     order: elements.length,
   };
 }
@@ -181,7 +184,7 @@ function cubeQuotient(kind: "three-torus" | "half-turn" | "mirror-flip", size: n
       faces.push({ normal: vec4(out[0], out[1], out[2], -size / 2), pairing, pair: axis });
     }
   }
-  return { space: FLAT, faces, containsAntipode: false };
+  return { space: FLAT, faces, containsAntipode: false, circumradius: (size * Math.sqrt(3)) / 2 };
 }
 
 /**
@@ -272,6 +275,8 @@ function hyperbolicQuotient(kind: "seifert-weber" | "right-angled"): Quotient {
     space: HYPERBOLIC,
     faces: faces.map((f) => ({ ...f, pair: index.get(f.pair)! })),
     containsAntipode: false,
+    // The ray to a corner makes an angle with cos = 0.7947 with the axes of its three faces.
+    circumradius: Math.atanh(Math.tanh(r) / Math.sqrt((5 + 2 * Math.sqrt(5)) / 15)),
   };
 }
 

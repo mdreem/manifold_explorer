@@ -1,3 +1,4 @@
+import { type Sight, sightTest } from "../closed/cover";
 import { FLY_SPEED_KNOB, RUN_BOOST, easeVelocity, flyTarget } from "../../shell/motion";
 import { applyLook } from "../s3-flight/flight-step";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
@@ -18,7 +19,8 @@ import { PEOPLE_KNOB, PeopleLoader, type PlayerMotion, easeWalk } from "../../pe
 import { type Mat4, determinant, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import type { Vec4 } from "../../math/vec4";
-import type { MeshData } from "../../render/curved/mesh-data";
+import { FLOATS_PER_VERTEX, type MeshData } from "../../render/curved/mesh-data";
+import type { Space } from "../../math/space";
 import {
   CurvedRenderer,
   type DrawItem,
@@ -50,19 +52,26 @@ export interface Prop {
   readonly material: number;
 }
 
+/** A copy of the domain in camera coordinates. */
+export interface PlacedCopy {
+  readonly m: Mat4;
+  readonly brightness: number;
+}
+
 /** What a ground world needs from its case: geometry, copies to draw, props, light. */
 export interface WorldSetup {
   readonly surface: Surface;
   /** Metres per unit of the space. */
   readonly unit: number;
-  /** Group elements whose copies are drawn (identity first) and walls crossed to reach them. */
-  readonly copies: readonly { g: Mat4; walls: number }[];
+  /** The copies to draw for a camera that sees `sight.view`, as view · g, with their brightness. */
+  copies(sight: Omit<Sight, "distance">): readonly PlacedCopy[];
   readonly props: readonly Prop[];
   readonly lamp?: { position: Vec4; colour: readonly [number, number, number] };
   /** Geodesic distance (units) of the far plane. */
   readonly maxDistance: number;
-  /** Fog per metre at least, so the edge of the drawn copies is hidden. */
-  readonly fogFloor: number;
+  /** Light lost per unit of distance, and the distance at which all has faded into the fog. */
+  readonly dimming?: number;
+  readonly endDistance?: number;
   /** Height (units) past which a body is wrapped through the domain's top or bottom. */
   readonly wrapHeight: number;
   /** Flat coordinates of a point on the ground, for the diagram, and the domain's side. */
@@ -82,9 +91,25 @@ interface PieceDraw {
 
 interface PropDraw {
   prop: Prop;
+  /** Everything in the mesh is within this distance (units) of its origin. */
+  radius: number;
   mesh: GpuMesh;
   instances: InstanceSet;
   data: Float32Array;
+}
+
+/** The largest distance of a vertex from the mesh's origin. */
+function meshRadius({ vertices: v }: MeshData, space: Space): number {
+  let r = 0;
+  for (let i = 0; i < v.length; i += FLOATS_PER_VERTEX)
+    r = Math.max(r, space.distanceFromOrigin(v.subarray(i, i + 4) as unknown as Vec4));
+  return r;
+}
+
+/** `data`, or a larger array if it cannot hold `count` instances. */
+function withRoom(data: Float32Array, count: number): Float32Array {
+  const need = count * FLOATS_PER_INSTANCE;
+  return data.length >= need ? data : new Float32Array(Math.ceil(1.5 * need));
 }
 
 export function hexToRgb(hex: string): [number, number, number] {
@@ -295,19 +320,18 @@ export abstract class GroundWalkCase implements Case {
     const w = this.setup(this.k);
     this.world = w;
     this.ground = new FrameGround(w.surface);
-    const n = w.copies.length;
     this.props = w.props.map((prop) => ({
       prop,
+      radius: meshRadius(prop.mesh, w.surface.space),
       mesh: r.createMesh(prop.mesh),
-      instances: r.createInstances(Math.max(1, prop.models.length * n)),
-      data: new Float32Array(prop.models.length * n * FLOATS_PER_INSTANCE),
+      instances: r.createInstances(prop.models.length),
+      data: new Float32Array(0),
     }));
-    const cap = (MAX_CROWD + 1) * n;
     this.pieces = characterPieces.map((piece) => ({
       piece,
       mesh: r.createMesh(pieceMesh(piece, w.unit, w.surface.space)),
-      instances: r.createInstances(cap),
-      data: new Float32Array(cap * FLOATS_PER_INSTANCE),
+      instances: r.createInstances(),
+      data: new Float32Array(0),
     }));
     this.agents = [];
     this.resetPlayer();
@@ -580,16 +604,29 @@ export abstract class GroundWalkCase implements Case {
     const R = w.unit;
     const ground = this.ground!;
     const view = space.inverse(this.cameraFrame());
+    const fovY = ((k.fov as number) * Math.PI) / 180;
     // view · g composed in f64 once per copy; then · model per instance, also in f64.
-    const viewCopies = w.copies.map((c) => multiply(view, c.g));
-    const dims = w.copies.map((c) => Math.pow(0.9, c.walls));
+    const sight = { view, fovY, aspect: target.width / target.height };
+    const placed = w.copies(sight);
+    // Where the world ends at some distance, leave out each thing that is out of sight.
+    const seenWithin = (radius: number): ((m: Mat4) => boolean) => {
+      if (w.endDistance === undefined) return () => true;
+      const test = sightTest(space, { ...sight, distance: w.endDistance }, radius);
+      return (m) => test(m[12], m[13], m[14]);
+    };
+    const viewCopies = placed.map((c) => c.m);
+    const dims = placed.map((c) => c.brightness);
 
     for (const p of this.props) {
       let i = 0;
+      p.data = withRoom(p.data, viewCopies.length * p.prop.models.length);
+      const seen = seenWithin(p.radius);
       for (let c = 0; c < viewCopies.length; c++)
         p.prop.models.forEach((m, j) => {
+          const placedModel = multiply(viewCopies[c], m);
+          if (!seen(placedModel)) return;
           const off = i++ * FLOATS_PER_INSTANCE;
-          p.data.set(multiply(viewCopies[c], m), off);
+          p.data.set(placedModel, off);
           const col = p.prop.colours[j];
           p.data.set(
             [col[0] * dims[c], col[1] * dims[c], col[2] * dims[c], p.prop.material],
@@ -601,9 +638,12 @@ export abstract class GroundWalkCase implements Case {
 
     const you = this.flying ? this.flightFrame : ground.bodyFrame(this.player);
     const people = this.people?.get(k.people);
+    const personSeen = seenWithin(2.5 / R);
     // Everyone, once per copy of the domain, already in camera coordinates.
     const places = (frame: Mat4) =>
-      viewCopies.map((v, c) => ({ frame: multiply(v, frame), brightness: dims[c] }));
+      viewCopies
+        .map((v, c) => ({ frame: multiply(v, frame), brightness: dims[c] }))
+        .filter((p) => personSeen(p.frame));
     people?.set(
       { view: identity(), unit: R, curvature: space.curvature },
       { places: places(you), motion: this.playerMotion() },
@@ -628,6 +668,7 @@ export abstract class GroundWalkCase implements Case {
       let i = 0;
       const models = bodies.map((b, j) => multiply(b.frame, poses[j][p.piece.part]));
       const colours = bodies.map((b) => agentColour(p.piece, b.hue));
+      p.data = withRoom(p.data, viewCopies.length * bodies.length);
       for (let c = 0; c < viewCopies.length; c++)
         for (let j = 0; j < bodies.length; j++) {
           const off = i++ * FLOATS_PER_INSTANCE;
@@ -643,11 +684,13 @@ export abstract class GroundWalkCase implements Case {
       target,
       {
         view: identity(),
-        fovY: ((k.fov as number) * Math.PI) / 180,
+        fovY,
         radius: R,
         time: this.time,
         fogColor: hexToRgb(k.fogColor as string),
-        fogDensity: Math.max(k.fog as number, w.fogFloor),
+        fogDensity: k.fog as number,
+        dimming: w.dimming,
+        endDistance: w.endDistance,
         lamp: w.lamp && {
           position: transformVec(view, w.lamp.position),
           color: w.lamp.colour,

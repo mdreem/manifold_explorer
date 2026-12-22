@@ -1,5 +1,5 @@
 import * as H3 from "./h3";
-import { type Mat4, column, determinant, fromColumns, identity } from "./mat4";
+import { type Mat4, column, fromColumns, identity } from "./mat4";
 import * as S3 from "./s3";
 import { type Vec4, add, normalize, orthogonalize, scale, vec4 } from "./vec4";
 
@@ -18,7 +18,10 @@ export interface Space {
   /** The isometry sliding the origin along (x, y, z) at the origin. */
   translation(x: number, y: number, z: number): Mat4;
   inverse(m: Mat4): Mat4;
-  /** Undoes rounding drift in a frame (columns right, up, back, position). */
+  /**
+   * Undoes rounding drift in a frame (columns right, up, back, position). In E³ and H³ a frame
+   * mirrored by a glued wall stays mirrored.
+   */
   reorthonormalize(m: Mat4): Mat4;
   /** The midpoint of the geodesic segment between two points. */
   midpoint(a: Vec4, b: Vec4): Vec4;
@@ -66,11 +69,9 @@ export const FLAT: Space = {
     const xyz = (v: Vec4): Vec4 => vec4(v[0], v[1], v[2], 0);
     const b = normalize(xyz(column(m, 2)));
     const u = normalize(orthogonalize(xyz(column(m, 1)), b));
-    let r = normalize(orthogonalize(xyz(column(m, 0)), b, u));
+    const r = normalize(orthogonalize(xyz(column(m, 0)), b, u));
     const p = column(m, 3);
     p[3] = 1;
-    const f = fromColumns(r, u, b, p);
-    if (determinant(f) < 0) r = scale(r, -1);
     return fromColumns(r, u, b, p);
   },
   midpoint: (a, b) => scale(add(a, b), 0.5),

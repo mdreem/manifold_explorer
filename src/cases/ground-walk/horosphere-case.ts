@@ -1,7 +1,7 @@
 import type { About } from "../../shell/controls";
 import { ROCKETBOX } from "../../shell/credits";
 import { horosphere, horosphereCopies } from "../../ground/frame-ground";
-import { identity } from "../../math/mat4";
+import { identity, multiply } from "../../math/mat4";
 import { type Vec4, vec4 } from "../../math/vec4";
 import { MeshBuilder, type MeshData } from "../../render/curved/mesh-data";
 import type { KnobDef, KnobValues } from "../../shell/case";
@@ -114,14 +114,15 @@ export class HorosphereCase extends GroundWalkCase {
     const copies = gs.map((g, i) => {
       const a = Math.floor(i / (2 * n + 1)) - n,
         c = (i % (2 * n + 1)) - n;
-      return { g, walls: Math.abs(a) + Math.abs(c) };
+      return { g, brightness: Math.pow(0.9, Math.abs(a) + Math.abs(c)) };
     });
-    copies.sort((a, b) => a.walls - b.walls);
+    copies.sort((a, b) => b.brightness - a.brightness);
     const far = 2 * Math.asinh(0.75 * (n + 1) * L) + 2;
     return {
       surface,
       unit: R,
-      copies,
+      copies: ({ view }) =>
+        copies.map((c) => ({ m: multiply(view, c.g), brightness: c.brightness })),
       props: [
         {
           mesh: horospherePatch(surface.xi, L, R),
@@ -133,7 +134,6 @@ export class HorosphereCase extends GroundWalkCase {
       ],
       lamp: { position: surface.xi, colour: [0.75, 0.7, 0.6] },
       maxDistance: far,
-      fogFloor: 0,
       wrapHeight: Infinity,
       coords: (p) => {
         const D = p[3] - surface.xi[1] * p[1];

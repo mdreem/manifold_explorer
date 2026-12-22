@@ -1,6 +1,7 @@
 import type { About } from "../../shell/controls";
 import { ROCKETBOX } from "../../shell/credits";
 import { baseFrame, flatFloor } from "../../ground/frame-ground";
+import { Cover } from "../closed/cover";
 import { copies as quotientCopies, buildQuotient, wrap } from "../closed/quotients";
 import { vec4 } from "../../math/vec4";
 import { MeshBuilder, type MeshData } from "../../render/curved/mesh-data";
@@ -71,12 +72,12 @@ export class TorusFloorCase extends GroundWalkCase {
     {
       kind: "number",
       key: "reach",
-      hint: "How far out copies of the cube are drawn.",
-      label: "Copies drawn (× L)",
+      hint: "How far you see. Copies of the cube fade out towards this distance.",
+      label: "View distance (× L)",
       min: 1,
       max: 4,
       step: 0.1,
-      default: 2.2,
+      default: 2.6,
     },
     ...walkKnobs({ fog: 0.01, fogColor: "#bcd3ea", crowd: 8 }),
   ];
@@ -106,16 +107,22 @@ export class TorusFloorCase extends GroundWalkCase {
     const near = quotientCopies(q, 1.5 * L).map((c) => c.g);
     const surface = flatFloor({ up, size: L, wrap: (m) => wrap(q, m).moved, near });
     const reach = (k.reach as number) * L;
+    const cover = new Cover(q);
+    // One copy holds a floor through the centre with trees up to its edge, and people anywhere.
+    const content = Math.max(Math.hypot(L / Math.SQRT2 + 2, 6), q.circumradius + 2);
     const across = [0, 1, 2].filter((i) => i !== up);
     const floor = baseFrame(up);
     const sun = vec4(0, 0, 0, 0);
     sun[up] = 1;
-    sun[across[0]] = 0.35;
-    sun[across[1]] = 0.2;
+    // The gluings must leave the sun where it is, or it would jump when you cross a wall: the
+    // half turn allows only straight up, the mirror nothing along x.
+    if (kind === "three-torus") sun[across[0]] = 0.35;
+    if (kind !== "half-turn") sun[across[1]] = kind === "mirror-flip" ? 0.4 : 0.2;
     return {
       surface,
       unit: 1,
-      copies: quotientCopies(q, reach),
+      copies: (sight) =>
+        cover.inSight({ ...sight, distance: reach }, content).map((m) => ({ m, brightness: 1 })),
       props: [
         {
           mesh: tiles(L, 0),
@@ -133,7 +140,8 @@ export class TorusFloorCase extends GroundWalkCase {
       ],
       lamp: { position: sun, colour: [0.6, 0.58, 0.52] },
       maxDistance: reach + 2 * L,
-      fogFloor: 1.2 / reach,
+      dimming: -Math.log(0.9) * cover.wallsPerUnit,
+      endDistance: reach,
       wrapHeight: L / 2,
       coords: (p) => [p[across[0]], p[across[1]]],
       size: L,

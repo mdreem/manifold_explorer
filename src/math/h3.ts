@@ -6,7 +6,6 @@ import {
   multiply,
   transformVec,
   transpose,
-  determinant,
 } from "./mat4";
 import { type Vec4, combine, scale, sub, vec4 } from "./vec4";
 
@@ -125,7 +124,8 @@ export function apply(m: H3Isometry, p: H3Point): H3Point {
   return transformVec(m, p) as H3Point;
 }
 
-/** Minkowski Gram–Schmidt: position first, then back, up, right (det kept at +1). */
+/** Minkowski Gram–Schmidt: position first, then back, up, right. A mirrored
+ * frame (det −1, from crossing a mirror wall) stays mirrored. */
 export function reorthonormalize(f: Mat4): H3Isometry {
   const p = point(column(f, 3));
   const unit = (v: Vec4): Vec4 => scale(v, 1 / mlength(v));
@@ -136,11 +136,6 @@ export function reorthonormalize(f: Mat4): H3Isometry {
   };
   const b = unit(orth(column(f, 2), p));
   const u = unit(orth(column(f, 1), p, b));
-  let r = unit(orth(column(f, 0), p, b, u));
-  const m = fromColumns(r, u, b, p);
-  if (determinant(m) < 0) {
-    r = scale(r, -1);
-    return fromColumns(r, u, b, p) as H3Isometry;
-  }
-  return m as H3Isometry;
+  const r = unit(orth(column(f, 0), p, b, u));
+  return fromColumns(r, u, b, p) as H3Isometry;
 }
