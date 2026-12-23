@@ -1,5 +1,5 @@
 import type { About } from "../../shell/controls";
-import { ROCKETBOX } from "../../shell/credits";
+import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
 import { baseFrame, flatFloor } from "../../ground/frame-ground";
 import { Cover } from "../closed/cover";
 import { copies as quotientCopies, buildQuotient, wrap } from "../closed/quotients";
@@ -81,6 +81,8 @@ export class TorusFloorCase extends GroundWalkCase {
     },
     ...walkKnobs({ fog: 0.01, fogColor: "#bcd3ea", crowd: 8 }),
   ];
+  // The floor is flat and seen from below, so nothing may hang out of it.
+  protected override readonly footing = 0.02;
   readonly about: About = {
     title: "3-torus floor: walking in a closed flat universe",
     summary:
@@ -91,7 +93,7 @@ export class TorusFloorCase extends GroundWalkCase {
       "Set gravity to 0, jump, and float up into the copy above.",
       "Press F to take off and fly up through the ceiling into the next copy.",
     ],
-    credits: [ROCKETBOX],
+    credits: [ROCKETBOX, EZ_TREE],
   };
 
   protected setupKey(k: KnobValues): string {
@@ -109,9 +111,10 @@ export class TorusFloorCase extends GroundWalkCase {
     const reach = (k.reach as number) * L;
     const cover = new Cover(q);
     // One copy holds a floor through the centre with trees up to its edge, and people anywhere.
-    const content = Math.max(Math.hypot(L / Math.SQRT2 + 2, 6), q.circumradius + 2);
+    const content = Math.max(Math.hypot(L / Math.SQRT2 + 5, 9), q.circumradius + 2);
     const across = [0, 1, 2].filter((i) => i !== up);
     const floor = baseFrame(up);
+    const scattered = scatterProps(surface, floor, 1, L * L, 5);
     const sun = vec4(0, 0, 0, 0);
     sun[up] = 1;
     // The gluings must leave the sun where it is, or it would jump when you cross a wall: the
@@ -136,8 +139,9 @@ export class TorusFloorCase extends GroundWalkCase {
           colours: [[0.3, 0.44, 0.29]],
           material: MATERIAL_LIT,
         },
-        ...scatterProps(surface, 1, L * L, 5),
+        ...scattered.props,
       ],
+      planted: scattered.planted,
       lamp: { position: sun, colour: [0.6, 0.58, 0.52] },
       maxDistance: reach + 2 * L,
       dimming: -Math.log(0.9) * cover.wallsPerUnit,

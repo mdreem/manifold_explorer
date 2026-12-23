@@ -13,6 +13,13 @@ export const ROCKETBOX: Credit = {
   terms: "© 2020 Microsoft, MIT licence",
 };
 
+export const EZ_TREE: Credit = {
+  what: "Leaf and bark photos",
+  name: "EZ-Tree",
+  url: "https://github.com/dgreenheck/ez-tree",
+  terms: "© 2024 Daniel Greenheck, MIT licence",
+};
+
 /** "People: Microsoft Rocketbox (© …)", with the name linked. */
 export function creditLine(credits: readonly Credit[]): HTMLElement {
   const p = document.createElement("p");

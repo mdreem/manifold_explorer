@@ -16,6 +16,7 @@ import {
 import { FrameGround, type FramePose, type Surface } from "../../ground/frame-ground";
 import { METRES_PER_PHASE, type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
 import { PEOPLE_KNOB, PeopleLoader, type PlayerMotion, easeWalk } from "../../people/people";
+import { type Planted, SCENERY_KNOB, SceneryLoader } from "../../scenery/scenery";
 import { type Mat4, determinant, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import type { Vec4 } from "../../math/vec4";
@@ -50,6 +51,8 @@ export interface Prop {
   readonly models: readonly Mat4[];
   readonly colours: readonly (readonly number[])[];
   readonly material: number;
+  /** Stands in for a planted thing: not drawn where the realistic scenery is. */
+  readonly simple?: boolean;
 }
 
 /** A copy of the domain in camera coordinates. */
@@ -66,6 +69,8 @@ export interface WorldSetup {
   /** The copies to draw for a camera that sees `sight.view`, as view · g, with their brightness. */
   copies(sight: Omit<Sight, "distance">): readonly PlacedCopy[];
   readonly props: readonly Prop[];
+  /** Trees and houses, placed like the props. */
+  readonly planted: readonly Planted[];
   readonly lamp?: { position: Vec4; colour: readonly [number, number, number] };
   /** Geodesic distance (units) of the far plane. */
   readonly maxDistance: number;
@@ -141,6 +146,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
       default: defaults.crowd,
     },
     PEOPLE_KNOB,
+    SCENERY_KNOB,
     {
       kind: "number",
       key: "walkSpeed",
@@ -218,6 +224,8 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
 export abstract class GroundWalkCase implements Case {
   abstract readonly knobs: readonly KnobDef[];
   abstract readonly about: About;
+  /** How far houses reach into the ground (m); undefined for the usual depth. */
+  protected readonly footing?: number;
   controls(): ControlSet {
     return this.flying
       ? { mode: "fly", lines: [...FLY_LINES, { actions: ["toggleFly"], label: "land" }] }
@@ -283,6 +291,7 @@ export abstract class GroundWalkCase implements Case {
   private ctx?: CaseContext;
   private renderer?: CurvedRenderer;
   private people?: PeopleLoader;
+  private scenery?: SceneryLoader;
   private world?: WorldSetup;
   private ground?: FrameGround;
   private key = "";
@@ -309,6 +318,7 @@ export abstract class GroundWalkCase implements Case {
     const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
     this.people = new PeopleLoader(gpu, this.renderer);
+    this.scenery = new SceneryLoader(gpu, this.renderer, this.footing);
   }
 
   private rebuild(): void {
@@ -617,7 +627,21 @@ export abstract class GroundWalkCase implements Case {
     const viewCopies = placed.map((c) => c.m);
     const dims = placed.map((c) => c.brightness);
 
-    for (const p of this.props) {
+    const from = { view: identity(), unit: R, curvature: space.curvature };
+    const scenery = this.scenery?.get(k.scenery);
+    if (scenery) {
+      const seen = seenWithin(9 / R);
+      scenery.set(
+        from,
+        viewCopies.flatMap((v, c) =>
+          w.planted
+            .map((p) => ({ look: p.look, frame: multiply(v, p.frame), brightness: dims[c] }))
+            .filter((p) => seen(p.frame)),
+        ),
+      );
+    }
+    const props = this.props.filter((p) => !(scenery && p.prop.simple));
+    for (const p of props) {
       let i = 0;
       p.data = withRoom(p.data, viewCopies.length * p.prop.models.length);
       const seen = seenWithin(p.radius);
@@ -645,7 +669,7 @@ export abstract class GroundWalkCase implements Case {
         .map((v, c) => ({ frame: multiply(v, frame), brightness: dims[c] }))
         .filter((p) => personSeen(p.frame));
     people?.set(
-      { view: identity(), unit: R, curvature: space.curvature },
+      from,
       { places: places(you), motion: this.playerMotion() },
       this.agents.map((a) => ({
         places: places(ground.bodyFrame(a.pose)),
@@ -703,12 +727,12 @@ export abstract class GroundWalkCase implements Case {
         curvature: space.curvature,
         maxDistance: w.maxDistance,
       },
-      [...this.props, ...this.pieces].map((d): DrawItem => ({
+      [...props, ...this.pieces].map((d): DrawItem => ({
         mesh: d.mesh,
         instances: d.instances,
       })),
       undefined,
-      people && this.people?.drawers,
+      [...(scenery ? [scenery.drawer] : []), ...(people ? this.people!.drawers : [])],
     );
   }
 
@@ -770,6 +794,7 @@ export abstract class GroundWalkCase implements Case {
 
   dispose(): void {
     this.people?.dispose();
+    this.scenery?.dispose();
     this.renderer?.dispose();
   }
 }
