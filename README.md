@@ -124,6 +124,7 @@ src/render/curved/  projective rasterizer for S³, E³ and H³ (direct + antipod
                     geodesic depth, instancing) and mesh builders
 src/character/      the gr_raytracer character, decimated and split into rigid parts
 src/people/         realistic people (Microsoft Rocketbox): loading, and the walk by distance
+src/scenery/        generated trees and houses: growth, house grammar, looks, placing
 src/bh/             Kerr–Schild geodesics (CPU f64 and WGSL), black-body colours
 src/wormhole/       wormhole geometry, ship transport, and the ray-table shaders
 src/thurston/       Nil and Sol as Lie groups: geodesic flow, parallel transport, lattices
@@ -177,6 +178,20 @@ shared everywhere, so every world handles the same way.
   avatar, whom nobody else looks like, also has a standing clip, and the first-person camera
   rides on its head bone. Each figure has three levels of detail, chosen by apparent size
   (1/sin d in S³), so someone near your antipode, who looks large, is drawn in full.
+- **Trees and houses.** Both are generated in the browser when a world opens (`src/scenery/`), so
+  the only download is one picture file. Broad-leaved trees grow by _space colonization_
+  ([Runions, Lane and Prusinkiewicz 2007](http://algorithmicbotany.org/papers/colonization.egwnp2007.html)):
+  points scattered through the crown pull the nearest twig towards them and vanish once reached.
+  Spruces follow a rule of whorls instead. Branches get their thickness from the tips down by the
+  _pipe model_, rᵉ = Σ rᵢᵉ, and thin ones carry cards with a photographed twig. Houses come from a
+  small _shape grammar_: house → blocks → walls → bays → window, door or blank. Like the people,
+  they are laid into the curved space vertex by vertex with the exponential map, so large walls
+  are cut into cells under a metre. All share one texture array and come in levels of detail by
+  apparent size (`src/render/curved/textured.ts`). The "Trees and houses" knob switches back to the
+  simple cones and boxes; the horosphere and the torus floor have the same scenery. Leaf and bark
+  photos are from [EZ-Tree](https://github.com/dgreenheck/ez-tree) (MIT licence, see
+  `public/scenery/LICENSE.md`); the house materials are painted by
+  `scripts/scenery/build_materials.py`.
 - **Even daylight.** The sun at c lights every point of the wall from distance ρ; its power is
   scaled by sin²ρ so the brightness stays the same when ρ changes.
 

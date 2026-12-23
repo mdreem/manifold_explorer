@@ -1,4 +1,5 @@
 #include "curved/scene"
+#include "curved/lay"
 
 // Skinned, textured figures. The walk (and for some, a standing clip after it) is baked into one matrix per frame and bone, so
 // the vertex shader does all the animation: a figure is one instance with a clip time.
@@ -67,29 +68,15 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   let x = vec4f(v.pos, 1.0) * m / frame.proj.z;
   let n = normalize(vec4f(v.normal.xyz, 0.0) * m);
 
-  // exp(x) at the origin, and the normal carried there by parallel transport.
-  let r = length(x);
-  let u = x / max(r, 1e-9);
-  var c = 1.0;
-  var s = r;
-  if (k > 0.5) {
-    c = cos(r);
-    s = sin(r);
-  } else if (k < -0.5) {
-    c = cosh(r);
-    s = sinh(r);
-  }
-  let along = dot(n, u);
-  let point = vec4f(s * u, c);
-  let normal = vec4f(n + along * (c - 1.0) * u, -k * along * s);
+  let laid = lay(x, n, k);
 
-  let p = frame.view * (figure.model * point);
+  let p = frame.view * (figure.model * laid.point);
   let q = pass_info.sign * p;
   let chi = distance_from_camera(q, k) + pass_info.offset;
   var out: VsOut;
   out.clip = project(q, frame.proj.x, frame.proj.y, chi * frame.geom.y);
   out.p = p;
-  out.n = frame.view * (figure.model * normal);
+  out.n = frame.view * (figure.model * laid.normal);
   out.uv = v.uv;
   out.chi = chi;
   out.brightness = figure.clip.w;

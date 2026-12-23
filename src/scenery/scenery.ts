@@ -1,0 +1,173 @@
+import type { Mat4 } from "../math/mat4";
+import type { CurvedRenderer, PassDrawer } from "../render/curved/renderer";
+import { type Viewpoint, mipChain } from "../render/curved/skinned";
+import { type TexturedMesh, TexturedPipeline, type Thing } from "../render/curved/textured";
+import type { Gpu, KnobDef } from "../shell/case";
+import { DEEP_FOOTING, HOUSES, houseMeshes } from "./house";
+import { LAYERS } from "./layers";
+import { SPECIES, treeMeshes } from "./tree";
+
+/** What sets one tree or house apart from the others; it keeps this look for good. */
+export interface Look {
+  readonly kind: "tree" | "house";
+  readonly variant: number;
+  readonly tint: readonly [number, number, number];
+  readonly scale: number;
+}
+
+/** A tree or house and where it stands. */
+export interface Planted {
+  readonly frame: Mat4;
+  readonly look: Look;
+}
+
+/** Two individuals of every species: enough that neighbours seldom look alike. */
+const TREES = Object.values(SPECIES).flatMap((s, i) =>
+  [1, 2].map((k) => ({ species: s, seed: 10 * i + k })),
+);
+const HOUSE_STYLES = Object.values(HOUSES);
+
+/** Paints for plaster and boards: whites, creams, and the reds and blues of northern houses. */
+const PAINTS = [
+  [1, 0.98, 0.94],
+  [1, 0.9, 0.7],
+  [0.96, 0.8, 0.66],
+  [0.8, 0.88, 0.92],
+  [0.66, 0.26, 0.2],
+  [0.55, 0.68, 0.76],
+] as const;
+/** Style that takes the strong colours too; plaster keeps to the light ones. */
+const BOARDED = Object.keys(HOUSES).indexOf("boarded");
+
+export function treeLook(rnd: () => number): Look {
+  const warm = rnd() - 0.5;
+  const light = 0.92 + 0.2 * rnd();
+  return {
+    kind: "tree",
+    variant: Math.floor(rnd() * TREES.length),
+    tint: [light * (1 + 0.22 * warm), light, light * (1 - 0.15 * warm)],
+    scale: 0.78 + 0.4 * rnd(),
+  };
+}
+
+/** House i of a world: all styles take turns, so even a small world shows several. */
+export function houseLook(i: number, rnd: () => number): Look {
+  const variant = i % HOUSE_STYLES.length;
+  const paints = variant === BOARDED ? PAINTS.length : 4;
+  return { kind: "house", variant, tint: PAINTS[Math.floor(rnd() * paints)], scale: 1 };
+}
+
+const FILE = `${import.meta.env.BASE_URL}scenery/materials.webp`;
+const TREE_LIMITS = { limits: [9, 26], size: 8 };
+const HOUSE_LIMITS = { limits: [28], size: 7 };
+
+/** Lets the browser draw a frame between two pieces of work. */
+const pause = (): Promise<void> => new Promise((done) => setTimeout(done));
+
+/** Generated trees and houses, for every world that has some. */
+export const SCENERY_KNOB: KnobDef = {
+  kind: "select",
+  key: "scenery",
+  basic: true,
+  hint: "Realistic: trees and houses grown by a generator, with photographed leaves and bark. Simple: plain cones and boxes, for slower GPUs.",
+  label: "Trees and houses",
+  options: { Realistic: "realistic", Simple: "simple" },
+  default: "realistic",
+};
+
+/** The trees and houses on the GPU. */
+export class Scenery {
+  private constructor(
+    private readonly meshes: Readonly<Record<Look["kind"], readonly TexturedMesh[]>>,
+    readonly drawer: PassDrawer & { dispose(): void },
+  ) {}
+
+  static async load(
+    gpu: Gpu,
+    renderer: CurvedRenderer,
+    footing: number,
+    cancelled: () => boolean,
+  ): Promise<Scenery | undefined> {
+    const response = await fetch(FILE);
+    if (!response.ok) throw new Error(`${FILE}: HTTP ${response.status}`);
+    const file = await response.blob();
+    const whole = await createImageBitmap(file, { premultiplyAlpha: "none" });
+    const size = whole.width;
+    if (whole.height !== size * LAYERS.length) throw new Error(`${FILE} does not match LAYERS`);
+    const mips = await Promise.all(
+      LAYERS.map(async (_, i) =>
+        mipChain(
+          await createImageBitmap(whole, 0, i * size, size, size, { premultiplyAlpha: "none" }),
+          Math.log2(size) - 1,
+        ),
+      ),
+    );
+    whole.close();
+    const pipeline = cancelled() ? undefined : new TexturedPipeline(gpu, renderer, mips);
+    for (const m of mips.flat()) m.close();
+    if (!pipeline) return undefined;
+    const tree: TexturedMesh[] = [];
+    const house: TexturedMesh[] = [];
+    const build = [
+      ...TREES.map((t) => () => {
+        tree.push(pipeline.createMesh(treeMeshes(t.species, t.seed), TREE_LIMITS));
+      }),
+      ...HOUSE_STYLES.map((s) => () => {
+        house.push(pipeline.createMesh(houseMeshes(s, footing), HOUSE_LIMITS));
+      }),
+    ];
+    for (const b of build) {
+      b();
+      await pause();
+      if (cancelled()) {
+        pipeline.dispose();
+        return undefined;
+      }
+    }
+    return new Scenery({ tree, house }, pipeline);
+  }
+
+  /** Sets what is drawn this frame, as seen `from` the camera. */
+  set(from: Viewpoint, planted: Iterable<Planted & { readonly brightness?: number }>): void {
+    const things = {
+      tree: this.meshes.tree.map((): Thing[] => []),
+      house: this.meshes.house.map((): Thing[] => []),
+    };
+    for (const { frame, brightness, look } of planted)
+      things[look.kind][look.variant].push({
+        frame,
+        brightness,
+        tint: look.tint,
+        scale: look.scale,
+      });
+    for (const kind of ["tree", "house"] as const)
+      this.meshes[kind].forEach((m, i) => m.setThings(things[kind][i], from));
+  }
+}
+
+/**
+ * The scenery of one world: made in the background, so the world opens at once. The world draws
+ * its simple trees and houses until then.
+ */
+export class SceneryLoader {
+  private scenery?: Scenery;
+  private disposed = false;
+
+  /** `footing`: how far houses reach into the ground (m); little where it can be seen from below. */
+  constructor(gpu: Gpu, renderer: CurvedRenderer, footing = DEEP_FOOTING) {
+    Scenery.load(gpu, renderer, footing, () => this.disposed).then(
+      (s) => (this.scenery = s),
+      (e: unknown) => console.error("Could not make the realistic trees and houses", e),
+    );
+  }
+
+  /** The scenery, if the knob asks for it and it is ready. */
+  get(knob: unknown): Scenery | undefined {
+    return knob === "simple" ? undefined : this.scenery;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.scenery?.drawer.dispose();
+  }
+}

@@ -1,5 +1,5 @@
 import type { About } from "../../shell/controls";
-import { ROCKETBOX } from "../../shell/credits";
+import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
 import { horosphere, horosphereCopies } from "../../ground/frame-ground";
 import { identity, multiply } from "../../math/mat4";
 import { type Vec4, vec4 } from "../../math/vec4";
@@ -98,7 +98,7 @@ export class HorosphereCase extends GroundWalkCase {
       "Walk in one direction until you meet the same trees again.",
       "Press F to take off and look down: the ground keeps curving away.",
     ],
-    credits: [ROCKETBOX],
+    credits: [ROCKETBOX, EZ_TREE],
   };
 
   protected setupKey(k: KnobValues): string {
@@ -117,6 +117,7 @@ export class HorosphereCase extends GroundWalkCase {
       return { g, brightness: Math.pow(0.9, Math.abs(a) + Math.abs(c)) };
     });
     copies.sort((a, b) => b.brightness - a.brightness);
+    const scattered = scatterProps(surface, identity(), R, (L * R) ** 2, 8);
     const far = 2 * Math.asinh(0.75 * (n + 1) * L) + 2;
     return {
       surface,
@@ -130,8 +131,9 @@ export class HorosphereCase extends GroundWalkCase {
           colours: [[0.33, 0.55, 0.3]],
           material: MATERIAL_GRID,
         },
-        ...scatterProps(surface, R, (L * R) ** 2, 8),
+        ...scattered.props,
       ],
+      planted: scattered.planted,
       lamp: { position: surface.xi, colour: [0.75, 0.7, 0.6] },
       maxDistance: far,
       wrapHeight: Infinity,

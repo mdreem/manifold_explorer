@@ -95,3 +95,12 @@ export async function compute(passes: Pass[], out: GPUBuffer): Promise<Float32Ar
   staging.destroy();
   return result;
 }
+
+/** Errors the driver finds in a shader, for shaders that only a render pipeline can run. */
+export async function shaderErrors(code: string): Promise<string[]> {
+  const d = await (device ??= openDevice());
+  const info = await d.createShaderModule({ code }).getCompilationInfo();
+  return info.messages
+    .filter((m) => m.type === "error")
+    .map((m) => `WGSL line ${m.lineNum}: ${m.message}`);
+}
