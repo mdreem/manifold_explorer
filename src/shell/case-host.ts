@@ -1,5 +1,5 @@
 import type { Case, CaseContext, CaseEntry, KnobValues } from "./case";
-import { isPosable } from "./case";
+import { isPosable, isResettable } from "./case";
 import type { InputFrame } from "./input";
 import { decodePose } from "./url-state";
 
@@ -15,6 +15,18 @@ export interface Running {
   readonly entry: CaseEntry;
   readonly instance: Case;
   readonly values: KnobValues;
+}
+
+/**
+ * Builds the case's world for these knobs, then applies the pose, if any. False when the case
+ * refused the pose.
+ */
+function begin(instance: Case, values: KnobValues, pose?: string): boolean {
+  instance.update(0, IDLE_INPUT, values);
+  if (pose === undefined) return true;
+  if (!isPosable(instance)) return false;
+  const body = decodePose(pose, instance.poseVersion);
+  return body !== undefined && instance.setPose(body);
 }
 
 /** The host's state machine: idle → loading(gen) → ready | failed; a newer load supersedes. */
@@ -85,12 +97,7 @@ export class CaseHost {
       // Build the world now, behind the loading veil, rather than in the first visible frame.
       await this.nextFrame();
       if (stale()) return this.drop(instance);
-      instance.update(0, IDLE_INPUT, v);
-      let poseOk = true;
-      if (pose !== undefined) {
-        const body = isPosable(instance) ? decodePose(pose, instance.poseVersion) : undefined;
-        poseOk = body !== undefined && isPosable(instance) && instance.setPose(body);
-      }
+      const poseOk = begin(instance, v, pose);
       const previous = this._running;
       previous?.instance.dispose();
       const running: Running = { entry, instance, values: v };
@@ -105,6 +112,24 @@ export class CaseHost {
         : { kind: "failed", entry, error };
       return { kind: "failed", error };
     }
+  }
+
+  /**
+   * Starts the running case afresh with other knob values and perhaps a pose, keeping what it
+   * has loaded, so the picture never falls back to placeholders. Cancels any load in flight.
+   */
+  restart(values: (instance: Case) => KnobValues, pose?: string): LoadResult {
+    const before = this._running;
+    if (!before) return { kind: "failed", error: new Error("no world is running") };
+    this.gen++;
+    const { entry, instance } = before;
+    const running: Running = { entry, instance, values: values(instance) };
+    this._running = running;
+    this._state = { kind: "ready", running };
+    // The first update rebuilds the world for the new knobs; only then is its start known.
+    instance.update(0, IDLE_INPUT, running.values);
+    if (isResettable(instance)) instance.reset();
+    return { kind: "ready", running, poseOk: begin(instance, running.values, pose) };
   }
 
   /** Disposes the running case and cancels any load in flight (closing a pane). */

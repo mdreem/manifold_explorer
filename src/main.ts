@@ -1,5 +1,6 @@
-import { cases, highlights } from "./cases";
+import { cases } from "./cases";
 import { tours } from "./cases/tours";
+import { views } from "./cases/views";
 import { App } from "./shell/app";
 import { GpuSurface, NoWebGpuError } from "./shell/gpu";
 
@@ -23,7 +24,7 @@ async function main(): Promise<void> {
         );
       }
     });
-    await new App(gpu, cases, highlights, tours, {
+    await new App(gpu, cases, views, tours, {
       canvas,
       panel: byId("panel"),
       fps: byId("fps"),

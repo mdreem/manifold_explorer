@@ -35,6 +35,9 @@ class Fake implements Case {
     this.pose = p;
     return true;
   }
+  reset(): void {
+    this.pose = "start";
+  }
   dispose(): void {
     this.disposed = true;
   }
@@ -128,6 +131,43 @@ describe("CaseHost", () => {
       encodePose(2, "bad"),
     );
     expect(bad.kind === "ready" && bad.poseOk).toBe(false);
+  });
+
+  it("restarts the running case in place, from its start, with new knobs and a pose", async () => {
+    const h = host();
+    const a = new Fake();
+    await h.load(
+      entry("a", () => a),
+      () => ({ x: 1 }),
+    );
+    a.pose = "moved";
+    const plain = h.restart(() => ({ x: 2 }));
+    expect(plain.kind === "ready" && plain.poseOk).toBe(true);
+    expect(a.pose).toBe("start");
+    expect(h.running?.values).toEqual({ x: 2 });
+    const posed = h.restart(() => ({ x: 3 }), encodePose(2, "1_2_3"));
+    expect(posed.kind === "ready" && posed.poseOk).toBe(true);
+    expect(a.pose).toBe("1_2_3");
+    expect(h.running?.instance).toBe(a);
+    expect(a.disposed).toBe(false);
+  });
+
+  it("lets a restart win over a load in flight", async () => {
+    const h = host();
+    await h.load(
+      entry("a", () => new Fake()),
+      () => ({}),
+    );
+    let release!: () => void;
+    const slow = new Fake(new Promise<void>((r) => (release = r)));
+    const pending = h.load(
+      entry("b", () => slow),
+      () => ({}),
+    );
+    h.restart(() => ({}));
+    release();
+    expect((await pending).kind).toBe("superseded");
+    expect(h.running?.entry.id).toBe("a");
   });
 
   it("unloads: disposes the case and cancels a load in flight", async () => {

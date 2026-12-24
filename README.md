@@ -64,8 +64,10 @@ R, V, L, H). The
 knob panel at the top right holds only the current world's knobs.
 
 **Worlds:** G (or Worlds) opens a gallery of every world, grouped by subject, with
-highlights that open a notable scene directly (the antipodal lamp, the Poincaré space, the
-Klein-bottle floor, a spinning hole). A first visit without a link starts there.
+starting views that open a notable scene directly (the back of your own head in S³, open country
+with few trees, the Klein-bottle floor, a spinning hole). A first visit without a link starts there.
+Each world's panel lists its own views under Start from. A view is a link with a name
+(`src/cases/views.ts`): knob values plus, if needed, a camera pose from Share.
 
 **Compare:** V (or Compare) picks a second world from the gallery and shows the two side by
 side (stacked on a tall screen). Both follow the same controls, so one flight shows how two

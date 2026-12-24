@@ -1,0 +1,145 @@
+import type { StartView } from "../shell/case";
+
+/**
+ * Starting views: worlds opened with a notable scene, space or camera pose. The gallery shows
+ * them as tiles and each world's panel lists its own as buttons.
+ *
+ * `at` is a camera pose as in a shared link. For the walking pose of the S³ world it is
+ * p1_0_(place: 3)_(direction: 3)_(height)_(pitch), where pitch 0.35 looks level and less looks up.
+ */
+export const views: readonly StartView[] = [
+  {
+    caseId: "closed",
+    title: "Seifert–Weber space",
+    blurb:
+      "A hyperbolic dodecahedron, opposite faces glued after a 3/10 turn; copies shrink fast with distance.",
+    params: { space: "seifert-weber" },
+    thumb: "hl-seifert-weber",
+  },
+  {
+    caseId: "torus-floor",
+    title: "Klein-bottle floor",
+    blurb: "Walk far enough and you come back as your mirror image.",
+    params: { space: "mirror-flip" },
+    thumb: "hl-mirror-flip",
+  },
+  {
+    caseId: "black-hole",
+    title: "Spinning black hole",
+    blurb: "A fast Kerr hole: the shadow flattens on the side spinning towards you.",
+    params: { spin: "0.9" },
+    thumb: "hl-spin",
+  },
+  {
+    caseId: "thurston",
+    title: "Sol",
+    blurb: "One direction stretches while another squeezes: the strangest of the eight geometries.",
+    params: { geom: "sol" },
+    thumb: "hl-sol",
+  },
+  {
+    caseId: "s3-flight",
+    title: "Hopf fibres",
+    blurb: "S³ filled with circles, every two of them linked, no two of them touching.",
+    params: { scene: "hopf" },
+    thumb: "view-hopf",
+  },
+  {
+    caseId: "s3-world",
+    title: "The back of your head",
+    blurb:
+      "First person: light runs all the way round S³, so straight ahead you see yourself from behind.",
+    params: {
+      view: "eye",
+      R: "15",
+      rho: "0.72",
+      crowd: "0",
+      trees: "2",
+      houses: "0",
+      at: "p1_0_0_0_1_0.7_-0.7_0_0_0.1",
+    },
+    thumb: "view-back-of-head",
+  },
+  {
+    caseId: "s3-world",
+    title: "Open country",
+    blurb:
+      "A wide, flat world with few trees and houses, so you can see the ground rise into the sky.",
+    params: { R: "40", rho: "0.5", trees: "2", houses: "0.5", crowd: "60" },
+    thumb: "view-open-country",
+  },
+  {
+    caseId: "s3-world",
+    title: "Inside a ball",
+    blurb: "A small, deep bowl: people walk up the walls and over your head.",
+    params: {
+      R: "30",
+      rho: "0.12",
+      trees: "10",
+      houses: "2",
+      crowd: "60",
+      at: "p1_0_0_0_1_1_0_0_0_0",
+    },
+    thumb: "view-inside-a-ball",
+  },
+  {
+    caseId: "s3-world",
+    title: "Tiny planet",
+    blurb: "The same ground turned inside out: a planet you can walk round in half a minute.",
+    params: {
+      R: "15",
+      rho: "0.85",
+      trees: "15",
+      houses: "2",
+      crowd: "12",
+      camDistance: "9",
+      at: "p1_0_0_0_1_1_0_0_0_0.5",
+    },
+    thumb: "view-tiny-planet",
+  },
+  {
+    caseId: "horosphere",
+    title: "The endless planet",
+    blurb:
+      "Outside the horoball: it falls away like a tiny planet, yet its surface is flat and never ends.",
+    params: { side: "outside", R: "6" },
+    thumb: "view-endless-planet",
+  },
+  {
+    caseId: "closed",
+    title: "A crowd of you",
+    blurb:
+      "A 3-torus without its walls drawn: one person, seen again and again in every direction.",
+    params: { space: "three-torus", lattice: "0" },
+    thumb: "view-crowd-of-you",
+  },
+  {
+    caseId: "torus-floor",
+    title: "Your own back",
+    blurb: "First person in a small 3-torus: the person ahead of you, 8 m away, is you.",
+    params: { size: "8", view: "eye", crowd: "0", fog: "0" },
+    thumb: "view-own-back",
+  },
+  {
+    caseId: "black-hole",
+    title: "Disc edge-on",
+    blurb:
+      "Level with the disc: gravity lifts its far side over the shadow and folds it underneath.",
+    params: {
+      discOut: "16",
+      at: "p1_0_-26_0_1.8_-0.960865_-0.0796742_0_0.00551591_0_-1_0_0.0690655_0_0.997612_-0.997612_0_0.0690655_0",
+    },
+    thumb: "view-edge-on",
+  },
+  {
+    caseId: "black-hole",
+    title: "Just above the horizon",
+    blurb: "Hovering at r = 2.3 M and looking up: the whole sky shrinks to a bright porthole.",
+    params: {
+      fov: "120",
+      discOut: "25",
+      at: "p1_0_-2.3_0_0_-0.361158_-2.40772_0_0_0_1_0_0_0_1_1_0_0_0",
+    },
+    thumb: "view-porthole",
+  },
+];

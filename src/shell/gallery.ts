@@ -1,5 +1,5 @@
 import { prefs } from "./prefs";
-import type { CaseEntry, Highlight, Tour } from "./case";
+import type { CaseEntry, StartView, Tour } from "./case";
 import { readingTime } from "./tour-run";
 import { BLUE_MARBLE, EZ_TREE, ROCKETBOX, creditLine } from "./credits";
 
@@ -23,7 +23,7 @@ function tourLength(t: Tour): string {
   return `${Math.max(1, Math.round(secs / 60))} min`;
 }
 
-/** A gallery tile, either a whole world or a highlight inside one. */
+/** A gallery tile, either a whole world or a starting view inside one. */
 interface Tile {
   caseId: string;
   title: string;
@@ -37,14 +37,14 @@ interface Tile {
 
 /**
  * The world picker: a grid of tiles with a picture, a plain-language name and a one-line
- * hook, grouped by subject, with Fly / Walk badges. Highlights open a world with a notable
- * scene or space already selected.
+ * hook, grouped by subject, with Fly / Walk badges. Starting views open a world with a notable
+ * scene, space or camera pose already selected.
  */
 export class Gallery {
   constructor(
     private readonly root: HTMLElement,
     private readonly cases: readonly CaseEntry[],
-    private readonly highlights: readonly Highlight[],
+    private readonly views: readonly StartView[],
     private readonly onPick: (caseId: string, params: Record<string, string>) => void,
     private readonly tours: readonly Tour[] = [],
     private readonly onTour: (tour: Tour) => void = () => {},
@@ -86,7 +86,7 @@ export class Gallery {
     for (const c of this.cases) {
       if (c.dev && !dev) continue;
       tiles.push({ ...c, caseId: c.id, params: {}, highlight: false });
-      for (const h of this.highlights) {
+      for (const h of this.views) {
         if (h.caseId === c.id) tiles.push({ ...h, mode: c.mode, group: c.group, highlight: true });
       }
     }
