@@ -1,17 +1,20 @@
 import type { Surface } from "../../ground/frame-ground";
 import { seeded } from "../../ground/ground";
+import type { Shadow, Terrain } from "../../ground/terrain";
 import { type Mat4, column, multiply } from "../../math/mat4";
+import type { Vec4 } from "../../math/vec4";
 import { rock } from "../../render/curved/mesh-data";
 import { MATERIAL_LIT, hsv } from "../s3-flight/scenes";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "../s3-world/props";
-import { plantHouses, plantTrees } from "../../scenery/plant";
+import { plantHouses, plantTrees, rockShadow, shadowOf } from "../../scenery/plant";
 import type { Planted } from "../../scenery/scenery";
 import type { Prop } from "./walk-case";
 
 /**
  * Trees, houses and rocks for one fundamental domain of a ground of `areaM2` square metres,
  * placed by the surface, keeping a clearing around the start point. The trees and houses come
- * twice: as `planted`, and as simple props for where the realistic ones are not drawn.
+ * twice: as `planted`, and as simple props for where the realistic ones are not drawn. They stand
+ * on the bumps of the terrain, which leaves the ground around the houses level.
  */
 export function scatterProps(
   surface: Surface,
@@ -19,7 +22,8 @@ export function scatterProps(
   R: number,
   areaM2: number,
   clearingM: number,
-): { props: Prop[]; planted: Planted[] } {
+  terrainAround: (houses: readonly Vec4[]) => Terrain | undefined,
+): { props: Prop[]; planted: Planted[]; terrain?: Terrain; shadows: Shadow[] } {
   const space = surface.space;
   const rnd = seeded(9);
   const place = (): Mat4 => {
@@ -43,9 +47,11 @@ export function scatterProps(
   const nTrees = Math.min(120, Math.round(areaM2 / 40));
   const housed = plantHouses(nHouses, plot, start, seeded(21));
   const wooded = plantTrees(nTrees, plot, housed, seeded(22));
-  const trees = wooded.map((t) => t.frame);
-  const houses = housed.map((h) => h.frame);
-  const rocks = Array.from({ length: Math.min(80, Math.round(areaM2 / 90)) }, place);
+  const terrain = terrainAround(housed.map((h) => column(h.frame, 3)));
+  const stand = (f: Mat4): Mat4 => terrain?.stand(f) ?? f;
+  const trees = wooded.map((t) => stand(t.frame));
+  const houses = housed.map((h) => stand(h.frame));
+  const rocks = Array.from({ length: Math.min(80, Math.round(areaM2 / 90)) }, () => stand(place()));
   const crowns = trees.map(() => hsv(0.25 + 0.1 * rnd(), 0.6, 0.35 + 0.25 * rnd()));
   const walls = houses.map(() => hsv(0.08 + 0.05 * rnd(), 0.25, 0.85));
   const roofs = houses.map(() => hsv(0.02 * rnd(), 0.6, 0.55));
@@ -88,5 +94,11 @@ export function scatterProps(
       material: MATERIAL_LIT,
     },
   ];
-  return { props, planted: [...housed, ...wooded] };
+  const planted = [...housed, ...wooded];
+  return {
+    props,
+    planted: planted.map((p) => ({ ...p, frame: stand(p.frame) })),
+    terrain,
+    shadows: [...planted.map(shadowOf), ...rocks.map(rockShadow)],
+  };
 }

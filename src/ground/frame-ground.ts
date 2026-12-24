@@ -9,6 +9,7 @@ import {
 import { FLAT, HYPERBOLIC, type Space } from "../math/space";
 import { type Vec4, vec4 } from "../math/vec4";
 import type { Ground, Relative } from "./ground";
+import type { Terrain } from "./terrain";
 
 /**
  * Grounds that are homogeneous surfaces with a group of isometries of the whole space acting
@@ -49,18 +50,29 @@ export function turnRight(a: number): Mat4 {
 
 export class FrameGround implements Ground<FramePose> {
   readonly space: Space;
-  constructor(readonly surface: Surface) {
+  /** `terrain`: bumps on the surface. Poses stay on the smooth surface; bodies do not. */
+  constructor(
+    readonly surface: Surface,
+    private readonly terrain?: Terrain,
+  ) {
     this.space = surface.space;
   }
 
   bodyFrame(p: FramePose): Mat4 {
-    return multiply(p.frame, this.space.translation(0, p.h, 0));
+    const rise = this.terrain?.rise(position(p.frame)) ?? 0;
+    return multiply(p.frame, this.space.translation(0, p.h + rise, 0));
+  }
+
+  /** The pose of a body frame; its height is the one above the bumps. */
+  settle(m: Mat4): FramePose {
+    const { frame, h } = this.surface.settle(m);
+    return { frame, h: h - (this.terrain?.rise(position(frame)) ?? 0) };
   }
 
   /** Puts a body frame (after a jump, or wrapped) back into a pose. */
   fromBody(m: Mat4): FramePose {
     const w = this.surface.wrap(m);
-    return this.surface.settle(multiply(w, m));
+    return this.settle(multiply(w, m));
   }
 
   walk(p: FramePose, forward: number, right: number): void {

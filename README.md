@@ -131,7 +131,7 @@ src/bh/             Kerr–Schild geodesics (CPU f64 and WGSL), black-body colou
 src/wormhole/       wormhole geometry, ship transport, and the ray-table shaders
 src/thurston/       Nil and Sol as Lie groups: geodesic flow, parallel transport, lattices
 src/ground/         walking on a ground in any space: the Ground interface, the crowd,
-                    planes and horospheres (frame · slide), closed up by lattices
+                    planes and horospheres (frame · slide), closed up by lattices; bumpy terrain
 src/cases/<name>/   one folder per case: its own simulation, camera, scenes and knobs
 ```
 
@@ -196,6 +196,16 @@ shared everywhere, so every world handles the same way.
   photos are from [EZ-Tree](https://github.com/dgreenheck/ez-tree) (MIT licence, see
   `public/scenery/LICENSE.md`); the house materials are painted by
   `scripts/scenery/build_materials.py`.
+- **Ground.** The meadow (`src/ground/terrain.ts`) lies on the smooth sphere as a _height map_: a sum
+  of plane waves in R³, cut by the sphere. Walking still follows the smooth surface, and only the
+  bodies, trees and camera are lifted, so the geometry stays exact. The closed grounds take only
+  waves that fit their lattice; on the Klein bottle each wave comes with its mirror image, so the
+  gluing swaps the two and the bumps meet at the seam. The mesh is a _cube sphere_, which has no
+  poles, and its pictures are projected along three axes (_triplanar mapping_), as a sphere has no
+  flat coordinates. Grass and earth meet by _height blending_: blades and stones stick out of each
+  other instead of fading. Tufts of grass stand up near the camera. The shadows under trees and
+  houses are baked into the vertices, which fits a sun straight overhead. The "Ground" knob
+  switches back to the smooth surface with its grid, and "Bumps" sets the height.
 - **Even daylight.** The sun at c lights every point of the wall from distance ρ; its power is
   scaled by sin²ρ so the brightness stays the same when ρ changes.
 

@@ -14,9 +14,12 @@ export const LAYERS = [
   "tiles",
   "slate",
   "stone",
+  "earth",
   "timber",
   "window",
   "door",
+  "tuft",
+  "grass",
 ] as const;
 
 export type LayerName = (typeof LAYERS)[number];

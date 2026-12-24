@@ -41,23 +41,18 @@ import {
 } from "../../character/character";
 import { METRES_PER_PHASE, type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
 import { PEOPLE_KNOB, PeopleLoader, type PlayerMotion, easeWalk } from "../../people/people";
-import { plantHouses, plantTrees } from "../../scenery/plant";
+import { GROUND_KNOBS, MeadowDrawer, bumpsOf } from "../../ground/meadow";
+import { spaceWaves } from "../../ground/relief";
+import { type Shadow, Terrain, sphereChart } from "../../ground/terrain";
+import { SPHERICAL } from "../../math/space";
+import { MaterialsLoader } from "../../scenery/materials";
+import { plantHouses, plantTrees, rockShadow, shadowOf } from "../../scenery/plant";
 import { type Planted, SCENERY_KNOB, SceneryLoader } from "../../scenery/scenery";
 import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
 import { agentColour, bobAcceleration } from "../../character/appearance";
 import { drawWorldDiagram } from "./diagram";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "./props";
-import {
-  SphereWall,
-  type Vec3,
-  type WallPose,
-  cross,
-  norm3,
-  poseFromFrame,
-  turn,
-  walk,
-  wallFrame,
-} from "./wall";
+import { SphereWall, type Vec3, type WallPose, cross, norm3, turn, walk, wallFrame } from "./wall";
 
 type Agent = Walker<WallPose>;
 
@@ -180,6 +175,7 @@ export class S3WorldCase implements Case {
     },
     PEOPLE_KNOB,
     SCENERY_KNOB,
+    ...GROUND_KNOBS,
     {
       kind: "number",
       key: "trees",
@@ -304,7 +300,11 @@ export class S3WorldCase implements Case {
 
   private renderer?: CurvedRenderer;
   private people?: PeopleLoader;
+  private materials?: MaterialsLoader;
   private scenery?: SceneryLoader;
+  private meadow?: MeadowDrawer;
+  private terrain?: Terrain;
+  private rocks: Shadow[] = [];
   private world: DrawItem[] = [];
   private pieces: PieceDraw[] = [];
   private meshKey = "";
@@ -340,10 +340,12 @@ export class S3WorldCase implements Case {
     const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
     this.people = new PeopleLoader(gpu, this.renderer);
-    this.scenery = new SceneryLoader(gpu, this.renderer);
+    this.materials = new MaterialsLoader(gpu);
+    this.scenery = new SceneryLoader(gpu, this.renderer, this.materials);
+    this.meadow = new MeadowDrawer(gpu, this.renderer, this.materials);
   }
 
-  private rebuild(R: number, rho: number, houseDensity: number): void {
+  private rebuild(R: number, rho: number, houseDensity: number, bumps?: number): void {
     const r = this.renderer!;
     for (const d of [...this.world, ...this.houses]) {
       r.destroyMesh(d.mesh);
@@ -361,9 +363,11 @@ export class S3WorldCase implements Case {
     this.world = [];
     this.houses = [];
 
-    const ground = new InstanceWriter();
-    ground.push(identity(), [0.33, 0.55, 0.3], MATERIAL_GRID);
-    add(sphere(rho, 128, 256), ground);
+    if (bumps === undefined) {
+      const ground = new InstanceWriter();
+      ground.push(identity(), [0.33, 0.55, 0.3], MATERIAL_GRID);
+      add(sphere(rho, 128, 256), ground);
+    }
 
     // Sun at the centre: it lights the whole wall equally, day everywhere.
     if (rho * R > 4) {
@@ -381,6 +385,13 @@ export class S3WorldCase implements Case {
     const start = wallFrame({ u: [0, 0, 1], t: [1, 0, 0], h: 0 }, rho);
     const plot = { place, distance: distanceIn(R) };
     this.housed = plantHouses(houseCount(area, houseDensity), plot, start, seeded(21));
+    const houses = this.housed.map((h) => column(h.frame, 3));
+    this.terrain =
+      bumps === undefined
+        ? undefined
+        : new Terrain(sphereChart(SPHERICAL, R, rho, spaceWaves), bumps, houses);
+    this.groundCache = new SphereWall(rho, this.terrain);
+    this.meadow!.setMesh(this.terrain?.mesh());
     for (const { frame: f } of this.housed) {
       walls.push(f, hsv(0.08 + 0.05 * rnd(), 0.25, 0.85), MATERIAL_LIT);
       roofs.push(f, hsv(0.02 * rnd(), 0.6, 0.55), MATERIAL_LIT);
@@ -388,8 +399,12 @@ export class S3WorldCase implements Case {
     add(houseWalls(4, 5, 2.6, R), walls, this.houses);
     add(houseRoof(4, 5, 2.6, R), roofs, this.houses);
     const rocks = new InstanceWriter();
-    for (let i = 0; i < Math.min(150, area / 60); i++)
-      rocks.push(place(), [0.55, 0.53, 0.5], MATERIAL_LIT);
+    this.rocks = [];
+    for (let i = 0; i < Math.min(150, area / 60); i++) {
+      const f = this.stand(place());
+      rocks.push(f, [0.55, 0.53, 0.5], MATERIAL_LIT);
+      this.rocks.push(rockShadow(f));
+    }
     add(rock(0.5 / R, seeded(3)), rocks);
 
     this.pieces = characterPieces.map((piece) => ({
@@ -494,13 +509,26 @@ export class S3WorldCase implements Case {
     this.trees = [];
     this.wooded = [];
     const n = treeCount(wallArea(R, rho), density);
-    if (n === 0) return;
+    if (n > 0) this.plant(n, R, rho);
+    const shadows = [...this.housed, ...this.wooded].map(shadowOf);
+    if (this.terrain) this.meadow!.setLook(this.terrain, [...shadows, ...this.rocks]);
+  }
+
+  private stand(frame: Mat4): Mat4 {
+    return this.terrain?.stand(frame) ?? frame;
+  }
+
+  private plant(n: number, R: number, rho: number): void {
+    const r = this.renderer!;
     const rnd = seeded(7);
     const place = landmarkPlacer(R, rho, rnd);
     const trunks = new InstanceWriter();
     const crowns = new InstanceWriter();
     const plot = { place, distance: distanceIn(R) };
-    this.wooded = plantTrees(n, plot, this.housed, seeded(22));
+    this.wooded = plantTrees(n, plot, this.housed, seeded(22)).map((t) => ({
+      ...t,
+      frame: this.stand(t.frame),
+    }));
     for (const { frame: f } of this.wooded) {
       trunks.push(f, [0.4, 0.28, 0.18], MATERIAL_LIT);
       crowns.push(f, hsv(0.25 + 0.1 * rnd(), 0.6, 0.35 + 0.25 * rnd()), MATERIAL_LIT);
@@ -520,9 +548,10 @@ export class S3WorldCase implements Case {
     const R = k.R as number;
     const rho = (k.rho as number) * Math.PI;
     const houseDensity = (k.houses as number | undefined) ?? HOUSE_DENSITY;
-    const key = `${R}|${rho}|${houseDensity}`;
+    const bumps = bumpsOf(k);
+    const key = `${R}|${rho}|${houseDensity}|${bumps}`;
     if (key !== this.meshKey) {
-      this.rebuild(R, rho, houseDensity);
+      this.rebuild(R, rho, houseDensity, bumps);
       this.meshKey = key;
     }
     const density = (k.trees as number | undefined) ?? TREE_DENSITY;
@@ -538,12 +567,12 @@ export class S3WorldCase implements Case {
     if (input.actions.has("toggleFly")) {
       if (this.flying) {
         // Drop: become a walker above the ground under us, and fall.
-        this.player = poseFromFrame(this.flightFrame, rho);
+        this.player = this.ground().settle(this.flightFrame);
         this.heightM = Math.max(0, this.player.h * R);
         this.vh = 0;
         this.flying = false;
       } else {
-        this.flightFrame = wallFrame(this.player, rho);
+        this.flightFrame = this.ground().bodyFrame(this.player);
         this.flightVel = [0, 4, 0];
         this.flying = true;
         this.reached.push("flew");
@@ -565,11 +594,9 @@ export class S3WorldCase implements Case {
       });
       this.flightFrame = S3.reorthonormalize(f);
       // Touching the ground lands.
-      const height =
-        (rho - S3.distance(S3.framePosition(this.flightFrame), CENTRE as S3.S3Point)) * R;
-      if (height <= 0) {
-        this.player = poseFromFrame(this.flightFrame, rho);
-        this.player.h = 0;
+      const under = this.ground().settle(this.flightFrame);
+      if (under.h <= 0) {
+        this.player = { ...under, h: 0 };
         this.heightM = 0;
         this.vh = 0;
         this.flying = false;
@@ -681,22 +708,19 @@ export class S3WorldCase implements Case {
     return { R, personal: 1.2 };
   }
 
+  /** Made with the world; the smooth wall until then. */
   private groundCache?: SphereWall;
   private ground(): SphereWall {
-    const rho = (this.k.rho as number) * Math.PI;
-    if (this.groundCache?.rho !== rho) this.groundCache = new SphereWall(rho);
-    return this.groundCache;
+    return (this.groundCache ??= new SphereWall((this.k.rho as number) * Math.PI));
   }
 
   private bodyFrame(): S3.S3Isometry {
-    const rho = (this.k.rho as number) * Math.PI;
-    return this.flying ? this.flightFrame : wallFrame(this.player, rho);
+    return this.flying ? this.flightFrame : this.ground().bodyFrame(this.player);
   }
 
   /** Third-person camera behind and above the player, pulled in so it never enters the ground. */
   private cameraFrame(): S3.S3Isometry {
     const R = this.k.R as number;
-    const rho = (this.k.rho as number) * Math.PI;
     const body = this.bodyFrame();
     if (this.k.view === "eye") {
       // At the character's eye, 1 cm in front of the face, as in gr_raytracer's self-portrait.
@@ -723,8 +747,7 @@ export class S3WorldCase implements Case {
         ),
         S3.translation(S3.tangentAtOrigin(0, 0, dist / R)),
       );
-      const height = (rho - S3.distance(S3.framePosition(cam), CENTRE as S3.S3Point)) * R;
-      if (height > 0.4 || dist < 0.6) return cam;
+      if (this.ground().settle(cam).h * R > 0.4 || dist < 0.6) return cam;
       dist *= 0.8;
     }
     return body;
@@ -737,7 +760,7 @@ export class S3WorldCase implements Case {
       camera: this.cameraFrame(),
       player: this.player,
       agents: this.agents,
-      agentPositions: this.agents.map((a) => column(wallFrame(a.pose, rho), 3)),
+      agentPositions: this.agents.map((a) => column(this.ground().bodyFrame(a.pose), 3)),
       rho,
       fovY: ((this.k.fov as number) * Math.PI) / 180,
     });
@@ -759,7 +782,7 @@ export class S3WorldCase implements Case {
       from,
       { places: [{ frame: this.bodyFrame() }], motion: this.playerMotion() },
       this.agents.map((a) => ({
-        places: [{ frame: wallFrame(a.pose, rho) }],
+        places: [{ frame: this.ground().bodyFrame(a.pose) }],
         distance: a.phase * METRES_PER_PHASE,
       })),
     );
@@ -770,7 +793,7 @@ export class S3WorldCase implements Case {
       : [
           { frame: this.bodyFrame(), pose: this.playerPose() },
           ...this.agents.map((a) => ({
-            frame: wallFrame(a.pose, rho),
+            frame: this.ground().bodyFrame(a.pose),
             pose: this.agentPose(a),
             agent: a,
           })),
@@ -787,6 +810,11 @@ export class S3WorldCase implements Case {
       p.instances.write(p.data, bodies.length);
     }
 
+    const meadow = this.meadow!.set([{ m: identity(), brightness: 1 }], {
+      space: SPHERICAL,
+      unit: R,
+      radius: Math.PI,
+    });
     const s = Math.sin(rho);
     r.render(
       encoder,
@@ -810,18 +838,25 @@ export class S3WorldCase implements Case {
         antipodal: k.antipodal as boolean,
       },
       [
+        ...meadow.items,
         ...this.world,
         ...(scenery ? [] : [...this.houses, ...this.trees]),
         ...this.pieces.map((p) => ({ mesh: p.mesh, instances: p.instances })),
       ],
       undefined,
-      [...(scenery ? [scenery.drawer] : []), ...(people ? this.people!.drawers : [])],
+      [
+        ...meadow.drawers,
+        ...(scenery ? [scenery.drawer] : []),
+        ...(people ? this.people!.drawers : []),
+      ],
     );
   }
 
   dispose(): void {
     this.people?.dispose();
     this.scenery?.dispose();
+    this.meadow?.dispose();
+    this.materials?.dispose();
     this.renderer?.dispose();
     for (const d of this.world) d.instances.destroy();
     for (const d of [...this.houses, ...this.trees]) d.instances.destroy();

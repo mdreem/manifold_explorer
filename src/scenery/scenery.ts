@@ -1,10 +1,11 @@
 import type { Mat4 } from "../math/mat4";
+import type { Materials } from "../render/curved/materials";
 import type { CurvedRenderer, PassDrawer } from "../render/curved/renderer";
-import { type Viewpoint, mipChain } from "../render/curved/skinned";
+import type { Viewpoint } from "../render/curved/skinned";
 import { type TexturedMesh, TexturedPipeline, type Thing } from "../render/curved/textured";
 import type { Gpu, KnobDef } from "../shell/case";
 import { DEEP_FOOTING, HOUSES, houseMeshes } from "./house";
-import { LAYERS } from "./layers";
+import type { MaterialsLoader } from "./materials";
 import { SPECIES, TREE_DETAIL, leafShare, treeMeshes } from "./tree";
 
 /** What sets one tree or house apart from the others; it keeps this look for good. */
@@ -57,7 +58,6 @@ export function houseLook(i: number, rnd: () => number): Look {
   return { kind: "house", variant, tint: PAINTS[Math.floor(rnd() * paints)], scale: 1 };
 }
 
-const FILE = `${import.meta.env.BASE_URL}scenery/materials.webp`;
 const TREE_LIMITS = {
   limits: TREE_DETAIL.slice(1).map((d) => d.from),
   size: 8,
@@ -89,27 +89,12 @@ export class Scenery {
   static async load(
     gpu: Gpu,
     renderer: CurvedRenderer,
+    materials: Materials,
     footing: number,
     cancelled: () => boolean,
   ): Promise<Scenery | undefined> {
-    const response = await fetch(FILE);
-    if (!response.ok) throw new Error(`${FILE}: HTTP ${response.status}`);
-    const file = await response.blob();
-    const whole = await createImageBitmap(file, { premultiplyAlpha: "none" });
-    const size = whole.width;
-    if (whole.height !== size * LAYERS.length) throw new Error(`${FILE} does not match LAYERS`);
-    const mips = await Promise.all(
-      LAYERS.map(async (_, i) =>
-        mipChain(
-          await createImageBitmap(whole, 0, i * size, size, size, { premultiplyAlpha: "none" }),
-          Math.log2(size) - 1,
-        ),
-      ),
-    );
-    whole.close();
-    const pipeline = cancelled() ? undefined : new TexturedPipeline(gpu, renderer, mips);
-    for (const m of mips.flat()) m.close();
-    if (!pipeline) return undefined;
+    if (cancelled()) return undefined;
+    const pipeline = new TexturedPipeline(gpu, renderer, materials);
     const tree: TexturedMesh[] = [];
     const house: TexturedMesh[] = [];
     const build = [
@@ -158,10 +143,19 @@ export class SceneryLoader {
   private disposed = false;
 
   /** `footing`: how far houses reach into the ground (m); little where it can be seen from below. */
-  constructor(gpu: Gpu, renderer: CurvedRenderer, footing = DEEP_FOOTING) {
-    Scenery.load(gpu, renderer, footing, () => this.disposed).then(
-      (s) => (this.scenery = s),
-      (e: unknown) => console.error("Could not make the realistic trees and houses", e),
+  constructor(
+    gpu: Gpu,
+    renderer: CurvedRenderer,
+    materials: MaterialsLoader,
+    footing = DEEP_FOOTING,
+  ) {
+    materials.ready.then(
+      async (m) => {
+        const cancelled = () => this.disposed;
+        if (m) this.scenery = await Scenery.load(gpu, renderer, m, footing, cancelled);
+      },
+      // The loader has reported it.
+      () => {},
     );
   }
 

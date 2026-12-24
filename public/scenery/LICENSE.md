@@ -1,8 +1,8 @@
-# Trees and houses
+# Trees, houses and ground
 
 The shapes are made by the programs in `src/scenery/`; nothing here is a model.
 `materials.webp` is built by `scripts/scenery/build_materials.py`. The brick, plaster, boards,
-roofs, stone, timber, windows and doors in it are painted by that script. The leaves and bark
+roofs, stone, timber, windows, doors, grass and earth in it are painted by that script. The leaves and bark
 are photographs from [EZ-Tree](https://github.com/dgreenheck/ez-tree) 1.1.0, resized and
 recoloured, under this licence:
 
