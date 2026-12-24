@@ -4,7 +4,9 @@ import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Shape, type Ship, move, radius } from "../../wormhole/geometry";
 import { PARAMS_LENGTH, TABLE_STRIDE, packParams } from "../../wormhole/params";
+import { PlanetMaps } from "../../wormhole/planet";
 import { buildShader, viewShader } from "../../wormhole/shaders";
+import { BLUE_MARBLE } from "../../shell/credits";
 import type {
   Case,
   DiagramContext,
@@ -204,7 +206,9 @@ export class WormholeCase implements Case {
       "Compare the Ellis wormhole with the longer one built for Interstellar.",
       "Open the map (M) to see where you are on the embedding diagram.",
       "Under Observer boost, boost along −ℓ at 0.9 c: the other universe shrinks to a small disc ahead while your sky crowds forward and turns blue.",
+      "Fly round the planet to its night side: cities light up beyond the sunset.",
     ],
+    credits: [BLUE_MARBLE],
   };
 
   controls(): ControlSet {
@@ -221,6 +225,7 @@ export class WormholeCase implements Case {
   private viewGroup?: GPUBindGroup;
   private readonly data = new Float32Array(PARAMS_LENGTH);
   private lutBuffer?: GPUBuffer;
+  private maps?: PlanetMaps;
   private k: KnobValues = {};
   private ship!: Ship;
   private started = false;
@@ -250,6 +255,8 @@ export class WormholeCase implements Case {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     device.queue.writeBuffer(this.lutBuffer, 0, lut);
+    // Bound with the table, on the next frame.
+    this.maps = new PlanetMaps(device, () => (this.viewGroup = undefined));
     const module = device.createShaderModule({ label: "wormhole view", code: viewShader });
     this.viewPipeline = await device.createRenderPipelineAsync({
       label: "wormhole view",
@@ -273,14 +280,19 @@ export class WormholeCase implements Case {
         { binding: 1, resource: { buffer: this.table } },
       ],
     });
-    this.viewGroup = device.createBindGroup({
+    this.viewGroup = undefined;
+  }
+
+  private bindView(): GPUBindGroup {
+    return (this.viewGroup ??= this.gpu!.device.createBindGroup({
       layout: this.viewPipeline!.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: this.uniforms! } },
-        { binding: 1, resource: { buffer: this.table } },
+        { binding: 1, resource: { buffer: this.table! } },
         { binding: 2, resource: { buffer: this.lutBuffer! } },
+        ...this.maps!.entries(),
       ],
-    });
+    }));
   }
 
   private shape(): Shape {
@@ -469,6 +481,7 @@ export class WormholeCase implements Case {
     const k = this.k;
     const size = Math.round(k.table as number);
     this.ensureTable(size);
+    if (k.object === "planet") this.maps!.load();
     const fy = 1 / Math.tan(((k.fov as number) * Math.PI) / 360);
     packParams(this.data, {
       shape: this.shape(),
@@ -507,7 +520,7 @@ export class WormholeCase implements Case {
       timestampWrites: target.timestampWrites,
     });
     pass.setPipeline(this.viewPipeline);
-    pass.setBindGroup(0, this.viewGroup!);
+    pass.setBindGroup(0, this.bindView());
     pass.draw(3);
     pass.end();
   }
@@ -516,5 +529,6 @@ export class WormholeCase implements Case {
     this.uniforms?.destroy();
     this.table?.destroy();
     this.lutBuffer?.destroy();
+    this.maps?.dispose();
   }
 }
