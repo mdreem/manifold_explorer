@@ -2,12 +2,27 @@ import type { About } from "../../shell/controls";
 import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
 import { horosphere, horosphereCopies } from "../../ground/frame-ground";
 import { identity, multiply } from "../../math/mat4";
-import { type Vec4, vec4 } from "../../math/vec4";
+import { bumpsOf } from "../../ground/meadow";
+import { latticeWaves } from "../../ground/relief";
+import { Terrain, flatChart } from "../../ground/terrain";
+import { type Vec4, combine, vec4 } from "../../math/vec4";
 import { MeshBuilder, type MeshData } from "../../render/curved/mesh-data";
 import type { KnobDef, KnobValues } from "../../shell/case";
 import { MATERIAL_GRID } from "../s3-flight/scenes";
 import { scatterProps } from "./props";
 import { GroundWalkCase, type WorldSetup, walkKnobs } from "./walk-case";
+
+/** The point with flat coordinates (x, z) on the horosphere through e_w centred at ξ. */
+function horospherePoint(xi: Vec4, x: number, z: number): Vec4 {
+  const v2 = x * x + z * z;
+  return vec4(x + 0.5 * v2 * xi[0], 0.5 * v2 * xi[1], z + 0.5 * v2 * xi[2], 1 + 0.5 * v2 * xi[3]);
+}
+
+/** Up at a point q of that horosphere: towards ξ inside the horoball, away from it outside. */
+const horosphereUp =
+  (xi: Vec4) =>
+  (q: Vec4): Vec4 =>
+    combine(xi, xi[1], q, -xi[1]);
 
 /**
  * The square [−L/2, L/2]² of the horosphere centred at ξ, as a mesh: each vertex is
@@ -19,13 +34,7 @@ function horospherePatch(xi: Vec4, L: number, R: number, n = 64): MeshData {
     for (let j = 0; j <= n; j++) {
       const x = L * (i / n - 0.5),
         z = L * (j / n - 0.5);
-      const v2 = x * x + z * z;
-      const q = vec4(
-        x + 0.5 * v2 * xi[0],
-        0.5 * v2 * xi[1],
-        z + 0.5 * v2 * xi[2],
-        1 + 0.5 * v2 * xi[3],
-      );
+      const q = horospherePoint(xi, x, z);
       const nrm = vec4(xi[0] - q[0], xi[1] - q[1], xi[2] - q[2], xi[3] - q[3]);
       b.vertex(q, nrm, (x * R) / 96, (z * R) / 96);
     }
@@ -102,7 +111,7 @@ export class HorosphereCase extends GroundWalkCase {
   };
 
   protected setupKey(k: KnobValues): string {
-    return ["side", "R", "size", "reach"].map((x) => k[x]).join("|");
+    return ["side", "R", "size", "reach", "ground", "bumps"].map((x) => k[x]).join("|");
   }
 
   protected setup(k: KnobValues): WorldSetup {
@@ -117,7 +126,26 @@ export class HorosphereCase extends GroundWalkCase {
       return { g, brightness: Math.pow(0.9, Math.abs(a) + Math.abs(c)) };
     });
     copies.sort((a, b) => b.brightness - a.brightness);
-    const scattered = scatterProps(surface, identity(), R, (L * R) ** 2, 8);
+    const bumps = bumpsOf(k);
+    const coords = (p: Vec4): [number, number] => {
+      const D = p[3] - surface.xi[1] * p[1];
+      return [p[0] / D, p[2] / D];
+    };
+    const chart = flatChart({
+      space: surface.space,
+      unit: R,
+      size: L * R,
+      coords,
+      point: (x, z) => horospherePoint(surface.xi, x, z),
+      up: horosphereUp(surface.xi),
+      // The derivative of the point: the parabolics move along the horosphere at unit speed.
+      along: (x, z, dx, dz) => combine(vec4(dx, 0, dz, 0), 1, surface.xi, x * dx + z * dz),
+      images: (p) => surface.images(p),
+      waves: (band, count, rnd) => latticeWaves(L * R, band, count, rnd),
+    });
+    const scattered = scatterProps(surface, identity(), R, (L * R) ** 2, 8, (houses) =>
+      bumps === undefined ? undefined : new Terrain(chart, bumps, houses),
+    );
     const far = 2 * Math.asinh(0.75 * (n + 1) * L) + 2;
     return {
       surface,
@@ -125,22 +153,25 @@ export class HorosphereCase extends GroundWalkCase {
       copies: ({ view }) =>
         copies.map((c) => ({ m: multiply(view, c.g), brightness: c.brightness })),
       props: [
-        {
-          mesh: horospherePatch(surface.xi, L, R),
-          models: [identity()],
-          colours: [[0.33, 0.55, 0.3]],
-          material: MATERIAL_GRID,
-        },
+        ...(scattered.terrain
+          ? []
+          : [
+              {
+                mesh: horospherePatch(surface.xi, L, R),
+                models: [identity()],
+                colours: [[0.33, 0.55, 0.3]],
+                material: MATERIAL_GRID,
+              },
+            ]),
         ...scattered.props,
       ],
       planted: scattered.planted,
+      terrain: scattered.terrain,
+      shadows: scattered.shadows,
       lamp: { position: surface.xi, colour: [0.75, 0.7, 0.6] },
       maxDistance: far,
       wrapHeight: Infinity,
-      coords: (p) => {
-        const D = p[3] - surface.xi[1] * p[1];
-        return [p[0] / D, p[2] / D];
-      },
+      coords,
       size: L,
       diagramTitle: "The cusp torus from above (flat coordinates)",
       start: identity(),

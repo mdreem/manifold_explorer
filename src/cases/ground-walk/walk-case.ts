@@ -15,6 +15,9 @@ import {
 } from "../../character/character";
 import { FrameGround, type FramePose, type Surface } from "../../ground/frame-ground";
 import { METRES_PER_PHASE, type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
+import { GROUND_KNOBS, MeadowDrawer } from "../../ground/meadow";
+import type { Shadow, Terrain } from "../../ground/terrain";
+import { MaterialsLoader } from "../../scenery/materials";
 import { PEOPLE_KNOB, PeopleLoader, type PlayerMotion, easeWalk } from "../../people/people";
 import { type Planted, SCENERY_KNOB, SceneryLoader } from "../../scenery/scenery";
 import { type Mat4, determinant, identity, multiply, transformVec } from "../../math/mat4";
@@ -69,6 +72,10 @@ export interface WorldSetup {
   /** The copies to draw for a camera that sees `sight.view`, as view · g, with their brightness. */
   copies(sight: Omit<Sight, "distance">): readonly PlacedCopy[];
   readonly props: readonly Prop[];
+  /** The bumpy ground, unless the smooth one is among the props. */
+  readonly terrain?: Terrain;
+  /** What darkens that ground. */
+  readonly shadows: readonly Shadow[];
   /** Trees and houses, placed like the props. */
   readonly planted: readonly Planted[];
   readonly lamp?: { position: Vec4; colour: readonly [number, number, number] };
@@ -147,6 +154,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     },
     PEOPLE_KNOB,
     SCENERY_KNOB,
+    ...GROUND_KNOBS,
     {
       kind: "number",
       key: "walkSpeed",
@@ -272,7 +280,7 @@ export abstract class GroundWalkCase implements Case {
       this.playerHair.step(h, 0.6 * this.flightVel[2], 0.6 * this.flightVel[0], 0);
       // Touching the ground from above lands. Checked every step, so a fast dive cannot
       // pass through the floor between two frames.
-      const s = w.surface.settle(f);
+      const s = ground.settle(f);
       if (s.h <= 0 && s.h > -0.5 / R && this.flightVel[1] <= 0.5) landed = s;
     });
     this.flightFrame = space.reorthonormalize(f);
@@ -291,7 +299,11 @@ export abstract class GroundWalkCase implements Case {
   private ctx?: CaseContext;
   private renderer?: CurvedRenderer;
   private people?: PeopleLoader;
+  private materials?: MaterialsLoader;
   private scenery?: SceneryLoader;
+  private meadow?: MeadowDrawer;
+  /** How far the bumpy ground reaches from its middle (units). */
+  private groundRadius = 0;
   private world?: WorldSetup;
   private ground?: FrameGround;
   private key = "";
@@ -318,7 +330,9 @@ export abstract class GroundWalkCase implements Case {
     const gpu = ctx.gpu;
     this.renderer = new CurvedRenderer(gpu);
     this.people = new PeopleLoader(gpu, this.renderer);
-    this.scenery = new SceneryLoader(gpu, this.renderer, this.footing);
+    this.materials = new MaterialsLoader(gpu);
+    this.scenery = new SceneryLoader(gpu, this.renderer, this.materials, this.footing);
+    this.meadow = new MeadowDrawer(gpu, this.renderer, this.materials);
   }
 
   private rebuild(): void {
@@ -329,7 +343,11 @@ export abstract class GroundWalkCase implements Case {
     }
     const w = this.setup(this.k);
     this.world = w;
-    this.ground = new FrameGround(w.surface);
+    this.ground = new FrameGround(w.surface, w.terrain);
+    const groundMesh = w.terrain?.mesh();
+    this.groundRadius = groundMesh ? meshRadius(groundMesh, w.surface.space) : 0;
+    this.meadow!.setMesh(groundMesh);
+    if (w.terrain) this.meadow!.setLook(w.terrain, w.shadows);
     this.props = w.props.map((prop) => ({
       prop,
       radius: meshRadius(prop.mesh, w.surface.space),
@@ -599,7 +617,7 @@ export abstract class GroundWalkCase implements Case {
         ),
         space.translation(0, 0, dist / R),
       );
-      if (w.surface.settle(cam).h * R > 0.4 || dist < 0.6) return cam;
+      if (this.ground!.settle(cam).h * R > 0.4 || dist < 0.6) return cam;
       dist *= 0.8;
     }
     return body;
@@ -659,6 +677,12 @@ export abstract class GroundWalkCase implements Case {
         });
       p.instances.write(p.data, i);
     }
+
+    const seenGround = seenWithin(this.groundRadius);
+    const meadow = this.meadow!.set(
+      placed.filter((c) => seenGround(c.m)),
+      { space, unit: R, radius: this.groundRadius },
+    );
 
     const you = this.flying ? this.flightFrame : ground.bodyFrame(this.player);
     const people = this.people?.get(k.people);
@@ -727,12 +751,19 @@ export abstract class GroundWalkCase implements Case {
         curvature: space.curvature,
         maxDistance: w.maxDistance,
       },
-      [...props, ...this.pieces].map((d): DrawItem => ({
-        mesh: d.mesh,
-        instances: d.instances,
-      })),
+      [
+        ...meadow.items,
+        ...[...props, ...this.pieces].map((d): DrawItem => ({
+          mesh: d.mesh,
+          instances: d.instances,
+        })),
+      ],
       undefined,
-      [...(scenery ? [scenery.drawer] : []), ...(people ? this.people!.drawers : [])],
+      [
+        ...meadow.drawers,
+        ...(scenery ? [scenery.drawer] : []),
+        ...(people ? this.people!.drawers : []),
+      ],
     );
   }
 
@@ -795,6 +826,8 @@ export abstract class GroundWalkCase implements Case {
   dispose(): void {
     this.people?.dispose();
     this.scenery?.dispose();
+    this.meadow?.dispose();
+    this.materials?.dispose();
     this.renderer?.dispose();
   }
 }

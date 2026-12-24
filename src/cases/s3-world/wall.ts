@@ -1,5 +1,6 @@
 import type { Ground, Relative } from "../../ground/ground";
-import { type Mat4, fromColumns } from "../../math/mat4";
+import type { Terrain } from "../../ground/terrain";
+import { fromColumns } from "../../math/mat4";
 import { SPHERICAL } from "../../math/space";
 import * as S3 from "../../math/s3";
 import { cross3, scale, vec4 } from "../../math/vec4";
@@ -118,10 +119,24 @@ function randomUnit(rnd: () => number): Vec3 {
 /** The inner wall of the sphere of radius ρ about c = e_w, as a Ground for the shared walkers. */
 export class SphereWall implements Ground<WallPose> {
   readonly space = SPHERICAL;
-  constructor(readonly rho: number) {}
+  /** `terrain`: bumps on the wall. Poses stay on the smooth sphere; bodies do not. */
+  constructor(
+    readonly rho: number,
+    private readonly terrain?: Terrain,
+  ) {}
 
-  bodyFrame(p: WallPose): Mat4 {
-    return wallFrame(p, this.rho);
+  private rise({ u }: WallPose): number {
+    return this.terrain?.rise(vec4(u[0], u[1], u[2], 0)) ?? 0;
+  }
+
+  bodyFrame(p: WallPose): S3.S3Isometry {
+    return wallFrame({ ...p, h: p.h + this.rise(p) }, this.rho);
+  }
+
+  /** The pose under a body frame; its height is the one above the bumps. */
+  settle(m: S3.S3Isometry): WallPose {
+    const p = poseFromFrame(m, this.rho);
+    return { ...p, h: p.h - this.rise(p) };
   }
 
   walk(p: WallPose, forward: number, right: number): void {

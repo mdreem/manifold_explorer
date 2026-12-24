@@ -5,14 +5,15 @@ Usage: npm pack @dgreenheck/ez-tree@1.1.0, unpack it, then
 
 The file is a column of square pictures, one per layer of the texture array, in the order of
 LAYERS in src/scenery/layers.ts. Leaves and bark are photographs that come with ez-tree (MIT
-licence); every house material is painted here from noise and repeats without a seam.
+licence); every house material is painted here from noise and repeats without a seam. So are the
+grass and the earth, whose transparency holds a height: the higher one hides the other.
 """
 
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 OUT = Path(__file__).resolve().parents[2] / "public" / "scenery" / "materials.webp"
 SIZE = 512
@@ -227,9 +228,105 @@ def bark(file: Path, light: float = 1.0) -> Image.Image:
     return image.point(lambda x: min(255, int(x * light))).convert("RGBA")
 
 
+def blade(draw: ImageDraw.ImageDraw, foot, tip, bend: float, width: float, low, high, shifts=(0,), parts=5) -> None:
+    """A blade of grass from foot to tip (pixels), pointed; its colour runs from `low` to `high`."""
+    foot, tip, low, high = (np.array(x, float) for x in (foot, tip, low, high))
+    along = tip - foot
+    side = np.array([-along[1], along[0]])
+    t = np.linspace(0, 1, parts + 1)[:, None]
+    line = foot + t * along + bend * t * t * side
+    half = 0.5 * width * side / max(np.hypot(*side), 1e-9) * (1 - t**1.6)
+    for dx in shifts:
+        for dy in shifts:
+            at = line + (dx, dy)
+            if at.max() < 0 or (at.min(0) > N).any() or (at.max(0) < 0).any():
+                continue
+            for k in range(parts):
+                corners = [at[k] - half[k], at[k + 1] - half[k + 1], at[k + 1] + half[k + 1], at[k] + half[k]]
+                colour = low + (high - low) * (k + 0.5) / parts
+                draw.polygon([tuple(c) for c in corners], fill=tuple(int(c) for c in np.clip(colour, 0, 255)))
+
+
+def blade_colour() -> np.ndarray:
+    fresh, dry = rgb(98, 124, 52), rgb(158, 146, 92)
+    mixed = fresh + (dry - fresh) * (rng.random() ** 5 * 0.9)
+    return mixed * (0.86 + 0.28 * rng.random()) + rng.normal(0, 4, 3)
+
+
+def grass(blades: int = 42000) -> Image.Image:
+    """A meadow from above, 2 m wide. Transparency is height: 0.3 on the ground, 1 at the tips."""
+    ground = np.concatenate([shade(rgb(58, 62, 34), 1 + 0.12 * noise(40, 40)), np.full((N, N, 1), 78.0)], -1)
+    image = Image.fromarray(np.clip(ground, 0, 255).astype(np.uint8), "RGBA")
+    draw = ImageDraw.Draw(image)
+    thick = noise(7, 7)
+    for i in range(blades):
+        level = i / blades  # Later blades lie higher and get more light.
+        foot = rng.random(2) * N
+        lush = thick[int(foot[1]), int(foot[0])]
+        if rng.random() < 0.25 - 0.3 * lush:
+            continue
+        angle = 2 * np.pi * rng.random()
+        length = N / 2 * rng.uniform(0.035, 0.085)
+        tip = foot + length * np.array([np.cos(angle), np.sin(angle)])
+        light = 0.55 + 0.45 * level
+        colour = blade_colour() * light
+        height = 90 + 130 * level
+        blade(
+            draw, foot, tip, rng.normal(0, 0.25), rng.uniform(3, 5.5),
+            [*colour * 0.62, height - 10], [*colour * 1.12, height + 30], (-N, 0, N),
+        )  # fmt: skip
+    return image.resize((SIZE, SIZE), Image.BOX)
+
+
+def earth() -> Image.Image:
+    """Bare soil with small stones, 2 m wide; transparency is height, as for the grass."""
+    rough = 0.6 * noise(12, 12) + 0.5 * noise(45, 45) + 0.35 * noise(160, 160, 1)
+    colour = shade(rgb(126, 101, 74), 1 + 0.1 * rough)
+    height = 0.5 + 0.09 * rough
+    slope = np.roll(rough, 1, 0) - np.roll(rough, -1, 0)
+    colour = shade(colour, 1 - 0.55 * np.clip(slope, -0.4, 0.4))
+    for _ in range(420):
+        cx, cy = rng.random(2)
+        radius = 0.0025 + 0.011 * rng.random() ** 3
+        a, squeeze = 2 * np.pi * rng.random(), rng.uniform(0.6, 1)
+        dx, dy = (X - cx + 0.5) % 1 - 0.5, (Y - cy + 0.5) % 1 - 0.5
+        u, v = dx * np.cos(a) + dy * np.sin(a), (dy * np.cos(a) - dx * np.sin(a)) / squeeze
+        d = np.hypot(u, v) / radius
+        inside = smooth(1.05, 0.9, d)
+        shadow = 0.35 * smooth(1.5, 0.9, d)
+        stone_colour = rgb(150, 141, 126) * rng.uniform(0.75, 1.15)
+        lit = 0.8 + 0.3 * np.sqrt(np.clip(1 - d * d, 0, 1)) - 0.12 * np.clip((dx + dy) / radius, -1, 1)
+        colour = shade(colour, 1 - shadow) * (1 - inside[..., None]) + shade(stone_colour, lit) * inside[..., None]
+        height = height + inside * 0.25
+    picture = np.concatenate([colour, 255 * np.clip(height, 0.3, 1)[..., None]], -1)
+    return Image.fromarray(np.clip(picture, 0, 255).astype(np.uint8), "RGBA").resize((SIZE, SIZE), Image.BOX)
+
+
+def tuft() -> Image.Image:
+    """Grass from the side, to stand up from the meadow."""
+    image = Image.new("RGBA", (N, N))
+    draw = ImageDraw.Draw(image)
+    for i in range(190):
+        level = i / 190
+        middle = rng.normal(0, 1)
+        foot = np.array([N * (0.5 + 0.13 * np.clip(middle, -2.4, 2.4)), N * 1.01])
+        lean = 0.35 * middle + rng.normal(0, 0.35)
+        height = N * rng.uniform(0.35, 0.97) * (1 - 0.12 * abs(middle))
+        tip = [np.clip(foot[0] + 0.3 * height * lean, 0.03 * N, 0.97 * N), foot[1] - max(height, 0.2 * N)]
+        colour = blade_colour() * (0.7 + 0.3 * level)
+        blade(
+            draw, foot, tip, -0.16 * np.sign(lean) * rng.random(), rng.uniform(9, 17),
+            [*colour * 0.5, 255], [*colour * 1.15, 255], parts=16,
+        )  # fmt: skip
+    return cutout(image)
+
+
 def twig(file: Path, recolour=np.eye(3) * 1.1) -> Image.Image:
+    return cutout(Image.open(file).convert("RGBA"), recolour)
+
+
+def cutout(image: Image.Image, recolour=np.eye(3)) -> Image.Image:
     """A twig, its colours spread into the transparent part so that no rim shows when shrunk."""
-    image = Image.open(file).convert("RGBA")
     # Colour counts only where the leaf is: shrink premultiplied, then divide again.
     a = np.asarray(image, float)
     a[..., :3] = np.clip(a[..., :3] @ recolour.T, 0, 255)
@@ -269,6 +366,9 @@ def main() -> None:
         bark(barks / "pine_color_1k.jpg", 1.1),
         *(painted(f()) for f in (brick, plaster, planks, tiles, slate, stone, timber, window, door)),
     ]
+    # Lossy colours run a little into the next picture, so like lies next to like.
+    layers.insert(14, earth())
+    layers += [tuft(), grass()]
     column = Image.new("RGBA", (SIZE, SIZE * len(layers)))
     for i, image in enumerate(layers):
         column.paste(image, (0, i * SIZE))

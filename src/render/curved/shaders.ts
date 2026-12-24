@@ -1,5 +1,6 @@
 import { resolveIncludes } from "../../shell/wgsl/include";
 import curved from "./wgsl/curved.wgsl?raw";
+import ground from "./wgsl/ground.wgsl?raw";
 import lay from "./wgsl/lay.wgsl?raw";
 import scene from "./wgsl/scene.wgsl?raw";
 import skinned from "./wgsl/skinned.wgsl?raw";
@@ -16,3 +17,4 @@ export const curvedSnippets = {
 export const curvedShader = resolveIncludes(curved, curvedSnippets);
 export const skinnedShader = resolveIncludes(skinned, curvedSnippets);
 export const texturedShader = resolveIncludes(textured, curvedSnippets);
+export const groundShader = resolveIncludes(ground, curvedSnippets);

@@ -1,6 +1,7 @@
 import { TEXTURED_VERTEX_BYTES, type TexturedMeshData } from "./textured-mesh";
 import type { Mat4 } from "../../math/mat4";
 import type { Gpu } from "../../shell/case";
+import type { Materials } from "./materials";
 import type { CurvedRenderer, PassDrawer } from "./renderer";
 import { texturedShader } from "./shaders";
 import { type Viewpoint, apparentDistance } from "./skinned";
@@ -53,28 +54,15 @@ interface GpuTexturedMesh extends TexturedMesh {
 export class TexturedPipeline implements PassDrawer {
   private readonly pipeline: GPURenderPipeline;
   private readonly thingLayout: GPUBindGroupLayout;
-  private readonly materials: GPUBindGroup;
-  private readonly texture: GPUTexture;
   private readonly meshes: (GpuTexturedMesh & { destroy(): void })[] = [];
 
-  /** `mips` holds, for every layer, its picture at full size and halved again and again. */
   constructor(
     private readonly gpu: Gpu,
     renderer: CurvedRenderer,
-    mips: readonly (readonly ImageBitmap[])[],
+    private readonly materials: Materials,
   ) {
     const device = gpu.device;
     const module = device.createShaderModule({ label: "textured", code: texturedShader });
-    const materialLayout = device.createBindGroupLayout({
-      entries: [
-        {
-          binding: 0,
-          visibility: GPUShaderStage.FRAGMENT,
-          texture: { viewDimension: "2d-array" },
-        },
-        { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
-      ],
-    });
     this.thingLayout = device.createBindGroupLayout({
       entries: [
         { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } },
@@ -83,7 +71,7 @@ export class TexturedPipeline implements PassDrawer {
     this.pipeline = device.createRenderPipeline({
       label: "textured",
       layout: device.createPipelineLayout({
-        bindGroupLayouts: [renderer.frameLayout, materialLayout, this.thingLayout],
+        bindGroupLayouts: [renderer.frameLayout, materials.layout, this.thingLayout],
       }),
       vertex: {
         module,
@@ -105,42 +93,6 @@ export class TexturedPipeline implements PassDrawer {
       primitive: { topology: "triangle-list", cullMode: "none" },
       depthStencil: { format: gpu.depthFormat, depthWriteEnabled: true, depthCompare: "less" },
       multisample: { count: gpu.sampleCount, alphaToCoverageEnabled: gpu.sampleCount > 1 },
-    });
-    const [{ width, height }] = mips[0];
-    this.texture = device.createTexture({
-      size: [width, height, mips.length],
-      mipLevelCount: mips[0].length,
-      format: "rgba8unorm",
-      usage:
-        GPUTextureUsage.TEXTURE_BINDING |
-        GPUTextureUsage.COPY_DST |
-        GPUTextureUsage.RENDER_ATTACHMENT,
-    });
-    mips.forEach((chain, z) =>
-      chain.forEach((source, mipLevel) =>
-        device.queue.copyExternalImageToTexture(
-          { source },
-          { texture: this.texture, mipLevel, origin: [0, 0, z] },
-          [source.width, source.height],
-        ),
-      ),
-    );
-    this.materials = device.createBindGroup({
-      layout: materialLayout,
-      entries: [
-        { binding: 0, resource: this.texture.createView({ dimension: "2d-array" }) },
-        {
-          binding: 1,
-          resource: device.createSampler({
-            addressModeU: "repeat",
-            addressModeV: "repeat",
-            magFilter: "linear",
-            minFilter: "linear",
-            mipmapFilter: "linear",
-            maxAnisotropy: 4,
-          }),
-        },
-      ],
     });
   }
 
@@ -219,7 +171,7 @@ export class TexturedPipeline implements PassDrawer {
 
   draw(pass: GPURenderPassEncoder): void {
     pass.setPipeline(this.pipeline);
-    pass.setBindGroup(1, this.materials);
+    pass.setBindGroup(1, this.materials.bindGroup);
     for (const m of this.meshes) {
       if (m.counts.every((n) => n === 0)) continue;
       pass.setBindGroup(2, m.bindGroup);
@@ -238,6 +190,5 @@ export class TexturedPipeline implements PassDrawer {
   dispose(): void {
     for (const m of this.meshes) m.destroy();
     this.meshes.length = 0;
-    this.texture.destroy();
   }
 }
