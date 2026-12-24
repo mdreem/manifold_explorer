@@ -1,7 +1,7 @@
 import { prefs } from "./prefs";
 import type { CaseEntry, Highlight, Tour } from "./case";
 import { readingTime } from "./tour-run";
-import { EZ_TREE, ROCKETBOX, creditLine } from "./credits";
+import { BLUE_MARBLE, EZ_TREE, ROCKETBOX, creditLine } from "./credits";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -194,7 +194,7 @@ export class Gallery {
       }
       box.append(grid);
     }
-    if (!pick) box.append(creditLine([ROCKETBOX, EZ_TREE]));
+    if (!pick) box.append(creditLine([ROCKETBOX, EZ_TREE, BLUE_MARBLE]));
     this.root.replaceChildren(box);
     this.root.hidden = false;
     this.root.scrollTop = 0;

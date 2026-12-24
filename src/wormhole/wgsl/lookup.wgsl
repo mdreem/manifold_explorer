@@ -42,45 +42,63 @@ fn pass_by(alpha: f32, i: u32) -> vec4f {
   return mix(table[3u * i0 + i], table[3u * i0 + 3u + i], f);
 }
 
+// A straight line past the object, in units of its radius R and about its centre: its closest
+// point q, its unit direction w away from the camera, and where the camera is along it, from q.
+struct Line {
+  q: vec3f,
+  w: vec3f,
+  start: f32,
+};
+
 // The object: a small planet of radius R centred on the shell ℓ = ℓ_obj in direction m. `ray`
 // is one pass of the ray by that shell, a straight line in the unrolled cone (see `cone` and
-// `straighten`), hit here against a ball. Returns the outward normal where it hits and 1 in w,
-// or 0 in w on a miss.
-fn strike(ray: vec4f, n: vec3f, t: vec3f) -> vec4f {
+// `straighten`). Returns that line as the object sees it.
+fn line_past(ray: vec4f, n: vec3f, t: vec3f) -> Line {
   let m = P.obj.xyz;
-  let big = P.obj.w;
   let k = cone();
   // The planet's centre: its height above the ray's plane, and its angle φ in that plane, on
   // the same turn about the centre as the ray.
   let axis = cross(n, t);
   let lift = dot(m, axis);
   let r = k.x * k.y;
-  let height = r * lift;
-  if (abs(height) > big) {
-    return vec4f(0.0);
-  }
   var turn = ray.x - atan2(dot(m, t), dot(m, n));
   turn -= 2.0 * PI * round(turn / (2.0 * PI));
   // On the far side of the centre the line would reach the planet through the throat: it does not.
   if (abs(k.x * turn) > 0.5 * PI) {
-    return vec4f(0.0);
+    return Line(vec3f(1e6, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), 0.0);
   }
   // In the plane, x is the direction from the apex to the planet and y that of increasing φ.
   let heading = ray.y - k.x * (ray.x - turn);
   let w = vec2f(cos(heading), sin(heading));
-  let centre = vec2f(k.y - r * (1.0 - sqrt(1.0 - lift * lift)), 0.0);
+  let centre = vec2f(k.y - r * (1.0 - sqrt(max(1.0 - lift * lift, 0.0))), 0.0);
   let foot = ray.z * vec2f(w.y, -w.x) - centre;
   let along = dot(foot, w);
-  let d2 = dot(foot, foot) - along * along + height * height;
-  if (d2 > big * big) {
+  let q = foot - along * w;
+  let radial = normalize(m - lift * axis);
+  let side = cross(axis, radial);
+  return Line(
+    (q.x * radial + q.y * side - r * lift * axis) / P.obj.w,
+    w.x * radial + w.y * side,
+    (ray.w + along) / P.obj.w,
+  );
+}
+
+// Where along the line it enters the ball, or 1e6 if it misses it or enters behind the camera.
+fn entry_to(line: Line) -> f32 {
+  let d2 = dot(line.q, line.q);
+  if (d2 > 1.0) {
+    return 1e6;
+  }
+  let s = -sqrt(1.0 - d2);
+  return select(1e6, s, s >= line.start);
+}
+
+// The outward normal where a pass of the ray hits the object and 1 in w, or 0 in w on a miss.
+fn strike(ray: vec4f, n: vec3f, t: vec3f) -> vec4f {
+  let line = line_past(ray, n, t);
+  let s = entry_to(line);
+  if (s == 1e6) {
     return vec4f(0.0);
   }
-  let s = -along - sqrt(big * big - d2);
-  if (s < ray.w) {
-    return vec4f(0.0);  // behind the camera
-  }
-  let at = (foot + s * w) / big;
-  let radial = normalize(m - lift * axis);
-  let nrm = at.x * radial + at.y * cross(axis, radial) - (height / big) * axis;
-  return vec4f(nrm, 1.0);
+  return vec4f(line.q + s * line.w, 1.0);
 }

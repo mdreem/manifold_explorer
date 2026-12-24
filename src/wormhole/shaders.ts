@@ -3,11 +3,13 @@ import { resolveIncludes } from "../shell/wgsl/include";
 import build from "./wgsl/build.wgsl?raw";
 import common from "./wgsl/common.wgsl?raw";
 import lookup from "./wgsl/lookup.wgsl?raw";
+import planet from "./wgsl/planet.wgsl?raw";
 import view from "./wgsl/view.wgsl?raw";
 
 export const snippets = {
   "wormhole/common": common,
   "wormhole/lookup": lookup,
+  "wormhole/planet": planet,
   ...lightSnippets,
 } as const;
 

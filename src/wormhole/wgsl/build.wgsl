@@ -32,13 +32,14 @@ fn build(@builtin(global_invocation_id) id: vec3u) {
   let far = P.trace.z;
   let steps = i32(P.trace.y);
   let watch = P.obj.w > 0.0;
+  let reach = AIR_TOP * P.obj.w;
   let lo = P.look.z;
   var out = vec2f(0.0, 0.0);
   var hits = 0u;
   var pass1 = vec4f(0.0);
   var pass2 = vec4f(0.0);
   var run = 0.0;
-  if (watch && abs(y.x - lo) < P.obj.w && (y.x - lo) * cos(y.z) >= 0.0) {
+  if (watch && abs(y.x - lo) < reach && (y.x - lo) * cos(y.z) >= 0.0) {
     // Starts next to the shell, heading away from it.
     pass1 = straighten(y, 0.0);
     hits = 1u;
@@ -81,7 +82,7 @@ fn build(@builtin(global_invocation_id) id: vec3u) {
         let f = before / (before - after);
         at = straighten(mix(prev, y, f), run - (1.0 - f) * h);
         passed = true;
-      } else if (abs(after) < P.obj.w && before * c < 0.0 && after * cos(y.z) >= 0.0) {
+      } else if (abs(after) < reach && before * c < 0.0 && after * cos(y.z) >= 0.0) {
         // Turned back just short of it.
         at = straighten(y, run);
         passed = true;

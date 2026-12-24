@@ -252,6 +252,10 @@ hole, or a compact star, with a thin accretion disc and a starry sky, all bent b
   direction. Each frame, a compute pass traces one ray per entry of a table over α (2048 by
   default); the full-screen pass looks each pixel's α up and rotates the result into place. The
   cost no longer grows with the resolution.
+- **The planet** (`src/wormhole/wgsl/planet.wgsl`) is the Earth, from NASA maps in
+  `public/planet`: colour, height, water, clouds and lights at night. Noise adds detail finer than
+  the maps from close up, faded out before it is smaller than a pixel. The air scatters sunlight
+  once (Rayleigh), and its height is three times the real one, so that a small planet shows it.
 - **Checks.** The tests verify r′ against finite differences, the conserved impact parameter
   b = r sin α, that the Ellis throat lets through exactly the rays with b < ρ, the weak-field
   bending πρ²/4b², and that the ship's transport keeps b.

@@ -22,6 +22,8 @@ struct Params {
 @group(0) @binding(0) var<uniform> P: Params;
 
 const PI = 3.14159265;
+// Where the object's air ends, in units of its radius.
+const AIR_TOP = 1.025;
 
 // r(ℓ) and dr/dℓ.
 fn radius(l: f32) -> vec2f {

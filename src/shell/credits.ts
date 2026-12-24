@@ -20,6 +20,13 @@ export const EZ_TREE: Credit = {
   terms: "© 2024 Daniel Greenheck, MIT licence",
 };
 
+export const BLUE_MARBLE: Credit = {
+  what: "Planet maps",
+  name: "NASA Blue Marble",
+  url: "https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/",
+  terms: "NASA Earth Observatory, public domain; prepared by three-globe",
+};
+
 /** "People: Microsoft Rocketbox (© …)", with the name linked. */
 export function creditLine(credits: readonly Credit[]): HTMLElement {
   const p = document.createElement("p");
