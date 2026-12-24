@@ -5,7 +5,7 @@ import { type TexturedMesh, TexturedPipeline, type Thing } from "../render/curve
 import type { Gpu, KnobDef } from "../shell/case";
 import { DEEP_FOOTING, HOUSES, houseMeshes } from "./house";
 import { LAYERS } from "./layers";
-import { SPECIES, treeMeshes } from "./tree";
+import { SPECIES, TREE_DETAIL, leafShare, treeMeshes } from "./tree";
 
 /** What sets one tree or house apart from the others; it keeps this look for good. */
 export interface Look {
@@ -58,7 +58,11 @@ export function houseLook(i: number, rnd: () => number): Look {
 }
 
 const FILE = `${import.meta.env.BASE_URL}scenery/materials.webp`;
-const TREE_LIMITS = { limits: [9, 26], size: 8 };
+const TREE_LIMITS = {
+  limits: TREE_DETAIL.slice(1).map((d) => d.from),
+  size: 8,
+  keep: leafShare,
+};
 const HOUSE_LIMITS = { limits: [28], size: 7 };
 
 /** Lets the browser draw a frame between two pieces of work. */

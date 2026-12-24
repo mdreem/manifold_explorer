@@ -20,7 +20,7 @@ import {
  *    Conifers follow a rule instead: one straight stem with whorls of branches.
  * 2. thickness, from the tips down, by the pipe model: rᵉ = Σ (children's r)ᵉ.
  * 3. a mesh: a tube along every branch, and small cards with a photographed twig on the thin
- *    ones. Far trees get fewer, larger cards and only the thick branches.
+ *    ones. Far trees get only the thick branches and fewer, larger cards.
  */
 
 export interface TreeNode {
@@ -266,22 +266,31 @@ function branches(nodes: readonly TreeNode[], radii: readonly number[]): number[
 
 /** How much of a tree is drawn from far away. */
 export interface TreeDetail {
+  /** Apparent distance from which on it is used (m). */
+  readonly from: number;
   /** Branches thinner than this at their base are left out (m). */
   readonly minRadius: number;
   readonly sides: number;
   /** Every how many nodes a ring. */
   readonly stride: number;
-  /** One card in this many is drawn, larger. */
-  readonly thin: number;
-  /** Two crossed cards instead of one. */
-  readonly crossed: boolean;
 }
 
 export const TREE_DETAIL: readonly TreeDetail[] = [
-  { minRadius: 0.011, sides: 9, stride: 2, thin: 1, crossed: true },
-  { minRadius: 0.025, sides: 5, stride: 4, thin: 2.4, crossed: true },
-  { minRadius: 0.06, sides: 3, stride: 8, thin: 4.5, crossed: false },
+  { from: 0, minRadius: 0.011, sides: 9, stride: 2 },
+  { from: 16, minRadius: 0.02, sides: 5, stride: 3 },
+  { from: 36, minRadius: 0.04, sides: 4, stride: 6 },
 ];
+
+/** A card shrinks away while its rank is between the share drawn and this many times it. */
+const PRUNE_MARGIN = 1.15;
+
+/**
+ * Share of a tree's leaf cards drawn at an apparent distance (m). It falls without a step, and
+ * each card has a fixed rank, so the crown keeps its shape as you come nearer.
+ */
+export function leafShare(metres: number): number {
+  return Math.max(0.12, Math.min(1, (9 / metres) ** 1.2));
+}
 
 export function treeMeshes(s: Species, seed: number): TexturedMeshData[] {
   const nodes = growSkeleton(s, seed);
@@ -290,7 +299,7 @@ export function treeMeshes(s: Species, seed: number): TexturedMeshData[] {
   return TREE_DETAIL.map((detail) => {
     const b = new TexturedMeshBuilder();
     for (const line of lines) tube(b, s, nodes, radii, line, detail);
-    leaves(b, s, nodes, radii, detail, seeded(seed + 1));
+    leaves(b, s, nodes, radii, PRUNE_MARGIN * leafShare(detail.from), seeded(seed + 1));
     return b.build();
   });
 }
@@ -361,28 +370,28 @@ function leaves(
   s: Species,
   nodes: readonly TreeNode[],
   radii: readonly number[],
-  detail: TreeDetail,
+  /** Cards of a higher rank are left out: they have no size at this distance. */
+  maxRank: number,
   rnd: () => number,
 ): void {
   const { crown } = s;
   const centre: P3 = [0, crown.bottom + 0.4 * (crown.top - crown.bottom), 0];
-  // Fewer cards grow so that together they still cover most of the same area.
-  const grow = detail.thin ** 0.42 * (detail.crossed ? 1 : 1.25);
   let due = 0;
   nodes.forEach((node, i) => {
     if (node.parent < 0 || radii[i] > 2.6 * s.tip || node.p[1] < crown.bottom - 0.3) return;
     const along = unit(add(node.p, nodes[node.parent].p, -1));
-    due += s.cardsPerNode / detail.thin;
+    due += s.cardsPerNode;
     for (; due >= 1; due--) {
       const out = s.conifer ? unit([node.p[0], 0.25, node.p[2]]) : unit(add(node.p, centre, -1));
       let up = add(add(along, out, 0.5), direction(rnd), s.conifer ? 0.45 : 0.8);
       up = unit(add(unit(up), [0, -1, 0], s.droop));
       const turn = direction(rnd);
       const flat = unit(cross(up, Math.abs(dot(turn, up)) > 0.95 ? [1, 0, 0] : turn));
-      const size = s.card * grow * (0.75 + 0.5 * rnd());
+      const size = s.card * (0.75 + 0.5 * rnd());
       const p = mix(nodes[node.parent].p, node.p, rnd());
       const shade = Math.min(1, 0.58 + 0.45 * openness(crown, p)) * (0.88 + 0.12 * rnd());
-      const card = (across: P3): void => {
+      const card = (across: P3, rank: number): void => {
+        if (rank > maxRank) return;
         // Lit as part of the crown's round surface, not as single flat cards.
         const face = cross(across, up);
         const facing = dot(face, out) < 0 ? add([0, 0, 0], face, -1) : face;
@@ -395,13 +404,15 @@ function leaves(
             0.01 + 0.98 * x,
             0.99 - 0.98 * y,
             surface,
+            { rank, root: p },
           );
         const [c0, c1, c2, c3] = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
         b.triangle(c0, c1, c2);
         b.triangle(c0, c2, c3);
       };
-      card(flat);
-      if (detail.crossed) card(cross(up, flat));
+      // Every level draws the same random numbers, so its cards are the same ones.
+      card(flat, rnd());
+      card(cross(up, flat), rnd());
     }
   });
 }

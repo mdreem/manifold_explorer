@@ -64,24 +64,24 @@ export interface Viewpoint {
 export const LOD_METRES = [10, 30] as const;
 
 /**
- * The level of detail for a figure (or a thing `size` metres large, with its own limits) standing
- * at `frame`, or −1 if it is behind the camera.
+ * How far away something `size` metres large that stands at `frame` would look as small in flat
+ * space (m), or undefined if it is behind the camera.
  */
-export function levelOfDetail(
-  frame: Mat4,
-  v: Viewpoint,
-  limits: readonly number[] = LOD_METRES,
-  size = 2.5,
-): number {
+export function apparentDistance(frame: Mat4, v: Viewpoint, size: number): number | undefined {
   const m = v.view;
   const at = (r: number): number =>
     m[r] * frame[12] + m[r + 4] * frame[13] + m[r + 8] * frame[14] + m[r + 12] * frame[15];
   const [x, y, z] = [at(0), at(1), at(2)];
   // Behind the camera, by more than its size. In S³ light comes round from there.
-  if (v.curvature < 1 && z * v.unit > size) return -1;
+  if (v.curvature < 1 && z * v.unit > size) return undefined;
   // |xyz| is sin d, d or sinh d: in every space, apparent size goes as 1 over it.
-  const metres = Math.hypot(x, y, z) * v.unit;
-  return limits.filter((limit) => metres > limit).length;
+  return Math.hypot(x, y, z) * v.unit;
+}
+
+/** The level of detail for a figure standing at `frame`, or −1 if it is behind the camera. */
+export function levelOfDetail(frame: Mat4, v: Viewpoint): number {
+  const metres = apparentDistance(frame, v, 2.5);
+  return metres === undefined ? -1 : LOD_METRES.filter((limit) => metres > limit).length;
 }
 
 /**
