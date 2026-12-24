@@ -3,9 +3,9 @@ import type { Mat4 } from "../../math/mat4";
 import type { Gpu } from "../../shell/case";
 import type { CurvedRenderer, PassDrawer } from "./renderer";
 import { texturedShader } from "./shaders";
-import { type Viewpoint, levelOfDetail } from "./skinned";
+import { type Viewpoint, apparentDistance } from "./skinned";
 
-/** Model matrix (16), tint and brightness (4), scale (4, three unused). */
+/** Model matrix (16), tint and brightness (4), scale and share of leaves (4, two unused). */
 const FLOATS_PER_THING = 24;
 
 /** One tree or house: where it stands and what sets it apart from others of its kind. */
@@ -19,10 +19,12 @@ export interface Thing {
 
 /** When to draw less of a kind of thing, and when none of it. */
 export interface Detail {
-  /** Metres from which on the next level of detail is used, as for `levelOfDetail`. */
+  /** Apparent distances (m) from which on the next level of detail is used. */
   readonly limits: readonly number[];
   /** Nothing of it is further than this from its foot (m). */
   readonly size: number;
+  /** Share of the prunable cards to draw at an apparent distance (m); all by default. */
+  keep?(metres: number): number;
 }
 
 /** One kind of thing on the GPU, with its instances of this frame. */
@@ -94,6 +96,7 @@ export class TexturedPipeline implements PassDrawer {
               { shaderLocation: 1, offset: 12, format: "snorm8x4" },
               { shaderLocation: 2, offset: 16, format: "float32x2" },
               { shaderLocation: 3, offset: 24, format: "uint8x4" },
+              { shaderLocation: 4, offset: 28, format: "float32x3" },
             ],
           },
         ],
@@ -180,21 +183,24 @@ export class TexturedPipeline implements PassDrawer {
         return bindGroup;
       },
       setThings: (things: readonly Thing[], from: Viewpoint): void => {
-        const byLevel: Thing[][] = levels.map(() => []);
+        const byLevel: { thing: Thing; keep: number }[][] = levels.map(() => []);
         for (const t of things) {
-          const level = levelOfDetail(t.frame, from, detail.limits, detail.size * t.scale);
-          if (level >= 0) byLevel[Math.min(level, levels.length - 1)].push(t);
+          const metres = apparentDistance(t.frame, from, detail.size * t.scale);
+          if (metres === undefined) continue;
+          const level = detail.limits.filter((limit) => metres > limit).length;
+          byLevel[level].push({ thing: t, keep: detail.keep?.(metres) ?? 1 });
         }
         byLevel.forEach((ts, level) => (counts[level] = ts.length));
         const count = counts.reduce((a, b) => a + b, 0);
         if (count * FLOATS_PER_THING > data.length) reserve(2 * count);
         let at = 0;
         for (const ts of byLevel)
-          for (const t of ts) {
+          for (const { thing: t, keep } of ts) {
             data.set(t.frame, at);
             data.set(t.tint, at + 16);
             data[at + 19] = t.brightness ?? 1;
             data[at + 20] = t.scale;
+            data[at + 21] = keep;
             at += FLOATS_PER_THING;
           }
         if (at > 0) device.queue.writeBuffer(storage!, 0, data, 0, at);

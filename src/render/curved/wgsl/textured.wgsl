@@ -7,8 +7,11 @@
 struct Thing {
   model: mat4x4f, // object -> world, an isometry of the space
   tint: vec4f,    // rgb, brightness
-  size: vec4f,    // scale, unused
+  size: vec4f,    // scale, share of the prunable cards that are drawn, unused
 };
+
+// The same as in src/scenery/tree.ts.
+const PRUNE_MARGIN = 1.15;
 
 @group(1) @binding(0) var materials: texture_2d_array<f32>;
 @group(1) @binding(1) var materials_sampler: sampler;
@@ -18,7 +21,8 @@ struct VsIn {
   @location(0) pos: vec3f,
   @location(1) normal: vec4f,
   @location(2) uv: vec2f,
-  @location(3) surface: vec4u, // layer, shade, tint
+  @location(3) surface: vec4u, // layer, shade, tint, rank
+  @location(4) root: vec3f,
 };
 
 struct VsOut {
@@ -31,15 +35,24 @@ struct VsOut {
   @location(5) color: vec3f,
 };
 
+// Stochastic pruning (Cook, Halstead, Planck and Ryu 2007): far away only the cards of low rank
+// are drawn, and they grow so that together they cover the same area. A card shrinks away before
+// it is left out, so nothing jumps when you come nearer.
+fn pruned(pos: vec3f, root: vec3f, rank: f32, keep: f32) -> vec3f {
+  let size = (1.0 - smoothstep(keep, PRUNE_MARGIN * keep, rank)) / sqrt(keep);
+  return root + (pos - root) * size;
+}
+
 @vertex
 fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   let thing = things[ii];
   let k = frame.geom.x;
-  let laid = lay(v.pos * thing.size.x / frame.proj.z, normalize(v.normal.xyz), k);
+  let surface = vec4f(v.surface) / 255.0;
+  let pos = pruned(v.pos, v.root, surface.w, thing.size.y);
+  let laid = lay(pos * thing.size.x / frame.proj.z, normalize(v.normal.xyz), k);
   let p = frame.view * (thing.model * laid.point);
   let q = pass_info.sign * p;
   let chi = distance_from_camera(q, k) + pass_info.offset;
-  let surface = vec4f(v.surface) / 255.0;
   var out: VsOut;
   out.clip = project(q, frame.proj.x, frame.proj.y, chi * frame.geom.y);
   out.p = p;
