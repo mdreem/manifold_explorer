@@ -84,6 +84,9 @@ interface PieceDraw {
  */
 /** Default trees per 1000 m² of wall (one per 25 m², as before the knob). */
 export const TREE_DENSITY = 40;
+/** Default houses per 1000 m² of wall, and the most there are, whatever the world's size. */
+export const HOUSE_DENSITY = 4;
+export const MAX_HOUSES = 40;
 /** Upper bound on tree instances, whatever the density and world size. */
 export const MAX_TREES = 2000;
 
@@ -95,6 +98,11 @@ export function wallArea(R: number, rho: number): number {
 /** How many trees to plant for a wall area (m²) and a density (per 1000 m²). */
 export function treeCount(area: number, density: number): number {
   return Math.max(0, Math.min(MAX_TREES, Math.floor((area * density) / 1000)));
+}
+
+/** How many houses to build for a wall area (m²) and a density (per 1000 m²). */
+export function houseCount(area: number, density: number): number {
+  return Math.ceil(Math.max(0, Math.min(MAX_HOUSES, (area * density) / 1000)));
 }
 
 /**
@@ -182,6 +190,17 @@ export class S3WorldCase implements Case {
       max: 200,
       step: 1,
       default: TREE_DENSITY,
+    },
+    {
+      kind: "number",
+      key: "houses",
+      basic: true,
+      hint: "Houses per 1000 m² of ground, 40 at most. At 0 the view is open.",
+      label: "Houses (per 1000 m²)",
+      min: 0,
+      max: 10,
+      step: 0.5,
+      default: HOUSE_DENSITY,
     },
     {
       kind: "number",
@@ -324,7 +343,7 @@ export class S3WorldCase implements Case {
     this.scenery = new SceneryLoader(gpu, this.renderer);
   }
 
-  private rebuild(R: number, rho: number): void {
+  private rebuild(R: number, rho: number, houseDensity: number): void {
     const r = this.renderer!;
     for (const d of [...this.world, ...this.houses]) {
       r.destroyMesh(d.mesh);
@@ -361,7 +380,7 @@ export class S3WorldCase implements Case {
     const roofs = new InstanceWriter();
     const start = wallFrame({ u: [0, 0, 1], t: [1, 0, 0], h: 0 }, rho);
     const plot = { place, distance: distanceIn(R) };
-    this.housed = plantHouses(Math.ceil(Math.min(40, area / 250)), plot, start, seeded(21));
+    this.housed = plantHouses(houseCount(area, houseDensity), plot, start, seeded(21));
     for (const { frame: f } of this.housed) {
       walls.push(f, hsv(0.08 + 0.05 * rnd(), 0.25, 0.85), MATERIAL_LIT);
       roofs.push(f, hsv(0.02 * rnd(), 0.6, 0.55), MATERIAL_LIT);
@@ -500,9 +519,10 @@ export class S3WorldCase implements Case {
     this.k = k;
     const R = k.R as number;
     const rho = (k.rho as number) * Math.PI;
-    const key = `${R}|${rho}`;
+    const houseDensity = (k.houses as number | undefined) ?? HOUSE_DENSITY;
+    const key = `${R}|${rho}|${houseDensity}`;
     if (key !== this.meshKey) {
-      this.rebuild(R, rho);
+      this.rebuild(R, rho, houseDensity);
       this.meshKey = key;
     }
     const density = (k.trees as number | undefined) ?? TREE_DENSITY;

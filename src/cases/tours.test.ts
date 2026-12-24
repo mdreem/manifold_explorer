@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { cases, highlights } from "./index";
+import { decodePose } from "../shell/url-state";
+import { cases } from "./index";
 import { tours } from "./tours";
+import { views } from "./views";
 
-describe("tours and gallery highlights", () => {
+describe("tours and starting views", () => {
   it("only name worlds and knobs that exist, with valid values", async () => {
     const links = [
       ...tours.map((t) => ({ caseId: t.caseId, params: t.params ?? {}, steps: t.steps })),
-      ...highlights.map((h) => ({ caseId: h.caseId, params: h.params, steps: [] })),
+      ...views.map((h) => ({ caseId: h.caseId, params: h.params, steps: [] })),
     ];
     for (const l of links) {
       const entry = cases.find((c) => c.id === l.caseId);
@@ -14,9 +16,18 @@ describe("tours and gallery highlights", () => {
       const c = await entry!.create();
       const keys = new Set(c.knobs.map((k) => k.key));
       for (const [k, v] of Object.entries(l.params)) {
+        if (k === "at") {
+          // Written for the current layout, so the world will not refuse it.
+          expect(decodePose(v, c.poseVersion ?? 0), `${l.caseId}.at`).toBeDefined();
+          continue;
+        }
         expect(keys.has(k), `${l.caseId}.${k}`).toBe(true);
         const def = c.knobs.find((d) => d.key === k)!;
         if (def.kind === "select") expect(Object.values(def.options)).toContain(v);
+        if (def.kind === "number") {
+          expect(Number(v), k).toBeGreaterThanOrEqual(def.min);
+          expect(Number(v), k).toBeLessThanOrEqual(def.max);
+        }
       }
       for (const s of l.steps) {
         for (const k of Object.keys(s.knobs ?? {}))
@@ -32,5 +43,13 @@ describe("tours and gallery highlights", () => {
         if (s.move && !s.until) expect(s.seconds, s.caption).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("have a picture each, and a title that is unique in its world", () => {
+    const pictures = Object.keys(import.meta.glob("../../public/thumbs/*.jpg"));
+    for (const v of views)
+      expect(pictures, v.title).toContain(`../../public/thumbs/${v.thumb ?? v.caseId}.jpg`);
+    const names = views.map((v) => `${v.caseId}/${v.title}`);
+    expect(new Set(names).size).toBe(names.length);
   });
 });

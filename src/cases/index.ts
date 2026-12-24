@@ -1,4 +1,4 @@
-import type { CaseEntry, Highlight } from "../shell/case";
+import type { CaseEntry } from "../shell/case";
 
 /**
  * Every case the shell can switch to. The first one is the default. Each is loaded on first
@@ -124,38 +124,5 @@ export const cases: readonly CaseEntry[] = [
     mode: "fly",
     create: async () => new (await import("./test/test-case")).TestCase(),
     dev: true,
-  },
-];
-
-/** Extra gallery tiles: worlds opened with a notable scene or space selected. */
-export const highlights: readonly Highlight[] = [
-  {
-    caseId: "closed",
-    title: "Seifert–Weber space",
-    blurb:
-      "A hyperbolic dodecahedron, opposite faces glued after a 3/10 turn; copies shrink fast with distance.",
-    params: { space: "seifert-weber" },
-    thumb: "hl-seifert-weber",
-  },
-  {
-    caseId: "torus-floor",
-    title: "Klein-bottle floor",
-    blurb: "Walk far enough and you come back as your mirror image.",
-    params: { space: "mirror-flip" },
-    thumb: "hl-mirror-flip",
-  },
-  {
-    caseId: "black-hole",
-    title: "Spinning black hole",
-    blurb: "A fast Kerr hole: the shadow flattens on the side spinning towards you.",
-    params: { spin: "0.9" },
-    thumb: "hl-spin",
-  },
-  {
-    caseId: "thurston",
-    title: "Sol",
-    blurb: "One direction stretches while another squeezes: the strangest of the eight geometries.",
-    params: { geom: "sol" },
-    thumb: "hl-sol",
   },
 ];

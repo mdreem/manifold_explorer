@@ -1,4 +1,4 @@
-import type { Case, CaseEntry, Highlight, KnobValues, RenderTarget, Tour } from "./case";
+import type { Case, CaseEntry, KnobValues, RenderTarget, StartView, Tour } from "./case";
 import { isBenchmarkable, isMapped, isPosable, isResettable, RENDER_SCALE_KEY } from "./case";
 import { arbitrate } from "./arbitrate";
 import { loadKeyboardLayout, type Trigger } from "./bindings";
@@ -48,7 +48,7 @@ type Intent =
   | "boot"
   /** Picked in the panel's world list: keep the knobs the viewer had there. */
   | "panel"
-  /** A gallery tile: its knobs plus the presets they imply. */
+  /** A gallery tile or starting view: its knobs plus the presets they imply. */
   | "tile"
   /** A link pasted while the app runs. */
   | "link"
@@ -117,7 +117,7 @@ export class App {
   constructor(
     private readonly gpu: GpuSurface,
     private readonly cases: readonly CaseEntry[],
-    highlights: readonly Highlight[],
+    private readonly views: readonly StartView[],
     tours: readonly Tour[],
     private readonly ui: {
       canvas: HTMLCanvasElement;
@@ -147,7 +147,7 @@ export class App {
     this.gallery = new Gallery(
       ui.gallery,
       cases,
-      highlights,
+      views,
       (id, p) => this.openTile(id, p),
       tours,
       (t) => void this.startTour(t),
@@ -383,12 +383,19 @@ export class App {
     this.attract = false;
     const r = this.running;
     if (r && r.entry.id === id && Object.keys(tileParams).length === 0) return;
-    void this.switchTo(id, "tile", new URLSearchParams(tileParams));
+    this.openView(id, tileParams);
+  }
+
+  /** Starts a world from a view, also when that world is already running. */
+  private openView(id: string, params: Record<string, string>): void {
+    this.attract = false;
+    void this.switchTo(id, "tile", new URLSearchParams(params));
   }
 
   /**
    * Opens a world. The case host builds it while the old one keeps running, then swaps them;
-   * this method only adds the shell's side: veil, panel, URL, intro card, tour.
+   * this method only adds the shell's side: veil, panel, URL, intro card, tour. A view of the
+   * world already running restarts it in place.
    */
   private async switchTo(
     id: string,
@@ -401,22 +408,23 @@ export class App {
     const rules = INTENTS[intent];
     // Any switch the tour did not ask for ends the tour.
     if (!rules.keepsTour) this.tour.stop(true);
-    this.showLoading(`Loading ${entry.title}…`);
     const before = this.running;
     if (before) this.remembered.set(before.entry.id, { ...before.values });
-    const result = await this.host.load(
-      entry,
-      (instance) =>
-        params
-          ? rules.presets
-            ? decodeKnobsWithPresets(params, instance.knobs)
-            : decodeKnobs(params, instance.knobs)
-          : {
-              ...decodeKnobs(new URLSearchParams(), instance.knobs),
-              ...this.remembered.get(id),
-            },
-      params?.get("at") ?? undefined,
-    );
+    const values = (instance: Case): KnobValues =>
+      params
+        ? rules.presets
+          ? decodeKnobsWithPresets(params, instance.knobs)
+          : decodeKnobs(params, instance.knobs)
+        : {
+            ...decodeKnobs(new URLSearchParams(), instance.knobs),
+            ...this.remembered.get(id),
+          };
+    const pose = params?.get("at") ?? undefined;
+    const inPlace = intent === "tile" && before?.entry.id === id;
+    if (!inPlace) this.showLoading(`Loading ${entry.title}…`);
+    const result = inPlace
+      ? this.host.restart(values, pose)
+      : await this.host.load(entry, values, pose);
     if (result.kind === "superseded") return;
     this.showLoading();
     if (result.kind === "failed") {
@@ -486,6 +494,8 @@ export class App {
       },
       showFps: this.showFps,
       collapsed: narrow(),
+      views: this.views.filter((v) => v.caseId === entry.id),
+      onView: (params) => this.openView(entry.id, params),
     });
   }
 

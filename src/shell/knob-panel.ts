@@ -1,6 +1,6 @@
 import type { BladeApi } from "@tweakpane/core";
 import { type FolderApi, Pane } from "tweakpane";
-import type { KnobDef, KnobValues } from "./case";
+import type { KnobDef, KnobValues, StartView } from "./case";
 import { saveSettings, settings } from "./settings";
 
 const DEV_FOLDER = "Developer";
@@ -35,6 +35,9 @@ export class KnobPanel {
       showFps: boolean;
       /** Start folded to the title bar (narrow screens). */
       collapsed?: boolean;
+      /** Places to start from in this world, as buttons at the top. */
+      views: readonly StartView[];
+      onView: (params: Record<string, string>) => void;
     },
   ) {
     this.pane = new Pane({ container, title, expanded: !handlers.collapsed });
@@ -43,6 +46,7 @@ export class KnobPanel {
     container.addEventListener("change", () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
+    if (handlers.views.length) this.addViews(handlers.views, handlers.onView);
     const changed = (d: KnobDef) => () => {
       if (d.kind === "select" && d.presets && !this.applying) {
         const preset = d.presets[values[d.key] as string];
@@ -162,6 +166,33 @@ export class KnobPanel {
       dev.addButton({ title: "Benchmark view (B)" }).on("click", handlers.onBenchmark);
     }
     this.updateVisibility();
+  }
+
+  /** One button per starting view, after one for the world's own start with default knobs. */
+  private addViews(
+    views: readonly StartView[],
+    onView: (params: Record<string, string>) => void,
+  ): void {
+    const folder = this.pane.addFolder({ title: "Start from" });
+    const row = document.createElement("div");
+    row.className = "knob-marks knob-views";
+    const standard = {
+      title: "Standard",
+      blurb: "The usual start, all settings back.",
+      params: {},
+    };
+    for (const v of [standard, ...views]) {
+      const b = document.createElement("button");
+      b.textContent = v.title;
+      b.title = v.blurb;
+      b.addEventListener("click", () => {
+        // The keyboard goes back to the view, so Space jumps instead of pressing this again.
+        b.blur();
+        onView(v.params);
+      });
+      row.append(b);
+    }
+    (folder.element.querySelector(".tp-fldv_c") ?? folder.element).append(row);
   }
 
   /** Shows values changed from outside the panel (a pasted link, a reset). */

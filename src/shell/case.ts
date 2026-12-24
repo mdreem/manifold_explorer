@@ -213,12 +213,15 @@ export function knobDefaults(knobs: readonly KnobDef[]): KnobValues {
   return values;
 }
 
-/** A gallery tile that opens a case with some knobs set: a notable scene or space. */
-export interface Highlight {
+/**
+ * A starting view: a world with some knobs set and perhaps a camera pose, i.e. a link with a
+ * name and a picture. Shown as a gallery tile and as a button in its world's panel.
+ */
+export interface StartView {
   readonly caseId: string;
   readonly title: string;
   readonly blurb: string;
-  /** Knob values (and shell params) as in a link: key -> value. */
+  /** Knob values and shell params (`at`: a tagged pose) as in a link: key -> value. */
   readonly params: Record<string, string>;
   /** Its own picture in public/thumbs/ (without .jpg); defaults to the world's. */
   readonly thumb?: string;

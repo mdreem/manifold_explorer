@@ -179,6 +179,14 @@ kbd {
 .knob-marks button:hover {
   background: #2e3650;
 }
+.knob-views {
+  flex-wrap: wrap;
+  padding: 4px 8px;
+}
+.knob-views button {
+  flex: 1 0 auto;
+  padding: 4px 6px;
+}
 #panel {
   position: fixed;
   right: 8px;
