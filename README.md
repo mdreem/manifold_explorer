@@ -189,7 +189,9 @@ shared everywhere, so every world handles the same way.
   small _shape grammar_: house → blocks → walls → bays → window, door or blank. Like the people,
   they are laid into the curved space vertex by vertex with the exponential map, so large walls
   are cut into cells under a metre. All share one texture array and come in levels of detail by
-  apparent size (`src/render/curved/textured.ts`). The "Trees and houses" knob switches back to the
+  apparent size (`src/render/curved/textured.ts`). Far trees keep a shrinking share of their leaf
+  cards, always the same ones, which grow to cover the same area (_stochastic pruning_, Cook et al.
+  2007), so a tree does not change shape as you walk up to it. The "Trees and houses" knob switches back to the
   simple cones and boxes; the horosphere and the torus floor have the same scenery. Leaf and bark
   photos are from [EZ-Tree](https://github.com/dgreenheck/ez-tree) (MIT licence, see
   `public/scenery/LICENSE.md`); the house materials are painted by

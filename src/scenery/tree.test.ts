@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { TEXTURED_VERTEX_BYTES } from "../render/curved/textured-mesh";
-import { SPECIES, type Species, branchRadii, crownRadius, growSkeleton, treeMeshes } from "./tree";
+import { TEXTURED_VERTEX_BYTES, type TexturedMeshData } from "../render/curved/textured-mesh";
+import {
+  SPECIES,
+  type Species,
+  branchRadii,
+  crownRadius,
+  growSkeleton,
+  leafShare,
+  treeMeshes,
+} from "./tree";
 
 const all = Object.entries(SPECIES) as [string, Species][];
 
@@ -29,8 +37,8 @@ describe.each(all)("%s", (_, s) => {
   it("gets much cheaper with every level of detail", () => {
     const triangles = treeMeshes(s, 1).map((m) => m.indices.length / 3);
     expect(triangles[0]).toBeLessThan(9000);
-    expect(triangles[1]).toBeLessThan(0.45 * triangles[0]);
-    expect(triangles[2]).toBeLessThan(0.45 * triangles[1]);
+    expect(triangles[1]).toBeLessThan(0.65 * triangles[0]);
+    expect(triangles[2]).toBeLessThan(0.5 * triangles[1]);
   });
 
   it("only indexes vertices it has, and is the same every time", () => {
@@ -46,4 +54,30 @@ it("a crown is widest where it says, and closed at both ends", () => {
   expect(crownRadius(c, y)).toBeCloseTo(c.radius);
   expect(crownRadius(c, c.bottom)).toBe(0);
   expect(crownRadius(c, c.top)).toBe(0);
+});
+
+it("draws ever fewer leaves with distance, without a step", () => {
+  let before = leafShare(0.1);
+  expect(before).toBe(1);
+  for (let m = 0.5; m < 100; m += 0.25) {
+    const now = leafShare(m);
+    expect(now).toBeLessThanOrEqual(before);
+    expect(before - now).toBeLessThan(0.04);
+    before = now;
+  }
+});
+
+it("keeps the same leaf cards in every level of detail", () => {
+  const cards = (m: TexturedMeshData): Set<string> => {
+    const v = new DataView(m.vertices.buffer);
+    const out = new Set<string>();
+    for (let at = 0; at < m.vertices.length; at += TEXTURED_VERTEX_BYTES)
+      if (v.getUint8(at + 26) > 0) out.add([0, 4, 8].map((o) => v.getFloat32(at + o, true)).join());
+    return out;
+  };
+  const levels = treeMeshes(SPECIES.oak, 3).map(cards);
+  for (const [near, far] of [levels.slice(0, 2), levels.slice(1, 3)]) {
+    expect(far.size).toBeGreaterThan(50);
+    for (const c of far) expect(near.has(c)).toBe(true);
+  }
 });

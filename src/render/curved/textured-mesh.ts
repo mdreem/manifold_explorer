@@ -1,5 +1,8 @@
-/** Bytes per vertex: position f32×3, normal snorm8×4, uv f32×2, then layer, shade, tint u8×4. */
-export const TEXTURED_VERTEX_BYTES = 28;
+/**
+ * Bytes per vertex: position f32×3, normal snorm8×4, uv f32×2, then layer, shade, tint and rank
+ * u8×4, and root f32×3.
+ */
+export const TEXTURED_VERTEX_BYTES = 40;
 
 /** A mesh in its own flat space (metres), y up, standing on the ground at the origin. */
 export interface TexturedMeshData {
@@ -36,6 +39,17 @@ export interface Surface {
   readonly tint?: number;
 }
 
+/**
+ * A leaf card that a thing can do without when it is far away: the lower its rank (0–1), the
+ * longer it stays. It shrinks into its root, and those that stay grow (see textured.wgsl).
+ */
+export interface Prunable {
+  readonly rank: number;
+  readonly root: P3;
+}
+
+const FLOATS = 15;
+
 export class TexturedMeshBuilder {
   private readonly v: number[] = [];
   private readonly i: number[] = [];
@@ -44,9 +58,10 @@ export class TexturedMeshBuilder {
     return this.i.length / 3;
   }
 
-  vertex(p: P3, n: P3, u: number, v: number, s: Surface): number {
+  vertex(p: P3, n: P3, u: number, v: number, s: Surface, prune?: Prunable): number {
     this.v.push(...p, ...n, u, v, s.layer, s.shade ?? 1, s.tint ?? 0);
-    return this.v.length / 11 - 1;
+    this.v.push(prune?.rank ?? 0, ...(prune?.root ?? p));
+    return this.v.length / FLOATS - 1;
   }
 
   triangle(a: number, b: number, c: number): void {
@@ -54,17 +69,23 @@ export class TexturedMeshBuilder {
   }
 
   build(): TexturedMeshData {
-    const count = this.v.length / 11;
+    const count = this.v.length / FLOATS;
     const vertices = new Uint8Array(count * TEXTURED_VERTEX_BYTES);
     const out = new DataView(vertices.buffer);
     for (let k = 0; k < count; k++) {
       const at = k * TEXTURED_VERTEX_BYTES;
-      const [px, py, pz, nx, ny, nz, u, v, layer, shade, tint] = this.v.slice(11 * k, 11 * k + 11);
+      const [px, py, pz, nx, ny, nz, u, v, layer, shade, tint, rank, ...root] = this.v.slice(
+        FLOATS * k,
+        FLOATS * (k + 1),
+      );
       [px, py, pz].forEach((x, j) => out.setFloat32(at + 4 * j, x, true));
       [nx, ny, nz].forEach((x, j) => out.setInt8(at + 12 + j, Math.round(127 * x)));
       out.setFloat32(at + 16, u, true);
       out.setFloat32(at + 20, v, true);
-      [layer, 255 * shade, 255 * tint].forEach((x, j) => out.setUint8(at + 24 + j, Math.round(x)));
+      [layer, 255 * shade, 255 * tint, 255 * rank].forEach((x, j) =>
+        out.setUint8(at + 24 + j, Math.round(x)),
+      );
+      root.forEach((x, j) => out.setFloat32(at + 28 + 4 * j, x, true));
     }
     return { vertices, indices: new Uint32Array(this.i) };
   }
