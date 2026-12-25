@@ -25,7 +25,26 @@ body {
   text-shadow: 0 0 3px #000;
 }
 #fps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-family: ui-monospace, monospace;
+}
+#fps button {
+  pointer-events: auto;
+  padding: 1px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(60, 70, 95, 0.7);
+  background: rgba(8, 10, 18, 0.78);
+  color: #dfe4f0;
+  font:
+    12px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+#fps button:hover,
+#fps button:focus-visible {
+  background: rgba(40, 52, 82, 0.9);
 }
 #legend {
   margin-top: 6px;
@@ -688,6 +707,9 @@ body.map-open #status {
   #panel {
     top: 56px;
     max-height: calc(100% - 64px);
+  }
+  #hud {
+    top: 88px;
   }
   #notice {
     top: 100px;

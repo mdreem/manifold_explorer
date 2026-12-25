@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { FrameStats } from "./frame-stats";
+
+describe("FrameStats", () => {
+  it("has nothing to say before the first frame or after clear", () => {
+    const s = new FrameStats();
+    expect(s.summary()).toBeUndefined();
+    s.add(0.01);
+    s.clear();
+    expect(s.summary()).toBeUndefined();
+  });
+
+  it("summarises mean, 95th percentile and worst frame", () => {
+    const s = new FrameStats();
+    for (let i = 0; i < 94; i++) s.add(0.01);
+    for (let i = 0; i < 5; i++) s.add(0.02);
+    s.add(0.05);
+    const r = s.summary()!;
+    expect(r.frames).toBe(100);
+    expect(r.seconds).toBeCloseTo(1.09, 9);
+    expect(r.fps).toBeCloseTo(100 / 1.09, 6);
+    expect(r.meanMs).toBeCloseTo(10.9, 6);
+    expect(r.p95Ms).toBeCloseTo(20, 9);
+    expect(r.worstMs).toBeCloseTo(50, 9);
+  });
+
+  it("forgets frames older than the window, and keeps one longer than it", () => {
+    const s = new FrameStats(1);
+    s.add(0.5);
+    for (let i = 0; i < 8; i++) s.add(0.125);
+    expect(s.summary()!.frames).toBe(8);
+    expect(s.summary()!.worstMs).toBeCloseTo(125, 9);
+    s.add(3);
+    expect(s.summary()!.frames).toBe(1);
+    expect(s.summary()!.meanMs).toBeCloseTo(3000, 6);
+  });
+});

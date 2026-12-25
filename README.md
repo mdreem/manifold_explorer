@@ -110,7 +110,8 @@ mark events such as reaching your antipode or coming back mirrored. Click the ma
 
 Add `?dev` to the page URL (before the `#`) for developer tools: the frame-rate line, the test
 pattern case and the gr_raytracer export. The benchmark view (B) and "Show frame rate" are
-also in the panel's collapsed Developer folder.
+also in the panel's collapsed Developer folder. "Copy" beside the frame-rate line copies the
+last five seconds' numbers with the view link, resolution, GPU and browser, ready to paste.
 
 ## Layout
 
