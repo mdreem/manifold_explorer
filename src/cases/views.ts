@@ -24,6 +24,17 @@ export const views: readonly StartView[] = [
     thumb: "hl-mirror-flip",
   },
   {
+    caseId: "torus-floor",
+    title: "Turned floors",
+    blurb: "Half-turn space: every floor is turned round against the one below, letters and all.",
+    params: {
+      space: "half-turn",
+      crowd: "0",
+      at: "p1_0_1_0_0_0_0_0_1_0_0_-1_0_0_4_4_0_1_0_-0.35",
+    },
+    thumb: "view-half-turn",
+  },
+  {
     caseId: "black-hole",
     title: "Spinning black hole",
     blurb: "A fast Kerr hole: the shadow flattens on the side spinning towards you.",

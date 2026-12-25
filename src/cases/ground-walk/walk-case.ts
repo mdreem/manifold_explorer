@@ -10,6 +10,7 @@ import {
   EYE_POINT,
   HairSpring,
   characterPieces,
+  coarsePiece,
   partTransforms,
   pieceMesh,
 } from "../../character/character";
@@ -20,7 +21,7 @@ import type { Shadow, Terrain } from "../../ground/terrain";
 import { MaterialsLoader } from "../../scenery/materials";
 import { PEOPLE_KNOB, PeopleLoader, type PlayerMotion, easeWalk } from "../../people/people";
 import { type Planted, SCENERY_KNOB, SceneryLoader } from "../../scenery/scenery";
-import { type Mat4, determinant, identity, multiply, transformVec } from "../../math/mat4";
+import { type Mat4, column, determinant, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import type { Vec4 } from "../../math/vec4";
 import { FLOATS_PER_VERTEX, type MeshData } from "../../render/curved/mesh-data";
@@ -45,6 +46,8 @@ import type { InputFrame } from "../../shell/input";
 import { legend, title } from "../../render/diagram";
 
 const EYE_HEIGHT = 1.6;
+/** Simple figures from this far on (m) are drawn with fewer triangles, in cells this large (m). */
+const COARSE = { from: 16, cell: 0.09 };
 const JUMP_SPEED = 4.5;
 export const MAX_CROWD = 120;
 
@@ -56,6 +59,11 @@ export interface Prop {
   readonly material: number;
   /** Stands in for a planted thing: not drawn where the realistic scenery is. */
   readonly simple?: boolean;
+  /**
+   * Drawn only where it is at least `from` and less than `to` from the camera, by the size
+   * of |xyz| (metres in flat space).
+   */
+  readonly range?: { readonly from: number; readonly to: number };
 }
 
 /** A copy of the domain in camera coordinates. */
@@ -90,12 +98,19 @@ export interface WorldSetup {
   coords(p: Vec4): [number, number];
   readonly size: number;
   readonly diagramTitle: string;
-  /** The player's frame at the start (on the ground). */
+  /** Draws on the map of the domain, below the people; `toScreen` takes flat coordinates. */
+  readonly drawMap?: (
+    ctx: CanvasRenderingContext2D,
+    toScreen: (c: [number, number]) => [number, number],
+  ) => void;
+  /** The player's frame at the start (on the ground), and the pitch of the camera there. */
   readonly start: Mat4;
+  readonly startPitch?: number;
 }
 
 interface PieceDraw {
   piece: CharacterPiece;
+  far: boolean;
   mesh: GpuMesh;
   instances: InstanceSet;
   data: Float32Array;
@@ -116,6 +131,12 @@ function meshRadius({ vertices: v }: MeshData, space: Space): number {
   for (let i = 0; i < v.length; i += FLOATS_PER_VERTEX)
     r = Math.max(r, space.distanceFromOrigin(v.subarray(i, i + 4) as unknown as Vec4));
   return r;
+}
+
+function inRange({ range }: Prop, m: Mat4): boolean {
+  if (!range) return true;
+  const d = Math.hypot(m[12], m[13], m[14]);
+  return d >= range.from && d < range.to;
 }
 
 /** `data`, or a larger array if it cannot hold `count` instances. */
@@ -355,12 +376,17 @@ export abstract class GroundWalkCase implements Case {
       instances: r.createInstances(prop.models.length),
       data: new Float32Array(0),
     }));
-    this.pieces = characterPieces.map((piece) => ({
-      piece,
-      mesh: r.createMesh(pieceMesh(piece, w.unit, w.surface.space)),
-      instances: r.createInstances(),
-      data: new Float32Array(0),
-    }));
+    this.pieces = [false, true].flatMap((far) =>
+      characterPieces.map((piece) => ({
+        piece,
+        far,
+        mesh: r.createMesh(
+          pieceMesh(far ? coarsePiece(piece, COARSE.cell) : piece, w.unit, w.surface.space),
+        ),
+        instances: r.createInstances(),
+        data: new Float32Array(0),
+      })),
+    );
     this.agents = [];
     this.resetPlayer();
   }
@@ -426,7 +452,8 @@ export abstract class GroundWalkCase implements Case {
     );
     if (!player.frame.every(Number.isFinite)) return false;
     this.player = player;
-    this.heightM = this.player.h * this.world.unit;
+    // Rounding may leave the feet a hair below the ground, and from there you would fall for ever.
+    this.heightM = Math.max(0, this.player.h * this.world.unit);
     this.camPitch = Math.max(-0.5, Math.min(1.3, xs[17]));
     this.handed = Math.sign(determinant(this.player.frame)) || 1;
     return true;
@@ -441,7 +468,7 @@ export abstract class GroundWalkCase implements Case {
     this.player = { frame: this.world ? this.world.start.slice() : identity(), h: 0 };
     this.heightM = 0;
     this.vh = 0;
-    this.camPitch = 0.35;
+    this.camPitch = this.world?.startPitch ?? 0.35;
     this.walked = 0;
     this.flying = false;
     this.handed = Math.sign(determinant(this.player.frame)) || 1;
@@ -666,7 +693,7 @@ export abstract class GroundWalkCase implements Case {
       for (let c = 0; c < viewCopies.length; c++)
         p.prop.models.forEach((m, j) => {
           const placedModel = multiply(viewCopies[c], m);
-          if (!seen(placedModel)) return;
+          if (!seen(placedModel) || !inRange(p.prop, placedModel)) return;
           const off = i++ * FLOATS_PER_INSTANCE;
           p.data.set(placedModel, off);
           const col = p.prop.colours[j];
@@ -712,6 +739,15 @@ export abstract class GroundWalkCase implements Case {
           })),
         ];
     const poses = bodies.map((b) => partTransforms(b.pose, R, space));
+    /** For each body and copy: not in sight, near or far. */
+    const seen = bodies.map((b) =>
+      viewCopies.map((v) => {
+        const m = multiply(v, b.frame);
+        if (!personSeen(m)) return undefined;
+        const metres = space.distanceFromOrigin(column(m, 3)) * R;
+        return metres < COARSE.from ? "near" : "far";
+      }),
+    );
     for (const p of this.pieces) {
       let i = 0;
       const models = bodies.map((b, j) => multiply(b.frame, poses[j][p.piece.part]));
@@ -719,6 +755,7 @@ export abstract class GroundWalkCase implements Case {
       p.data = withRoom(p.data, viewCopies.length * bodies.length);
       for (let c = 0; c < viewCopies.length; c++)
         for (let j = 0; j < bodies.length; j++) {
+          if (seen[j][c] !== (p.far ? "far" : "near")) continue;
           const off = i++ * FLOATS_PER_INSTANCE;
           p.data.set(multiply(viewCopies[c], models[j]), off);
           const col = colours[j];
@@ -794,6 +831,7 @@ export abstract class GroundWalkCase implements Case {
     ctx.strokeStyle = "#3a4660";
     ctx.fillRect(x0, y0, side, side);
     ctx.strokeRect(x0, y0, side, side);
+    w.drawMap?.(ctx, toScreen);
     for (const a of this.agents) {
       const [x, y] = toScreen(w.coords(pos(a.pose.frame)));
       ctx.fillStyle = "rgba(160,200,255,0.85)";

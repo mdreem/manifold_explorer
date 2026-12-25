@@ -299,14 +299,20 @@ export interface FlatGround {
   along(x: number, z: number, dx: number, dz: number): Vec4;
   images(p: Vec4): Vec4[];
   waves(band: Band, count: number, rnd: () => number): Wave[];
+  /** Square parts of the domain that have ground (m, all the same size); by default all of it. */
+  readonly parts?: readonly { readonly x: number; readonly z: number; readonly half: number }[];
 }
 
 export function flatChart(g: FlatGround): Chart {
   const { size: L, unit: R, space } = g;
-  const n = cells(L, 80);
+  const cell = L / cells(L, 80);
+  const parts = g.parts ?? [{ x: 0, z: 0, half: L / 2 }];
+  const n = Math.ceil((2 * parts[0].half) / cell - 1e-9);
   const vertices: P3[] = [];
-  for (let i = 0; i <= n; i++)
-    for (let j = 0; j <= n; j++) vertices.push([L * (i / n - 0.5), 0, L * (j / n - 0.5)]);
+  for (const { x, z, half } of parts)
+    for (let i = 0; i <= n; i++)
+      for (let j = 0; j <= n; j++)
+        vertices.push([x + half * ((2 * i) / n - 1), 0, z + half * ((2 * j) / n - 1)]);
   const at = (p: Vec4): P3 => {
     const [x, z] = g.coords(p);
     return [x * R, 0, z * R];
@@ -331,9 +337,12 @@ export function flatChart(g: FlatGround): Chart {
       return [...found.values()];
     },
     waves: (band, count, rnd) => g.waves(band, count, rnd),
-    blocks: { n, cell: L / n, vertices },
-    random: (rnd) => [L * (rnd() - 0.5), 0, L * (rnd() - 0.5)],
-    area: L * L,
+    blocks: { n, cell, vertices },
+    random: (rnd) => {
+      const { x, z, half } = parts[Math.floor(rnd() * parts.length)];
+      return [x + half * (2 * rnd() - 1), 0, z + half * (2 * rnd() - 1)];
+    },
+    area: parts.reduce((sum, p) => sum + (2 * p.half) ** 2, 0),
     repeats: (4 * Math.max(1, Math.round(L / 8))) / L,
   };
 }

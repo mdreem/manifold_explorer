@@ -10,6 +10,16 @@ import { plantHouses, plantTrees, rockShadow, shadowOf } from "../../scenery/pla
 import type { Planted } from "../../scenery/scenery";
 import type { Prop } from "./walk-case";
 
+/** Where things may stand on a ground that does not cover its whole domain. */
+export interface Sites {
+  /** A place with room for a house. */
+  house(rnd: () => number): Mat4;
+  /** Whether a tree or a rock may stand here. */
+  fits(f: Mat4): boolean;
+  /** Ground per tree (m²). */
+  readonly perTree: number;
+}
+
 /**
  * Trees, houses and rocks for one fundamental domain of a ground of `areaM2` square metres,
  * placed by the surface, keeping a clearing around the start point. The trees and houses come
@@ -23,29 +33,29 @@ export function scatterProps(
   areaM2: number,
   clearingM: number,
   terrainAround: (houses: readonly Vec4[]) => Terrain | undefined,
+  sites?: Sites,
 ): { props: Prop[]; planted: Planted[]; terrain?: Terrain; shadows: Shadow[] } {
   const space = surface.space;
   const rnd = seeded(9);
+  const distance = (a: Mat4, b: Mat4): number =>
+    space.distanceFromOrigin(column(multiply(space.inverse(a), b), 3)) * R;
   const place = (): Mat4 => {
-    for (;;) {
+    for (let tries = 0; ; tries++) {
       const f = surface.place(rnd);
-      if (
-        space.distanceFromOrigin([f[12], f[13], f[14], f[15]] as unknown as Float64Array) * R >
-        clearingM
-      )
-        return f;
+      // A small world may lie wholly inside the clearing.
+      const clear = distance(start, f) > clearingM || tries > 200;
+      if (clear && (sites?.fits(f) ?? true)) return f;
     }
   };
-  const plot = {
-    place,
-    distance: (a: Mat4, b: Mat4): number => {
-      const m = multiply(space.inverse(a), b);
-      return space.distanceFromOrigin(column(m, 3)) * R;
-    },
-  };
+  const plot = { place, distance };
   const nHouses = Math.min(20, Math.round(areaM2 / 400));
-  const nTrees = Math.min(120, Math.round(areaM2 / 40));
-  const housed = plantHouses(nHouses, plot, start, seeded(21));
+  const nTrees = Math.min(120, Math.round(areaM2 / (sites?.perTree ?? 40)));
+  const housed = plantHouses(
+    nHouses,
+    sites ? { ...plot, place: () => sites.house(rnd) } : plot,
+    start,
+    seeded(21),
+  );
   const wooded = plantTrees(nTrees, plot, housed, seeded(22));
   const terrain = terrainAround(housed.map((h) => column(h.frame, 3)));
   const stand = (f: Mat4): Mat4 => terrain?.stand(f) ?? f;
