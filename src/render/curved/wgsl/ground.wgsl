@@ -44,7 +44,7 @@ fn vs_ground(v: GroundIn, @builtin(instance_index) ii: u32) -> GroundOut {
   let q = pass_info.sign * p;
   let chi = distance_from_camera(q, frame.geom.x) + pass_info.offset;
   var out: GroundOut;
-  out.clip = project(q, frame.proj.x, frame.proj.y, chi * frame.geom.y);
+  out.clip = project_seen(q, chi);
   out.p = p;
   out.n = frame.view * (inst.model * v.normal);
   out.chart = v.chart;
@@ -115,7 +115,7 @@ fn fs_ground(in: GroundOut) -> @location(0) vec4f {
     rgb *= 0.75;
   }
   let light = surface_light(p, n) + frame.light.w;
-  return vec4f(haze(rgb * light * in.light.x * in.look.y, in.chi), 1.0);
+  return vec4f(arriving(rgb * light * in.light.x * in.look.y, in.p, in.chi), 1.0);
 }
 
 struct TuftIn {
@@ -149,7 +149,7 @@ fn vs_tuft(v: TuftIn, @builtin(instance_index) ii: u32) -> TuftOut {
   let q = pass_info.sign * p;
   let chi = distance_from_camera(q, k) + pass_info.offset;
   var out: TuftOut;
-  out.clip = project(q, frame.proj.x, frame.proj.y, chi * frame.geom.y);
+  out.clip = project_seen(q, chi);
   out.p = p;
   out.n = frame.view * (inst.model * v.normal);
   out.uv = v.uv;
@@ -169,5 +169,5 @@ fn fs_tuft(in: TuftOut) -> @location(0) vec4f {
   // Lit like the ground it stands on, or the tufts would show as cards of another brightness.
   let light = surface_light(p, unit_normal(p, in.n)) + frame.light.w;
   let tint = mix(vec3f(0.7, 0.78, 0.66), vec3f(0.92, 0.88, 0.76), in.light.y);
-  return vec4f(haze(texel.rgb * tint * light * in.light.x, in.chi), cover);
+  return vec4f(arriving(texel.rgb * tint * light * in.light.x, in.p, in.chi), cover);
 }

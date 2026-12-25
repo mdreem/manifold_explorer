@@ -13,10 +13,14 @@ struct Params {
   inv: vec4f,    // its inverse, rows
   scene: vec4f,  // box height, ball radius, arm length, arms on (1/0)
   march: vec4f,  // max steps, max step, fog density, hit epsilon
-  look: vec4f,   // exposure, tint copies (1/0), 0, 0
+  look: vec4f,   // exposure, tint copies (1/0), shift colours by the boost (1/0), 0
+  boost: vec4f,  // the observer's motion past the camera, in camera axes: γβ along it, γ
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
+@group(0) @binding(1) var<storage, read> blackbody: array<vec4f>;
+
+#include "render/light"
 
 struct VsOut {
   @builtin(position) clip: vec4f,
@@ -140,7 +144,13 @@ fn shade(c: vec3f) -> vec4f {
 
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
-  let v = normalize(vec3f(in.ndc.x / P.proj.x, in.ndc.y / P.proj.y, -1.0));
+  // The pixel's direction as a moving observer sees it, taken back to the frame at rest: the
+  // inverse of aberrate() in src/math/boost.ts. The light's shift is 1 / (γ − γβ·seen).
+  let seen = normalize(vec3f(in.ndc.x / P.proj.x, in.ndc.y / P.proj.y, -1.0));
+  let u = P.boost.xyz;
+  let along = dot(u, seen);
+  let v = normalize(seen + u * (along / (P.boost.w + 1.0) - 1.0));
+  let g = select(1.0, 1.0 / (P.boost.w - along), P.look.z > 0.5);
   var t = normalize(v.x * P.e1.xyz + v.y * P.e2.xyz + v.z * P.e3.xyz);
   var p = P.pos.xyz;
   var word = vec3f(0.0);
@@ -161,7 +171,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
       }
       let lit = base * (0.12 + 0.88 * lambert);
       let fog = exp(-P.march.z * travelled);
-      return shade(mix(sky, lit, fog));
+      return shade(shift_display(mix(sky, lit, fog), g));
     }
     let h = clamp(0.5 * d.x, 0.5 * P.march.w, P.march.y);
     let k1 = flow(p, t);
@@ -178,5 +188,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
       break;
     }
   }
-  return shade(sky);
+  return shade(shift_display(sky, g));
 }

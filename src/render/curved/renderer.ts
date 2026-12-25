@@ -1,7 +1,9 @@
 import type { Mat4 } from "../../math/mat4";
 import type { Gpu, RenderTarget } from "../../shell/case";
 import { FLOATS_PER_VERTEX, type MeshData } from "./mesh-data";
-import { curvedShader } from "./shaders";
+import type { ObserverBoost } from "../../math/boost";
+import { blackbodyTable } from "../../bh/blackbody";
+import { curvedShader, skyShader } from "./shaders";
 
 /** Floats per instance: model matrix (16) + colour/material (4). */
 export const FLOATS_PER_INSTANCE = 20;
@@ -126,6 +128,8 @@ export interface FrameParams {
   readonly dimming?: number;
   /** Geodesic distance by which everything has faded into the background; none by default. */
   readonly endDistance?: number;
+  /** The view of an observer flying past the camera, in camera coordinates; at rest by default. */
+  readonly boost?: ObserverBoost;
 }
 
 /**
@@ -134,13 +138,15 @@ export interface FrameParams {
  */
 export class CurvedRenderer {
   private readonly pipeline: GPURenderPipeline;
+  private readonly skyPipeline: GPURenderPipeline;
+  private readonly blackbody: GPUBuffer;
   private readonly frameBuffer: GPUBuffer;
   private readonly passBuffers: GPUBuffer[];
   private readonly frameBindGroups: GPUBindGroup[];
   readonly instanceLayout: GPUBindGroupLayout;
   /** Bind group 0: the frame and the image being drawn, for pipelines of a `PassDrawer`. */
   readonly frameLayout: GPUBindGroupLayout;
-  private readonly frameData = new Float32Array(16 + 4 * 6);
+  private readonly frameData = new Float32Array(16 + 4 * 8);
   private readonly meshes = new Set<GpuMesh>();
 
   constructor(private readonly gpu: Gpu) {
@@ -149,7 +155,12 @@ export class CurvedRenderer {
     this.frameLayout = device.createBindGroupLayout({
       entries: [
         { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
-        { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: {} },
+        { binding: 1, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
+        {
+          binding: 2,
+          visibility: GPUShaderStage.FRAGMENT,
+          buffer: { type: "read-only-storage" },
+        },
       ],
     });
     this.instanceLayout = device.createBindGroupLayout({
@@ -182,6 +193,22 @@ export class CurvedRenderer {
       depthStencil: { format: gpu.depthFormat, depthWriteEnabled: true, depthCompare: "less" },
       multisample: { count: gpu.sampleCount },
     });
+    const sky = device.createShaderModule({ label: "sky", code: skyShader });
+    this.skyPipeline = device.createRenderPipeline({
+      label: "sky",
+      layout: device.createPipelineLayout({ bindGroupLayouts: [this.frameLayout] }),
+      vertex: { module: sky, entryPoint: "vs_sky" },
+      fragment: { module: sky, entryPoint: "fs_sky", targets: [{ format: gpu.format }] },
+      primitive: { topology: "triangle-list" },
+      depthStencil: { format: gpu.depthFormat, depthWriteEnabled: false, depthCompare: "always" },
+      multisample: { count: gpu.sampleCount },
+    });
+    const lut = blackbodyTable();
+    this.blackbody = device.createBuffer({
+      size: lut.byteLength,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(this.blackbody, 0, lut);
     this.frameBuffer = device.createBuffer({
       size: this.frameData.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -203,6 +230,7 @@ export class CurvedRenderer {
         entries: [
           { binding: 0, resource: { buffer: this.frameBuffer } },
           { binding: 1, resource: { buffer: pb } },
+          { binding: 2, resource: { buffer: this.blackbody } },
         ],
       }),
     );
@@ -259,6 +287,8 @@ export class CurvedRenderer {
     const curvature = frame.curvature ?? 1;
     f.set([curvature, 1 / (frame.maxDistance ?? 2 * Math.PI)], 36);
     f.set([frame.dimming ?? 0, frame.endDistance ?? 0], 38);
+    const { u, gamma, doppler } = frame.boost ?? { u: [0, 0, 0], gamma: 1, doppler: false };
+    f.set([...u, gamma, doppler ? 1 : 0], 40);
     this.gpu.device.queue.writeBuffer(this.frameBuffer, 0, f);
 
     const [r, g, b] = frame.fogColor;
@@ -286,6 +316,11 @@ export class CurvedRenderer {
       pass.setViewport(vx, vy, vw, vh, 0, 1);
       pass.setScissorRect(vx, vy, vw, vh);
     }
+    if (doppler) {
+      pass.setBindGroup(0, this.frameBindGroups[0]);
+      pass.setPipeline(this.skyPipeline);
+      pass.draw(3);
+    }
     // Only S³ has a second, antipodal image of every point.
     const passes = frame.antipodal && (frame.curvature ?? 1) === 1 ? 2 : 1;
     for (let k = 0; k < passes; k++) {
@@ -306,6 +341,7 @@ export class CurvedRenderer {
   dispose(): void {
     for (const m of [...this.meshes]) this.destroyMesh(m);
     this.frameBuffer.destroy();
+    this.blackbody.destroy();
     for (const b of this.passBuffers) b.destroy();
   }
 }

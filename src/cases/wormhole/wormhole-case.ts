@@ -1,5 +1,12 @@
 import { FixedStep } from "../../shell/fixed-step";
-import { easeVelocity, flyTarget, inAxes, lookAxes, orthonormalAxes } from "../../shell/motion";
+import {
+  easeVelocity,
+  flySpeedKnob,
+  flyTarget,
+  inAxes,
+  lookAxes,
+  orthonormalAxes,
+} from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Shape, type Ship, move, radius } from "../../wormhole/geometry";
@@ -20,7 +27,7 @@ import type { InputFrame } from "../../shell/input";
 import { drawWormholeDiagram } from "./diagram";
 import { boostFrame } from "../../math/boost";
 import { blackbodyTable } from "../../bh/blackbody";
-import { boostKnobs, boostStatus } from "../observer-boost";
+import { DOPPLER_KNOB, boostKnobs, boostStatus } from "../observer-boost";
 
 type Vec3 = [number, number, number];
 
@@ -132,17 +139,16 @@ export class WormholeCase implements Case {
       default: 1.5,
       visible: (v) => v.object === "planet",
     },
-    { kind: "number", key: "speed", label: "Speed", min: 0.1, max: 10, step: 0.1, default: 1 },
-    ...boostKnobs({ "Where you look": "view", "Along −ℓ (home → other side)": "throat" }),
-    {
-      kind: "boolean",
-      key: "doppler",
-      hint: "Colour and brightness change from your speed (Doppler shift and beaming). Off shows aberration alone.",
-      folder: "Observer boost",
-      label: "Doppler + beaming",
-      default: true,
-      visible: (v) => v.beta !== 0,
-    },
+    flySpeedKnob(
+      "Speed",
+      { min: 0.1, max: 10, step: 0.1, default: 1 },
+      "Far from the throat you go faster, up to a limit.",
+    ),
+    ...boostKnobs(
+      { "Where you look": "view", "Along −ℓ (home → other side)": "throat" },
+      "Flying with the keys only changes where you are and adds nothing to it.",
+    ),
+    DOPPLER_KNOB,
     {
       kind: "number",
       key: "table",

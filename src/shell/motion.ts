@@ -79,14 +79,47 @@ export function inAxes(axes: Axes, v: readonly number[]): Vec3 {
   return [0, 1, 2].map((i) => v[0] * r[i] + v[1] * u[i] - v[2] * b[i]) as Vec3;
 }
 
-/** The flying-speed knob of the walking worlds (F takes off), the same in all of them. */
-export const FLY_SPEED_KNOB: KnobDef = {
-  kind: "number",
-  key: "flySpeed",
-  label: "Flying speed (m/s)",
-  hint: "How fast you fly after taking off with F. Shift flies four times faster.",
-  min: 1,
-  max: 30,
-  step: 0.5,
-  default: 6,
-};
+interface SpeedRange {
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly default: number;
+}
+
+/** The flying-speed knob of a world, at the top of its panel. */
+export function flySpeedKnob(label: string, range: SpeedRange, hint = ""): KnobDef {
+  return {
+    kind: "number",
+    key: "speed",
+    basic: true,
+    label,
+    hint: `How fast W, A, S and D move you. Holding Shift goes ${FLY_BOOST} times faster than this, also at the slider's end.${hint && ` ${hint}`}`,
+    ...range,
+  };
+}
+
+/** The speed knobs of the walking worlds, the same in all of them. */
+export const WALK_SPEED_KNOBS: readonly KnobDef[] = [
+  {
+    kind: "number",
+    key: "walkSpeed",
+    basic: true,
+    label: "Walk speed (m/s)",
+    hint: `How fast you walk. Holding Shift runs ${RUN_BOOST} times faster than this.`,
+    min: 0.3,
+    max: 5,
+    step: 0.1,
+    default: 1.4,
+  },
+  {
+    kind: "number",
+    key: "flySpeed",
+    basic: true,
+    label: "Flying speed (m/s)",
+    hint: `How fast you fly after taking off with F. Holding Shift flies ${FLY_BOOST} times faster than this.`,
+    min: 1,
+    max: 30,
+    step: 0.5,
+    default: 6,
+  },
+];

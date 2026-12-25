@@ -9,6 +9,8 @@ struct Frame {
   light: vec4f,      // headlight, ambient, lamp falloff floor, fill light on figures
   geom: vec4f,       // curvature K (+1, 0, −1), depth per unit distance, dimming per unit distance,
                      // distance where the drawn world ends (0: nowhere)
+  boost: vec4f,      // the observer's motion past the camera: γβ along its direction, γ
+  shift: vec4f,      // x: 1 to shift the colours of light by that motion
 };
 
 struct PassInfo {
@@ -20,6 +22,20 @@ struct PassInfo {
 
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<uniform> pass_info: PassInfo;
+@group(0) @binding(2) var<storage, read> blackbody: array<vec4f>;
+
+#include "render/light"
+
+// Where the observer sees a point q of the model, for one flying past the camera: relativistic
+// aberration. (|v|, v) is a null vector for v = q.xyz, and this is its Lorentz transform (see
+// aberrate() in src/math/boost.ts); at rest it is v itself. Straight edges are seen slightly
+// curved, so between the corners of a triangle this is only as good as the mesh is fine.
+fn project_seen(q: vec4f, chi: f32) -> vec4f {
+  let v = q.xyz;
+  let u = frame.boost.xyz;
+  let seen = v + u * (dot(u, v) / (frame.boost.w + 1.0) + length(v));
+  return project(vec4f(seen, q.w), frame.proj.x, frame.proj.y, chi * frame.geom.y);
+}
 
 // The normal, projected onto the tangent space at p (in E³ it already lies there).
 fn unit_normal(p: vec4f, v: vec4f) -> vec4f {
@@ -84,4 +100,15 @@ fn haze(rgb: vec3f, chi: f32) -> vec3f {
     seen *= 1.0 - smoothstep(0.4 * end, end, chi);
   }
   return mix(frame.fog.rgb, rgb * exp(-frame.geom.z * chi), seen);
+}
+
+// What reaches the observer from the surface point p at the distance chi: dimming and haze on the
+// way, then the Doppler shift of light from that direction, γ + γβ·d.
+fn arriving(rgb: vec3f, p: vec4f, chi: f32) -> vec3f {
+  let light = haze(rgb, chi);
+  if (frame.shift.x < 0.5) {
+    return light;
+  }
+  let d = pass_info.sign * p.xyz / max(length(p.xyz), 1e-9);
+  return shift_display(light, frame.boost.w + dot(frame.boost.xyz, d));
 }

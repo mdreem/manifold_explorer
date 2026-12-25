@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type Mat4, multiply, transformVec } from "../../math/mat4";
+import { aberrate, lightBoost } from "../../math/boost";
+import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import { vec4 } from "../../math/vec4";
 import { Cover, sightTest } from "./cover";
@@ -60,6 +61,30 @@ describe("cover", () => {
       expect(a).toEqual(b);
     },
   );
+
+  it.each(CASES)("%s: a moving observer misses nothing that is in the picture", (id, distance) => {
+    const q = buildQuotient(id, { size: 4, p: 5 });
+    const cover = new Cover(q);
+    const v = Math.tan(VIEW.fovY / 2);
+    for (const beta of [0.9, 0.5, -0.9]) {
+      const boost = lightBoost([0.3, 0, -1], beta);
+      const found = new Set(
+        cover
+          .inSight({ ...VIEW, view: identity(), distance, boost }, 0.1)
+          .map((m) => names([m])[0]),
+      );
+      let shown = 0;
+      for (const { g } of copies(q, distance, 100_000)) {
+        const at = [g[12], g[13], g[14]] as const;
+        if (q.space.distanceFromOrigin(transformVec(g, vec4(0, 0, 0, 1))) > distance) continue;
+        const [x, y, z] = aberrate(boost, at);
+        if (z >= 0 || Math.abs(y) > -z * v || Math.abs(x) > -z * v * VIEW.aspect) continue;
+        shown++;
+        expect(found).toContain(names([g])[0]);
+      }
+      if (beta > 0) expect(shown).toBeGreaterThan(2);
+    }
+  });
 
   it("counts 3/2 walls per cube side on average", () => {
     const cover = new Cover(buildQuotient("three-torus", { size: 4, p: 5 }));

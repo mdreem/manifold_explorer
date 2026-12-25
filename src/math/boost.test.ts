@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
-import { boostFrame, dopplerFactor, lorentzFactor, restCos } from "./boost";
+import {
+  aberrate,
+  boostFrame,
+  dopplerFactor,
+  dopplerOf,
+  lightBoost,
+  lorentzFactor,
+  restCone,
+  restCos,
+  speedText,
+} from "./boost";
 import { dot, metric, staticVelocity, tetrad } from "../bh/kerr";
 
 const minkowski = Float64Array.of(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -77,5 +87,62 @@ describe("boostFrame", () => {
     // Ahead is blue (D > 1), behind is red.
     expect(dopplerFactor(b, 1)).toBeCloseTo(Math.sqrt((1 + b) / (1 - b)), 12);
     expect(dopplerFactor(b, -1)).toBeCloseTo(Math.sqrt((1 - b) / (1 + b)), 12);
+  });
+});
+
+const direction = fc
+  .tuple(
+    fc.double({ min: -1, max: 1, noNaN: true }),
+    fc.double({ min: -1, max: 1, noNaN: true }),
+    fc.double({ min: -1, max: 1, noNaN: true }),
+  )
+  .filter((v) => Math.hypot(...v) > 0.05)
+  .map((v) => v.map((c) => c / Math.hypot(...v)) as [number, number, number]);
+const speed = fc.double({ min: -0.99, max: 0.99, noNaN: true });
+const dot3 = (a: readonly number[], b: readonly number[]) =>
+  a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+describe("light seen by a moving observer", () => {
+  it("is the inverse of tracing rays from the boosted camera", () => {
+    fc.assert(
+      fc.property(direction, direction, speed, (n, d, beta) => {
+        const b = lightBoost(n, beta);
+        const seen = aberrate(b, d);
+        const len = Math.hypot(...seen);
+        const cosSeen = dot3(seen, n) / len;
+        expect(restCos(beta, cosSeen)).toBeCloseTo(dot3(d, n), 8);
+        expect(len).toBeCloseTo(dopplerFactor(beta, cosSeen), 6);
+        expect(dopplerOf(b, d)).toBeCloseTo(len, 8);
+      }),
+    );
+  });
+
+  it("maps a cone of view to the cone that holds the same things", () => {
+    fc.assert(
+      fc.property(
+        direction,
+        direction,
+        direction,
+        speed,
+        fc.double({ min: 0.1, max: 1.5, noNaN: true }),
+        (n, axis, d, beta, angle) => {
+          const b = lightBoost(n, beta);
+          const seen = aberrate(b, d);
+          const inPicture = dot3(seen, axis) / Math.hypot(...seen) - Math.cos(angle);
+          fc.pre(Math.abs(inPicture) > 1e-6);
+          const cone = restCone(b, { axis, angle });
+          expect(dot3(d, cone.axis) > Math.cos(cone.angle)).toBe(inPicture > 0);
+        },
+      ),
+    );
+  });
+});
+
+describe("speedText", () => {
+  it("never claims light speed", () => {
+    expect(speedText(1)).toBe("0.00 c");
+    expect(speedText(lorentzFactor(0.5))).toBe("0.50 c");
+    expect(speedText(20)).toBe("0.998 c (γ 20.0)");
+    for (const g of [10, 100, 1e3, 1e4]) expect(speedText(g)).toMatch(/^0\.99/);
   });
 });

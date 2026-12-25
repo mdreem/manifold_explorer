@@ -30,7 +30,7 @@ import type {
   CaseContext,
 } from "../../shell/case";
 import { drawBhDiagram } from "./diagram";
-import { boostFrame } from "../../math/boost";
+import { boostFrame, speedText } from "../../math/boost";
 import { boostKnobs } from "../observer-boost";
 import { substeps } from "../../shell/fixed-step";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
@@ -175,7 +175,9 @@ export class BlackHoleCase implements Case {
     {
       kind: "number",
       key: "speed",
+      basic: true,
       label: "Hover speed / thrust",
+      hint: "Hovering: how fast W, A, S and D shift the ship. Free fall: how hard the thrusters push, not a top speed, so you keep getting faster for as long as you hold a key, ever closer to light speed but never there. Holding Shift makes it 4 times more.",
       min: 0.1,
       max: 10,
       step: 0.1,
@@ -245,11 +247,14 @@ export class BlackHoleCase implements Case {
       step: 0.1,
       default: 1,
     },
-    ...boostKnobs({
-      "Where you look": "view",
-      "Towards the centre": "centre",
-      "To your right": "right",
-    }),
+    ...boostKnobs(
+      {
+        "Where you look": "view",
+        "Towards the centre": "centre",
+        "To your right": "right",
+      },
+      "It adds to the speed your ship already has in free fall, by the relativistic rule, so the sum stays below light speed (moving while hovering adds none).",
+    ),
     { kind: "button", key: "orbit", label: "Circular orbit here" },
   ];
   readonly about: About = {
@@ -449,7 +454,7 @@ export class BlackHoleCase implements Case {
     const s = observerSpeed(a, this.state, this.cameraFrame()[0]);
     const ref = s.reference === "static" ? "hover frame" : "Kerr–Schild frame";
     const b = (this.k.beta as number) ?? 0;
-    const v = `${s.beta.toFixed(2)} c vs ${ref}${b ? ` (boost ${b.toFixed(2)})` : ""}`;
+    const v = `${speedText(s.gamma)} vs ${ref}${b ? ` (boost ${b.toFixed(2)})` : ""}`;
     return `r = ${r.toFixed(2)} M · ${moving}${inside} · ${v}`;
   }
 

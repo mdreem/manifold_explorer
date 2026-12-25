@@ -195,7 +195,7 @@ export function observerSpeed(
   a: number,
   pos: ArrayLike<number>,
   u: ArrayLike<number>,
-): { beta: number; reference: "static" | "slice" } {
+): { beta: number; gamma: number; reference: "static" | "slice" } {
   const fl = field(a, pos[1], pos[2], pos[3]);
   let gamma: number;
   let reference: "static" | "slice";
@@ -206,7 +206,8 @@ export function observerSpeed(
     gamma = u[0] / Math.sqrt(1 + fl.f);
     reference = "slice";
   }
-  return { beta: Math.sqrt(Math.max(0, 1 - 1 / (gamma * gamma))), reference };
+  gamma = Math.max(1, gamma);
+  return { beta: Math.sqrt(1 - 1 / (gamma * gamma)), gamma, reference };
 }
 
 /** Innermost stable circular orbit (Bardeen, Press & Teukolsky 1972); prograde for a > 0. */
