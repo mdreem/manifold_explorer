@@ -39,6 +39,7 @@ async function see(beta: number): Promise<Float32Array> {
     1: await createBuffer(Float32Array.of(1, 0, 0, 0), "uniform"),
     2: await createBuffer(blackbodyTable() as Float32Array<ArrayBuffer>, "storage"),
     3: out,
+    4: await createBuffer(new Float32Array(4), "storage"),
   };
   return compute([{ code: probe, entryPoint: "main", bindings, workgroups: 4 }], out);
 }

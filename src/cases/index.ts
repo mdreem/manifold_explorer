@@ -78,6 +78,19 @@ export const cases: readonly CaseEntry[] = [
     create: async () => new (await import("./ground-walk/torus-case")).TorusFloorCase(),
   },
   {
+    id: "city",
+    title: "Relativistic city",
+    group: "Near light speed",
+    blurb: "A city where light is slow: race it, and watch streets bend and colours shift.",
+    mode: "walk",
+    challenges: [
+      { id: "green", text: "Get so fast that a red traffic light looks green." },
+      { id: "fast", text: "Pass 0.9 c." },
+      { id: "flew", text: "Take off with F and see the city from above." },
+    ],
+    create: async () => new (await import("./city/city-case")).CityCase(),
+  },
+  {
     id: "black-hole",
     title: "Black hole",
     group: "Gravity",

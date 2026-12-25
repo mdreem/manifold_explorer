@@ -9,6 +9,7 @@
 struct Figure {
   model: mat4x4f, // object -> world, an isometry of the space
   clip: vec4f,    // walk time and standing time in frames, weight of the walk, brightness
+  motion: vec4f,  // velocity in units of c, in camera axes; only flat space has moving things
 };
 
 struct Clip {
@@ -38,6 +39,7 @@ struct VsOut {
   @location(2) uv: vec2f,
   @location(3) chi: f32,
   @location(4) @interpolate(flat) brightness: f32,
+  @location(5) sent: f32,
 };
 
 fn skin(frame_index: u32, joints: vec4u, weights: vec4f) -> mat3x4f {
@@ -53,6 +55,9 @@ fn play(first: u32, frames: u32, t: f32, joints: vec4u, weights: vec4f) -> mat3x
   let a = fract(t);
   return skin(first + f0, joints, weights) * (1.0 - a) + skin(first + f1, joints, weights) * a;
 }
+
+// Dyes and skin let much of the near infrared come back.
+const CLOTH_BEYOND = vec2f(2.5, 0.5);
 
 @vertex
 fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
@@ -70,12 +75,15 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
 
   let laid = lay(x, n, k);
 
-  let p = frame.view * (figure.model * laid.point);
+  let at_rest = frame.view * (figure.model * laid.point);
+  let origin = frame.view * figure.model[3];
+  let p = vec4f(retarded(at_rest.xyz, origin.xyz, figure.motion.xyz), at_rest.w);
   let q = pass_info.sign * p;
   let chi = distance_from_camera(q, k) + pass_info.offset;
   var out: VsOut;
   out.clip = project_seen(q, chi);
   out.p = p;
+  out.sent = sent_shift(p.xyz, figure.motion.xyz);
   out.n = frame.view * (figure.model * laid.normal);
   out.uv = v.uv;
   out.chi = chi;
@@ -90,5 +98,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let light = surface_light(p, unit_normal(p, in.n)) + frame.light.w;
   let rgb = texel.rgb * light * in.brightness;
   // Hair and lashes fade out through alpha to coverage: alpha becomes covered samples.
-  return vec4f(arriving(rgb, in.p, in.chi), texel.a);
+  return vec4f(arriving_from(rgb, CLOTH_BEYOND, in.sent, in.p, in.chi), texel.a);
 }

@@ -1,4 +1,8 @@
+import type { Bands } from "../../relativity/spectrum";
 import type { Gpu } from "../../shell/case";
+
+/** As in textured.wgsl. */
+const MAX_LAYERS = 64;
 
 /**
  * The pictures of a world's surfaces: one texture array and its sampler, shared by all pipelines
@@ -8,9 +12,25 @@ export class Materials {
   readonly layout: GPUBindGroupLayout;
   readonly bindGroup: GPUBindGroup;
   private readonly texture: GPUTexture;
+  private readonly bands: GPUBuffer;
 
   /** `mips` holds, for every layer, its picture at full size and halved again and again. */
-  constructor({ device }: Gpu, mips: readonly (readonly ImageBitmap[])[]) {
+  constructor(
+    { device }: Gpu,
+    mips: readonly (readonly ImageBitmap[])[],
+    /**
+     * Brightness of each layer in the near infrared and ultraviolet, relative to the visible; a 1
+     * after them marks the ground.
+     */
+    bands: readonly Bands[],
+  ) {
+    this.bands = device.createBuffer({
+      size: 16 * MAX_LAYERS,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    const data = new Float32Array(4 * MAX_LAYERS);
+    bands.forEach((b, i) => data.set(b, 4 * i));
+    device.queue.writeBuffer(this.bands, 0, data);
     this.layout = device.createBindGroupLayout({
       entries: [
         {
@@ -19,6 +39,7 @@ export class Materials {
           texture: { viewDimension: "2d-array" },
         },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, buffer: {} },
       ],
     });
     const [{ width, height }] = mips[0];
@@ -55,11 +76,13 @@ export class Materials {
             maxAnisotropy: 4,
           }),
         },
+        { binding: 2, resource: { buffer: this.bands } },
       ],
     });
   }
 
   dispose(): void {
     this.texture.destroy();
+    this.bands.destroy();
   }
 }

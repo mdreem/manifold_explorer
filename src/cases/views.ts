@@ -153,4 +153,25 @@ export const views: readonly StartView[] = [
     },
     thumb: "view-porthole",
   },
+  {
+    caseId: "city",
+    title: "A red light turns green",
+    blurb: "At 0.2 c the red lamp ahead looks green, and trees glow pink with their infrared.",
+    params: { beta: "0.2", fov: "50", at: "p1_33_1.65_50_0.2_0.1_0_9" },
+    thumb: "view-red-light",
+  },
+  {
+    caseId: "city",
+    title: "The city at 0.9 c",
+    blurb: "Houses beside and behind you crowd into the picture, in true colours.",
+    params: { beta: "0.9", doppler: "0", at: "p1_32_1.65_25_0_0.06_0_9" },
+    thumb: "view-city-fast",
+  },
+  {
+    caseId: "city",
+    title: "Cars at 0.8 c",
+    blurb: "You stand still and the cars race: short, turned, blue coming and dark going.",
+    params: { traffic: "0.8", density: "1", at: "p1_38_1.65_16_-0.9_0_0_5" },
+    thumb: "view-fast-cars",
+  },
 ];

@@ -10,7 +10,9 @@ struct Frame {
   geom: vec4f,       // curvature K (+1, 0, −1), depth per unit distance, dimming per unit distance,
                      // distance where the drawn world ends (0: nowhere)
   boost: vec4f,      // the observer's motion past the camera: γβ along its direction, γ
-  shift: vec4f,      // x: 1 to shift the colours of light by that motion
+  shift: vec4f,      // x: 1 to shift the colours of light by that motion, 2 to do so with the
+                     // spectral model: then y: 1 with the change in brightness, z: exposure,
+                     // w: 1 with any shift at all
 };
 
 struct PassInfo {
@@ -24,7 +26,11 @@ struct PassInfo {
 @group(0) @binding(1) var<uniform> pass_info: PassInfo;
 @group(0) @binding(2) var<storage, read> blackbody: array<vec4f>;
 
+@group(0) @binding(4) var<storage, read> shifts: array<vec4f>;
+
 #include "render/light"
+#include "relativity/spectral"
+#include "relativity/motion"
 
 // Where the observer sees a point q of the model, for one flying past the camera: relativistic
 // aberration. (|v|, v) is a null vector for v = q.xyz, and this is its Lorentz transform (see
@@ -94,21 +100,62 @@ fn surface_light(p: vec4f, n: vec4f) -> vec3f {
 // The colour after dimming and haze over the distance chi. Where the drawn world ends, it has
 // faded into the background, so nothing appears or disappears at the edge.
 fn haze(rgb: vec3f, chi: f32) -> vec3f {
+  return mix(frame.fog.rgb, rgb * exp(-frame.geom.z * chi), clearness(chi));
+}
+
+// How much of the light from the distance chi gets through the haze.
+fn clearness(chi: f32) -> f32 {
   let end = frame.geom.w;
   var seen = exp(-frame.fog.w * chi * frame.proj.z);
   if (end > 0.0) {
     seen *= 1.0 - smoothstep(0.4 * end, end, chi);
   }
-  return mix(frame.fog.rgb, rgb * exp(-frame.geom.z * chi), seen);
+  return seen;
 }
 
 // What reaches the observer from the surface point p at the distance chi: dimming and haze on the
 // way, then the Doppler shift of light from that direction, γ + γβ·d.
 fn arriving(rgb: vec3f, p: vec4f, chi: f32) -> vec3f {
+  return arriving_from(rgb, vec2f(1.0), 1.0, p, chi);
+}
+
+// The same for a surface with a known look beyond the visible: `beyond` is its brightness in the
+// near infrared and ultraviolet, relative to the visible. `sent` is the shift from its own motion.
+// Only the spectral model takes note of either.
+fn arriving_from(rgb: vec3f, beyond: vec2f, sent: f32, p: vec4f, chi: f32) -> vec3f {
+  if (frame.shift.x > 1.5) {
+    let surface = to_linear(rgb) * exp(-frame.geom.z * chi);
+    let fog = to_linear(frame.fog.rgb);
+    let seen = clearness(chi);
+    let light = mix(fog, surface, seen);
+    let more = mix(HAZE_BEYOND * dot(fog, LUMINANCE), beyond * dot(surface, LUMINANCE), seen);
+    // The haze is at rest, so far cars take on its shift; near ones have their own.
+    let d = shift_from(p) * mix(1.0, sent, seen);
+    return spectral_picture(light, more, 0.0, select(1.0, d, frame.shift.w > 0.5));
+  }
   let light = haze(rgb, chi);
   if (frame.shift.x < 0.5) {
     return light;
   }
+  return shift_display(light, shift_from(p));
+}
+
+// Doppler factor of light from a point at rest.
+fn shift_from(p: vec4f) -> f32 {
   let d = pass_info.sign * p.xyz / max(length(p.xyz), 1e-9);
-  return shift_display(light, frame.boost.w + dot(frame.boost.xyz, d));
+  return frame.boost.w + dot(frame.boost.xyz, d);
+}
+
+// Haze scatters short waves a little better.
+const HAZE_BEYOND = vec2f(0.8, 1.1);
+
+fn spectral_picture(rgb: vec3f, more: vec2f, blue: f32, d: f32) -> vec3f {
+  return to_screen(frame.shift.z * shifted_light(rgb, more, blue, d, frame.shift.y));
+}
+
+// A lamp of one wavelength (nm): unlike paint it has a spectrum we know exactly.
+fn lamp_picture(nm: f32, power: f32, p: vec4f, chi: f32) -> vec3f {
+  let d = select(1.0, shift_from(p), frame.shift.w > 0.5);
+  let gain = select(1.0, d * d * d * d, frame.shift.y > 0.5);
+  return to_screen(frame.shift.z * power * gain * clearness(chi) * pure_light(nm / d));
 }

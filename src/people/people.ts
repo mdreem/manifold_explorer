@@ -70,7 +70,7 @@ export function clipTime(info: PersonInfo, distance: number): number {
 }
 
 /** Where someone is seen: once, or once per copy of a closed space. */
-export type Place = Pick<Figure, "frame" | "brightness">;
+export type Place = Pick<Figure, "frame" | "brightness" | "velocity">;
 
 export interface WalkingPerson {
   readonly places: readonly Place[];
