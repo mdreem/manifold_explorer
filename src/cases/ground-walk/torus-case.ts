@@ -1,50 +1,54 @@
 import type { About } from "../../shell/controls";
 import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
-import { baseFrame, flatFloor } from "../../ground/frame-ground";
+import { baseFrame, flatFloor, turnRight } from "../../ground/frame-ground";
 import { Cover } from "../closed/cover";
 import { copies as quotientCopies, buildQuotient, wrap } from "../closed/quotients";
 import { bumpsOf } from "../../ground/meadow";
 import { latticeWaves } from "../../ground/relief";
 import { Terrain, flatChart } from "../../ground/terrain";
-import { column } from "../../math/mat4";
+import { column, identity, multiply } from "../../math/mat4";
 import { type Vec4, vec4 } from "../../math/vec4";
-import { MeshBuilder, type MeshData } from "../../render/curved/mesh-data";
 import type { KnobDef, KnobValues } from "../../shell/case";
-import { MATERIAL_LIT } from "../s3-flight/scenes";
+import { MATERIAL_EMISSIVE, MATERIAL_LIT } from "../s3-flight/scenes";
+import {
+  EDGE_COLOURS,
+  drawPolygon,
+  edge,
+  inside,
+  letter,
+  onPlate,
+  plateFrame,
+  plates,
+  tiles,
+  trays,
+} from "./plates";
 import { scatterProps } from "./props";
-import { GroundWalkCase, type WorldSetup, walkKnobs } from "./walk-case";
-
-/** Floor tiles of the square [−L/2, L/2]² (local y = 0), every other one, with small gaps. */
-function tiles(L: number, parity: number): MeshData {
-  const n = Math.max(2, 2 * Math.round(L / 4));
-  const t = L / n;
-  const gap = 0.06;
-  const b = new MeshBuilder();
-  const up = vec4(0, 1, 0, 0);
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      if ((i + j) % 2 !== parity) continue;
-      const x0 = -L / 2 + i * t + gap,
-        x1 = -L / 2 + (i + 1) * t - gap;
-      const z0 = -L / 2 + j * t + gap,
-        z1 = -L / 2 + (j + 1) * t - gap;
-      const a = b.vertex(vec4(x0, 0, z0, 1), up);
-      const c = b.vertex(vec4(x1, 0, z0, 1), up);
-      const d = b.vertex(vec4(x1, 0, z1, 1), up);
-      const e = b.vertex(vec4(x0, 0, z1, 1), up);
-      b.triangle(a, c, d);
-      b.triangle(a, d, e);
-    }
-  return b.build();
-}
+import { GroundWalkCase, type Prop, type WorldSetup, walkKnobs } from "./walk-case";
 
 const KINDS = { "three-torus": 2, "half-turn": 2, "mirror-flip": 1 } as const;
+/** What the plates of the floor are made of, one colour per universe. */
+const PLATE_COLOURS = {
+  "three-torus": [0.13, 0.36, 0.62],
+  "half-turn": [0.72, 0.3, 0.12],
+  "mirror-flip": [0.42, 0.22, 0.6],
+} as const;
+const LETTER_COLOUR = [0.98, 0.96, 0.9];
+const TILE_COLOURS = [
+  [0.36, 0.52, 0.34],
+  [0.3, 0.44, 0.29],
+];
+const MAP_TITLES = {
+  "three-torus": "Torus floor. Next floor up: the same",
+  "half-turn": "Torus floor. Next floor up: turned by 180°",
+  "mirror-flip": "Klein-bottle floor. Red edge: glued reversed",
+} as const;
 
 /**
  * Walking on the floor of a closed flat universe. The floor is perpendicular to the axis the
- * gluings twist about, so "down" survives every crossing. Overhead you see the floor of the
- * next copy from below: bare soil, or tiles with gaps through which you see further up. In the half-turn space the copies overhead are turned round, and with
- * the mirror flip the floor is a Klein bottle: walk far enough and you come back mirrored.
+ * gluings twist about, so "down" survives every crossing. Overhead you see the floor of the next
+ * copy from below. It is cut into plates, with gaps through which you see further, up and down
+ * (plates.ts). In the half-turn space the copies overhead are turned round, and with the mirror
+ * flip the floor is a Klein bottle: walk far enough and you come back mirrored.
  */
 export class TorusFloorCase extends GroundWalkCase {
   readonly knobs: readonly KnobDef[] = [
@@ -60,6 +64,12 @@ export class TorusFloorCase extends GroundWalkCase {
         "Mirror flip (Klein-bottle floor)": "mirror-flip",
       },
       default: "three-torus",
+      // Each has its own sky, to tell them apart at a glance.
+      presets: {
+        "three-torus": { fogColor: "#bcd3ea" },
+        "half-turn": { fogColor: "#f1d2b4" },
+        "mirror-flip": { fogColor: "#cfc3ea" },
+      },
     },
     {
       kind: "number",
@@ -78,9 +88,28 @@ export class TorusFloorCase extends GroundWalkCase {
       hint: "How far you see. Copies of the cube fade out towards this distance.",
       label: "View distance (× L)",
       min: 1,
-      max: 4,
+      max: 8,
       step: 0.1,
-      default: 2.6,
+      default: 5,
+    },
+    {
+      kind: "number",
+      key: "gap",
+      basic: true,
+      hint: "Gaps between the plates of the floor, to see the floors below and above. You can walk across them.",
+      label: "Gaps in the floor (m)",
+      min: 0,
+      max: 3,
+      step: 0.1,
+      default: 1.5,
+    },
+    {
+      kind: "boolean",
+      key: "edges",
+      basic: true,
+      hint: "Arrows along the glued edges of the cell, and a post up to the next floor. Where a copy is turned or mirrored, its arrows point the other way.",
+      label: "Show glued edges",
+      default: true,
     },
     ...walkKnobs({ fog: 0.01, fogColor: "#bcd3ea", crowd: 8 }),
   ];
@@ -89,9 +118,10 @@ export class TorusFloorCase extends GroundWalkCase {
   readonly about: About = {
     title: "3-torus floor: walking in a closed flat universe",
     summary:
-      "The floor is part of a finite flat universe whose opposite walls are glued together. Walk off one edge and you come back at the other; overhead you see the floor of the next copy from below. In the half-turn space the copies above are turned round, and with the mirror flip the floor is a Klein bottle.",
+      "The floor is part of a finite flat universe whose opposite walls are glued together. Walk off one edge and you come back at the other; overhead you see the floor of the next copy from below, and through the gaps the one under you. The letter F under each floor shows how that copy is placed: the same way in the 3-torus, upside down in the half-turn space, and in mirrored rows with the mirror flip, whose floor is a Klein bottle.",
     tryThis: [
-      "Look up to see the next copy's floor from below.",
+      "Look up and read the letters: upright, upside down or mirrored, depending on the universe.",
+      "Follow the red and blue arrows: edges with the same arrows are the same edge.",
       "Pick the mirror flip and walk until you come back mirrored.",
       "Set gravity to 0, jump, and float up into the copy above.",
       "Press F to take off and fly up through the ceiling into the next copy.",
@@ -100,13 +130,14 @@ export class TorusFloorCase extends GroundWalkCase {
   };
 
   protected setupKey(k: KnobValues): string {
-    return ["space", "size", "reach", "ground", "bumps"].map((x) => k[x]).join("|");
+    return ["space", "size", "reach", "gap", "edges", "ground", "bumps"].map((x) => k[x]).join("|");
   }
 
   protected setup(k: KnobValues): WorldSetup {
     const kind =
       (k.space as keyof typeof KINDS) in KINDS ? (k.space as keyof typeof KINDS) : "three-torus";
     const up = KINDS[kind];
+    const colour = PLATE_COLOURS[kind];
     const L = k.size as number;
     const q = buildQuotient(kind, { size: L, p: 2 });
     const near = quotientCopies(q, 1.5 * L).map((c) => c.g);
@@ -126,7 +157,9 @@ export class TorusFloorCase extends GroundWalkCase {
       p[across[1]] = z;
       return p;
     };
+    const all = plates(L, k.gap as number);
     const chart = flatChart({
+      parts: inside(all),
       space: surface.space,
       unit: 1,
       size: L,
@@ -137,46 +170,84 @@ export class TorusFloorCase extends GroundWalkCase {
       images: (p) => surface.images(p),
       waves: (band, count, rnd) => latticeWaves(L, band, count, rnd, kind === "mirror-flip"),
     });
-    const scattered = scatterProps(surface, floor, 1, L * L, 5, (houses) =>
-      bumps === undefined ? undefined : new Terrain(chart, bumps, houses),
+    const start = plateFrame(floor, chart, all[all.length / 2 + Math.sqrt(all.length) / 2]);
+    const scattered = scatterProps(
+      surface,
+      start,
+      1,
+      L * L,
+      5,
+      (houses) => (bumps === undefined ? undefined : new Terrain(chart, bumps, houses)),
+      {
+        house: (rnd) =>
+          multiply(
+            plateFrame(floor, chart, all[Math.floor(rnd() * all.length)]),
+            turnRight((Math.PI / 2) * Math.floor(4 * rnd())),
+          ),
+        fits: (f) => onPlate(all, chart.at(column(f, 3)), Math.min(0.6, all[0].half / 2)),
+        // Few, so that they do not hide the floors above.
+        perTree: 64,
+      },
     );
+    const { terrain } = scattered;
+    const height = (c: readonly [number, number, number]): number => terrain?.height(c) ?? 0;
+    const back = Math.sign(coords(column(floor, 2))[1]);
+    const once = (mesh: Prop["mesh"], colour: readonly number[], material: number): Prop => ({
+      mesh,
+      models: [identity()],
+      colours: [colour],
+      material,
+    });
     const sun = vec4(0, 0, 0, 0);
     sun[up] = 1;
     // The gluings must leave the sun where it is, or it would jump when you cross a wall: the
     // half turn allows only straight up, the mirror nothing along x.
     if (kind === "three-torus") sun[across[0]] = 0.35;
     if (kind !== "half-turn") sun[across[1]] = kind === "mirror-flip" ? 0.4 : 0.2;
+    // Copies of the domain whose middle is this far away (m) have a simpler floor.
+    const farFrom = 24 + L;
+    const detail = (make: (far: boolean) => Prop[]): Prop[] => [
+      ...make(false).map((p) => ({ ...p, range: { from: 0, to: farFrom } })),
+      ...make(true).map((p) => ({ ...p, range: { from: farFrom, to: Infinity } })),
+    ];
     return {
       surface,
       unit: 1,
       copies: (sight) =>
         cover.inSight({ ...sight, distance: reach }, content).map((m) => ({ m, brightness: 1 })),
       props: [
-        ...(scattered.terrain
+        ...detail((far) => [
+          once(trays(chart, height, all, far), colour, MATERIAL_LIT),
+          once(letter(chart, height, all, L, back, far), LETTER_COLOUR, MATERIAL_LIT),
+        ]),
+        ...(terrain
           ? []
-          : [
-              [0.36, 0.52, 0.34],
-              [0.3, 0.44, 0.29],
-            ].map((colour, i) => ({
-              mesh: tiles(L, i),
-              models: [floor],
-              colours: [colour],
-              material: MATERIAL_LIT,
-            }))),
+          : TILE_COLOURS.map((c, parity) => once(tiles(chart, all, parity), c, MATERIAL_LIT))),
+        ...(k.edges
+          ? detail((far) =>
+              (["x", "z", "up"] as const).map((way) =>
+                once(edge(chart, height, L, way, far), EDGE_COLOURS[way], MATERIAL_EMISSIVE),
+              ),
+            )
+          : []),
         ...scattered.props,
       ],
       planted: scattered.planted,
-      terrain: scattered.terrain,
+      terrain,
       shadows: scattered.shadows,
       lamp: { position: sun, colour: [0.6, 0.58, 0.52] },
       maxDistance: reach + 2 * L,
-      dimming: -Math.log(0.9) * cover.wallsPerUnit,
+      dimming: -Math.log(0.95) * cover.wallsPerUnit,
       endDistance: reach,
       wrapHeight: L / 2,
       coords,
       size: L,
-      diagramTitle: "The floor from above (one domain)",
-      start: floor,
+      diagramTitle: MAP_TITLES[kind],
+      drawMap: (ctx, toScreen) =>
+        drawPolygon(ctx, all, colour, L, kind === "mirror-flip", toScreen),
+      start,
+      // The floor above is what tells these universes apart, so have it in view.
+      startPitch: 0.12,
     };
   }
 }

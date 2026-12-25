@@ -38,8 +38,10 @@ Two more walking worlds use the same crowd and characters as S³ world:
   falls away like a small planet that never ends. A lattice of parabolic isometries closes it
   into a torus (the cusp of a hyperbolic manifold), so the crowd and the trees repeat.
 - **3-torus floor.** You walk on the floor of a closed flat universe: walk off one edge and
-  you come back at the other, and overhead you see the next copy's floor from below. In the
-  half-turn space the copies above are turned round. With the mirror flip the floor is a Klein
+  you come back at the other, and overhead you see the next copy's floor from below. The floor
+  is cut into plates, and through the gaps you see the floors further up and down. A letter F
+  under each floor shows how that copy is placed: the same way in the 3-torus, upside down in
+  the half-turn space, and in mirrored rows with the mirror flip. There the floor is a Klein
   bottle, so walk far enough and you come back mirrored.
 
 The sixth case is **Nil and Sol**, two of Thurston's eight geometries, which are not isotropic:
@@ -252,6 +254,11 @@ hole, or a compact star, with a thin accretion disc and a starry sky, all bent b
   settling keeps that handedness instead of flipping it back, so the view does not jump. The
   sun must be fixed by the gluings too: straight overhead in the half-turn space, and with no
   part along the mirrored axis for the Klein bottle.
+- **Plates, arrows and letters** (`src/cases/ground-walk/plates.ts`). The red and blue arrows are
+  the domain's _fundamental polygon_: edges with equal arrows are the same edge. Each edge is
+  drawn once per domain and the gluings place the copies, so the arrows of a Klein bottle turn
+  round from row to row without the code knowing why. The F has no symmetry, so every way of
+  placing a copy looks different. Copies far away use meshes with fewer triangles.
 
 ## How the wormhole is drawn
 

@@ -48,6 +48,47 @@ export const CHARACTER_HEIGHT = data.height;
 /** gr_raytracer's camera point, 1 cm in front of the face (see build_character.py), metres. */
 export const EYE_POINT = [0, 1.629, -0.12] as const;
 
+/**
+ * The piece with far fewer triangles, for figures far away: all vertices in one cell of a grid
+ * (`cell` metres) become one, their mean, and the triangles that this flattens go.
+ */
+export function coarsePiece(piece: CharacterPiece, cell: number): CharacterPiece {
+  const { positions, normals, indices } = piece;
+  const cells = new Map<string, number>();
+  const sums: number[][] = [];
+  const cellOf = Array.from({ length: positions.length / 3 }, (_, v) => {
+    const p = positions.subarray(3 * v, 3 * v + 3);
+    const key = Array.from(p, (x) => Math.floor(x / cell)).join();
+    let c = cells.get(key);
+    if (c === undefined) {
+      cells.set(key, (c = sums.length));
+      sums.push([0, 0, 0, 0, 0, 0, 0]);
+    }
+    for (let i = 0; i < 3; i++) {
+      sums[c][i] += p[i];
+      sums[c][3 + i] += normals[3 * v + i];
+    }
+    sums[c][6]++;
+    return c;
+  });
+  const kept: number[] = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]].map((v) => cellOf[v]);
+    if (a !== b && b !== c && c !== a) kept.push(a, b, c);
+  }
+  return {
+    ...piece,
+    positions: new Float32Array(sums.flatMap((s) => s.slice(0, 3).map((x) => x / s[6]))),
+    normals: new Float32Array(
+      sums.flatMap((s) => {
+        const l = Math.hypot(s[3], s[4], s[5]);
+        return l > 1e-6 ? [s[3] / l, s[4] / l, s[5] / l] : [0, 1, 0];
+      }),
+    ),
+    indices: new Uint16Array(kept),
+  };
+}
+
 /** The piece as a mesh around the origin, for a space of radius R (metres); S³ by default. */
 export function pieceMesh(piece: CharacterPiece, R: number, space?: Space): MeshData {
   const pos = Array.from(piece.positions, (x) => x / R);

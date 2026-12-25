@@ -1,6 +1,26 @@
 import { describe, expect, it } from "vitest";
 import * as S3 from "../math/s3";
-import { HairSpring, NECK, bob, partTransforms } from "./character";
+import {
+  type CharacterPiece,
+  HairSpring,
+  NECK,
+  bob,
+  characterPieces,
+  coarsePiece,
+  partTransforms,
+} from "./character";
+
+describe("coarse pieces", () => {
+  it("have far fewer triangles in about the same place", () => {
+    const triangles = (ps: readonly CharacterPiece[]) =>
+      ps.reduce((n, p) => n + p.indices.length / 3, 0);
+    const coarse = characterPieces.map((p) => coarsePiece(p, 0.09));
+    expect(triangles(coarse)).toBeLessThan(0.2 * triangles(characterPieces));
+    const top = (ps: readonly CharacterPiece[]) =>
+      Math.max(...ps.flatMap((p) => Array.from(p.positions).filter((_, i) => i % 3 === 1)));
+    expect(Math.abs(top(coarse) - top(characterPieces))).toBeLessThan(0.06);
+  });
+});
 
 describe("character animation", () => {
   it("bobs only while walking, peaking twice per stride", () => {
