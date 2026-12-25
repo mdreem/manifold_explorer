@@ -3,6 +3,7 @@ import type { Gpu, RenderTarget } from "../../shell/case";
 import { FLOATS_PER_VERTEX, type MeshData } from "./mesh-data";
 import type { ObserverBoost } from "../../math/boost";
 import { blackbodyTable } from "../../bh/blackbody";
+import { shiftTable } from "../../relativity/spectrum";
 import { curvedShader, skyShader } from "./shaders";
 
 /** Floats per instance: model matrix (16) + colour/material (4). */
@@ -130,6 +131,16 @@ export interface FrameParams {
   readonly endDistance?: number;
   /** The view of an observer flying past the camera, in camera coordinates; at rest by default. */
   readonly boost?: ObserverBoost;
+  /** How light is turned into a picture; only for a renderer made with `spectral`. */
+  readonly light?: SpectralLight;
+}
+
+/** The spectral model of colour (src/relativity/spectrum.ts), with an exposure like a camera's. */
+export interface SpectralLight {
+  /** Whether the relative brightness of shifted light changes too, not only its colour. */
+  readonly beaming: boolean;
+  /** What light is multiplied by; 1 shows a scene at rest as every other world does. */
+  readonly exposure: number;
 }
 
 /**
@@ -140,6 +151,7 @@ export class CurvedRenderer {
   private readonly pipeline: GPURenderPipeline;
   private readonly skyPipeline: GPURenderPipeline;
   private readonly blackbody: GPUBuffer;
+  private readonly shifts: GPUBuffer;
   private readonly frameBuffer: GPUBuffer;
   private readonly passBuffers: GPUBuffer[];
   private readonly frameBindGroups: GPUBindGroup[];
@@ -149,7 +161,10 @@ export class CurvedRenderer {
   private readonly frameData = new Float32Array(16 + 4 * 8);
   private readonly meshes = new Set<GpuMesh>();
 
-  constructor(private readonly gpu: Gpu) {
+  constructor(
+    private readonly gpu: Gpu,
+    { spectral = false } = {},
+  ) {
     const device = gpu.device;
     const module = device.createShaderModule({ label: "curved", code: curvedShader });
     this.frameLayout = device.createBindGroupLayout({
@@ -158,6 +173,11 @@ export class CurvedRenderer {
         { binding: 1, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
         {
           binding: 2,
+          visibility: GPUShaderStage.FRAGMENT,
+          buffer: { type: "read-only-storage" },
+        },
+        {
+          binding: 4,
           visibility: GPUShaderStage.FRAGMENT,
           buffer: { type: "read-only-storage" },
         },
@@ -209,6 +229,12 @@ export class CurvedRenderer {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     device.queue.writeBuffer(this.blackbody, 0, lut);
+    const shifts = spectral ? shiftTable() : new Float32Array(4);
+    this.shifts = device.createBuffer({
+      size: shifts.byteLength,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(this.shifts, 0, shifts);
     this.frameBuffer = device.createBuffer({
       size: this.frameData.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -231,6 +257,7 @@ export class CurvedRenderer {
           { binding: 0, resource: { buffer: this.frameBuffer } },
           { binding: 1, resource: { buffer: pb } },
           { binding: 2, resource: { buffer: this.blackbody } },
+          { binding: 4, resource: { buffer: this.shifts } },
         ],
       }),
     );
@@ -288,7 +315,10 @@ export class CurvedRenderer {
     f.set([curvature, 1 / (frame.maxDistance ?? 2 * Math.PI)], 36);
     f.set([frame.dimming ?? 0, frame.endDistance ?? 0], 38);
     const { u, gamma, doppler } = frame.boost ?? { u: [0, 0, 0], gamma: 1, doppler: false };
-    f.set([...u, gamma, doppler ? 1 : 0], 40);
+    const light = frame.light;
+    f.set([...u, gamma], 40);
+    if (light) f.set([2, light.beaming ? 1 : 0, light.exposure, doppler ? 1 : 0], 44);
+    else f.set([doppler ? 1 : 0, 0, 0, 0], 44);
     this.gpu.device.queue.writeBuffer(this.frameBuffer, 0, f);
 
     const [r, g, b] = frame.fogColor;
@@ -316,7 +346,7 @@ export class CurvedRenderer {
       pass.setViewport(vx, vy, vw, vh, 0, 1);
       pass.setScissorRect(vx, vy, vw, vh);
     }
-    if (doppler) {
+    if (doppler && !light) {
       pass.setBindGroup(0, this.frameBindGroups[0]);
       pass.setPipeline(this.skyPipeline);
       pass.draw(3);
@@ -342,6 +372,7 @@ export class CurvedRenderer {
     for (const m of [...this.meshes]) this.destroyMesh(m);
     this.frameBuffer.destroy();
     this.blackbody.destroy();
+    this.shifts.destroy();
     for (const b of this.passBuffers) b.destroy();
   }
 }

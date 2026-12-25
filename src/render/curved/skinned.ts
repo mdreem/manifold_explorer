@@ -8,8 +8,9 @@ import { skinnedShader } from "./shaders";
 export const SKINNED_VERTEX_BYTES = 28;
 /** Floats per bone and frame: three rows of an affine matrix. */
 export const FLOATS_PER_BONE = 12;
-/** Model matrix (16), clip pose (3) and brightness. */
-const FLOATS_PER_FIGURE = 20;
+/** Model matrix (16), clip pose (3), brightness and velocity (4). */
+const FLOATS_PER_FIGURE = 24;
+const AT_REST = [0, 0, 0] as const;
 /** Fewer mip levels than the atlas allows, so its parts do not bleed into each other. */
 const MIP_LEVELS = 6;
 
@@ -46,6 +47,8 @@ export interface Figure extends ClipPose {
   readonly frame: Mat4;
   /** Dims far copies in closed spaces; 1 by default. */
   readonly brightness?: number;
+  /** As for a `Thing` (textured.ts). */
+  readonly velocity?: readonly [number, number, number];
 }
 
 /** What decides how much detail a figure needs, and whether it can be seen at all. */
@@ -346,6 +349,7 @@ class FigureBuffer {
       this.data[at + 17] = f.idleTime;
       this.data[at + 18] = f.walk;
       this.data[at + 19] = f.brightness ?? 1;
+      this.data.set(f.velocity ?? AT_REST, at + 20);
       at += FLOATS_PER_FIGURE;
     }
     if (at > 0) this.device.queue.writeBuffer(this.buffer, 0, this.data, 0, at);

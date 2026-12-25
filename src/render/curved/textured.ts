@@ -6,16 +6,28 @@ import type { CurvedRenderer, PassDrawer } from "./renderer";
 import { texturedShader } from "./shaders";
 import { type Viewpoint, apparentDistance } from "./skinned";
 
-/** Model matrix (16), tint and brightness (4), scale and share of leaves (4, two unused). */
-const FLOATS_PER_THING = 24;
+/** Model matrix (16), tint and brightness (4), scale, share of leaves and depth (4, one unused), velocity (4). */
+const FLOATS_PER_THING = 28;
+
+const AT_REST = [0, 0, 0] as const;
 
 /** One tree or house: where it stands and what sets it apart from others of its kind. */
 export interface Thing {
   readonly frame: Mat4;
   readonly tint: readonly [number, number, number];
   readonly scale: number;
+  /**
+   * For things that lie on others: the share by which their depth is less than their distance, so
+   * that they win where triangles only approximate a curved picture.
+   */
+  readonly nearer?: number;
   /** Dims far copies in closed spaces; 1 by default. */
   readonly brightness?: number;
+  /**
+   * Velocity in units of c, in camera axes, for things that move (flat space only). `frame` is then
+   * where it was when the light left its origin.
+   */
+  readonly velocity?: readonly [number, number, number];
 }
 
 /** When to draw less of a kind of thing, and when none of it. */
@@ -153,6 +165,8 @@ export class TexturedPipeline implements PassDrawer {
             data[at + 19] = t.brightness ?? 1;
             data[at + 20] = t.scale;
             data[at + 21] = keep;
+            data[at + 22] = t.nearer ?? 0;
+            data.set(t.velocity ?? AT_REST, at + 24);
             at += FLOATS_PER_THING;
           }
         if (at > 0) device.queue.writeBuffer(storage!, 0, data, 0, at);

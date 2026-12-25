@@ -49,6 +49,10 @@ the space looks different along different directions. Each is shown as a closed 
 box glued by a lattice), with one ball and three coloured arms that you see again and again
 along different geodesics.
 
+The seventh case is the **Relativistic city**: an endless city of houses, shops, parks, traffic
+and people in flat spacetime, where light is slow (40 m/s, adjustable). See
+[How the city works](#how-the-city-works).
+
 ## Speed
 
 Every world has a movement speed at the top of its panel (Shift goes faster still). It only
@@ -148,6 +152,9 @@ src/wormhole/       wormhole geometry, ship transport, and the ray-table shaders
 src/thurston/       Nil and Sol as Lie groups: geodesic flow, parallel transport, lattices
 src/ground/         walking on a ground in any space: the Ground interface, the crowd,
                     planes and horospheres (frame · slide), closed up by lattices; bumpy terrain
+src/relativity/     special relativity for the city: spectra of shifted light, retarded positions,
+                    adding velocities, and their WGSL
+src/city/           the city: plan of the blocks, buildings, streets, vehicles, traffic, lights
 src/cases/<name>/   one folder per case: its own simulation, camera, scenes and knobs
 ```
 
@@ -350,6 +357,34 @@ hole, or a compact star, with a thin accretion disc and a starry sky, all bent b
   the curvature K ∈ {+1, 0, −1} and switches the distance, the normals and the light falloff;
   S³ alone gets the antipodal pass, and spaces whose group contains −1 skip it because the
   antipodal images are copies anyway.
+
+## How the city works
+
+The picture is what a camera flying through the city would take, not what a grid of clocks at
+rest to it would record:
+
+- **Where:** every vertex is put where it was when its light set out (`retarded` in
+  `src/relativity/wgsl/motion.wgsl`), then in the direction from which that light reaches a
+  moving camera (aberration, `project_seen`). Moving cars are also shortened by 1/γ. Together
+  that makes a fast car look turned rather than squashed (Penrose and Terrell).
+- **When:** your own motion and the β knob add by the relativistic sum. While you move, your
+  clock runs slower than the city's, so its traffic seems to hurry. Cars drive on a green wave
+  and never brake, so their paths are straight and their light can be followed back exactly.
+  Traffic lights show the colour that they had when the light left.
+- **Colour:** a surface seen with Doppler factor D has the spectral radiance
+  D⁵ · I(Dλ) · R(Dλ), with sunlight I and the surface's reflectance R. The three numbers
+  of a texture do not fix R, so it is a guess: five smooth bands (r, g, b, near infrared,
+  ultraviolet) that add up to one, where the last two come from typical values for each kind
+  of material, such as leaves that reflect six times as much infrared as visible light. This is
+  linear, so a table over D holds it, and at rest it gives back the painted colours exactly
+  (`src/relativity/spectrum.ts`). Sunlight is a 5778 K black body cut off by ozone below about
+  312 nm, the sky is that times λ⁻⁴.
+
+How far to trust the colours: positions, brightness of a grey wall, and traffic lights
+(single wavelengths) follow from physics. Paint is sound for small shifts. Beyond D ≈ 1.5 you
+see surfaces by their infrared, and below D ≈ 0.7 by their ultraviolet, so there the hues are
+only plausible. Left out: the shift of the sunlight that moving cars receive, water vapour
+bands, cast shadows, and contraction of walking people.
 
 ## Checking against gr_raytracer
 

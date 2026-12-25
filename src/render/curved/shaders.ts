@@ -1,4 +1,5 @@
 import { resolveIncludes } from "../../shell/wgsl/include";
+import { relativitySnippets } from "../../relativity/snippets";
 import { lightSnippets } from "../light";
 import curved from "./wgsl/curved.wgsl?raw";
 import ground from "./wgsl/ground.wgsl?raw";
@@ -15,6 +16,7 @@ export const curvedSnippets = {
   "curved/scene": scene,
   "curved/lay": lay,
   ...lightSnippets,
+  ...relativitySnippets,
 } as const;
 
 export const curvedShader = resolveIncludes(curved, curvedSnippets);

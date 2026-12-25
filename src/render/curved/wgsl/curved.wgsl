@@ -2,7 +2,8 @@
 
 struct Instance {
   model: mat4x4f,  // object -> world, an SO(4) matrix
-  color: vec4f,    // rgb, material: 0 lit, 1 emissive, 2 lit with grid lines
+  color: vec4f,    // rgb, material: 0 lit, 1 emissive, 2 lit with grid lines,
+                   // 3 a lamp of one colour: wavelength in nm and power instead of r and g
 };
 
 @group(1) @binding(0) var<storage, read> instances: array<Instance>;
@@ -53,6 +54,9 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   // Derivatives (fwidth) must run in uniform control flow, so compute this before branching.
   let grid = grid_lines(in.uv);
 
+  if (material > 2.5) {
+    return vec4f(lamp_picture(rgb.r, rgb.g, in.p, in.chi), 1.0);
+  }
   if (material < 0.5 || material > 1.5) {
     if (material > 1.5) {
       rgb = mix(rgb, vec3f(1.0), 0.6 * grid);

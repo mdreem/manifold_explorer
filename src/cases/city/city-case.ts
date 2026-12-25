@@ -1,0 +1,690 @@
+import { CityDrawer, type CityThings } from "../../city/drawer";
+import { CITY_BANDS, CITY_LAYERS } from "../../city/layers";
+import { type Block, PAINTS, type Placed, planBlock } from "../../city/plan";
+import { scaled } from "../../city/draft";
+import { SIGNAL } from "../../city/furniture";
+import { PITCH } from "../../city/street";
+import { type Car, type LightState, carsInSight, lightState, walkersOf } from "../../city/traffic";
+import { EYE, keepOut } from "../../city/walk";
+import { type Mat4, identity } from "../../math/mat4";
+import { type LightBoost, dopplerOf, speedText } from "../../math/boost";
+import { FLAT } from "../../math/space";
+import { sightTest } from "../closed/cover";
+import { PeopleLoader, type WalkingPerson } from "../../people/people";
+import { SkyDrawer } from "../../relativity/sky";
+import { addVelocity, dopplerSeen, gammaOf } from "../../relativity/observer";
+import { shiftOf } from "../../relativity/spectrum";
+import type { V3 } from "../../relativity/worldline";
+import { FLOATS_PER_VERTEX, type MeshData, sphere } from "../../render/curved/mesh-data";
+import {
+  CurvedRenderer,
+  FLOATS_PER_INSTANCE,
+  type GpuMesh,
+  type InstanceSet,
+} from "../../render/curved/renderer";
+import type { Thing } from "../../render/curved/textured";
+import { MaterialsLoader } from "../../scenery/materials";
+import { type Planted, SceneryLoader } from "../../scenery/scenery";
+import type {
+  Case,
+  CaseContext,
+  DiagramContext,
+  KnobDef,
+  KnobValues,
+  RenderTarget,
+} from "../../shell/case";
+import { type About, type ControlSet, FLY_LINES } from "../../shell/controls";
+import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
+import { substeps } from "../../shell/fixed-step";
+import type { InputFrame } from "../../shell/input";
+import { easeVelocity } from "../../shell/motion";
+import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
+import { boostKnobs } from "../observer-boost";
+import { drawCityMap } from "./diagram";
+
+/** Eight kinds of tree (see src/scenery/scenery.ts). */
+const TREE_KINDS = 8;
+/** Average pace of the people (m/s). */
+const PACE = 1.35;
+/** Small things vanish at this apparent distance (m), after shrinking from 85 % of it on. */
+const SMALL = 130;
+/** Sunlight comes from here: city axes (east, up, south). */
+const SUN: V3 = unit([0.45, 0.78, 0.42]);
+/** Wavelength (nm) and strength of the signals' lamps: light of a single colour. */
+const LAMPS: Record<LightState, readonly [number, number]> = {
+  red: [632, 0.9],
+  amber: [592, 0.5],
+  green: [512, 0.8],
+};
+const LAMP_ORDER: readonly LightState[] = ["red", "amber", "green"];
+/** Before a crossing with a red light, looking north. */
+const START = { at: [PITCH / 2, EYE, 53], yaw: 0, pitch: 0.06 } as const;
+
+/** The curved renderer's material for a lamp of one wavelength (see curved.wgsl). */
+const SPECTRAL_LINE = 3;
+/** The sky at the horizon. */
+const HAZE = [0.78, 0.84, 0.9] as const;
+const STANDING = { distance: 0, walk: 0, time: 0 } as const;
+
+/** A ball in flat space, made from one on the 3-sphere so small that it is flat. */
+function flatBall(radius: number): MeshData {
+  const { vertices, indices } = sphere(1e-3, 8, 12);
+  const flat = vertices.slice();
+  for (let i = 0; i < flat.length; i += FLOATS_PER_VERTEX) {
+    for (let c = 0; c < 3; c++) flat[i + c] *= radius / 1e-3;
+    flat[i + 3] = 1;
+    flat[i + 7] = 0;
+  }
+  return { vertices: flat, indices };
+}
+
+/** Brightness of a white wall in light shifted by D, at rest 1; steps of 2 % in D are enough. */
+const whites = new Map<number, number>();
+function whiteAt(D: number): number {
+  const step = Math.round(50 * Math.log(D));
+  let w = whites.get(step);
+  if (w === undefined) whites.set(step, (w = Math.exp(shiftOf(Math.exp(step / 50)).logWhite)));
+  return w;
+}
+
+function unit(v: V3): V3 {
+  const l = Math.hypot(...v);
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+
+const DRIVING: ControlSet = {
+  mode: "walk",
+  lines: [
+    { actions: ["forward", "left", "back", "right"], label: "move along the street" },
+    { pointer: true, label: "look" },
+    { actions: ["boost"], label: "faster" },
+    { actions: ["toggleFly"], label: "take off" },
+  ],
+};
+const FLYING: ControlSet = {
+  mode: "fly",
+  lines: [
+    ...FLY_LINES.filter((l) => !l.actions?.includes("rollLeft")),
+    { actions: ["toggleFly"], label: "land" },
+  ],
+};
+
+/**
+ * A city in flat spacetime, seen by a fast observer. The picture is what a camera would take:
+ * every point is seen where it was when its light set out, in the direction in which that light
+ * arrives at a moving camera (aberration), with its colour and brightness shifted.
+ */
+export class CityCase implements Case {
+  readonly knobs: readonly KnobDef[] = [
+    ...boostKnobs(
+      { "Where you look": "view", "North, along the street": "north" },
+      "It adds to your own motion by the relativistic sum, so together they stay below light speed.",
+    ).map((d): KnobDef =>
+      d.kind === "number"
+        ? { ...d, folder: undefined, primary: true }
+        : { ...d, folder: undefined, basic: true },
+    ),
+    {
+      kind: "number",
+      key: "c",
+      basic: true,
+      hint: "Light is slowed down in this city, so that cars and you come near its speed. It sets how old the light is that you see things by, and how fast you and the traffic are.",
+      label: "Speed of light c (m/s)",
+      min: 10,
+      max: 300,
+      step: 1,
+      default: 40,
+      marks: [
+        { label: "20", value: 20 },
+        { label: "40", value: 40 },
+        { label: "300", value: 300 },
+      ],
+    },
+    {
+      kind: "number",
+      key: "speed",
+      basic: true,
+      hint: "How fast you go when you press W, as a share of c. Shift doubles your rapidity, which brings you closer to c but never to it.",
+      label: "Your speed (c)",
+      min: 0.05,
+      max: 0.95,
+      step: 0.01,
+      default: 0.35,
+    },
+    {
+      kind: "number",
+      key: "traffic",
+      basic: true,
+      hint: "Speed of the cars. Fast ones are shorter (length contraction), look turned (Terrell rotation) and are blue coming, red going.",
+      label: "Speed of the cars (c)",
+      min: 0,
+      max: 0.95,
+      step: 0.01,
+      default: 0.25,
+    },
+    {
+      kind: "boolean",
+      key: "doppler",
+      basic: true,
+      hint: "Colours shift: infrared becomes visible ahead of you, ultraviolet behind you. Off shows only where things appear.",
+      label: "Colour shift",
+      default: true,
+    },
+    {
+      kind: "boolean",
+      key: "beaming",
+      basic: true,
+      hint: "Light from ahead gets much brighter and light from behind fainter (the searchlight effect). Off keeps the brightness and shifts only the colours.",
+      label: "Brightness change",
+      default: true,
+      visible: (v) => v.doppler === true,
+    },
+    {
+      kind: "number",
+      key: "crowd",
+      hint: "People on the pavement round each block.",
+      label: "People per block",
+      min: 0,
+      max: 12,
+      step: 1,
+      default: 5,
+    },
+    {
+      kind: "number",
+      key: "density",
+      label: "Traffic density",
+      min: 0,
+      max: 1,
+      step: 0.05,
+      default: 0.6,
+    },
+    {
+      kind: "number",
+      key: "reach",
+      folder: "Look",
+      hint: "How far the city is drawn. It fades into the haze before it ends.",
+      label: "View distance (m)",
+      min: 120,
+      max: 600,
+      step: 10,
+      default: 320,
+    },
+    {
+      kind: "number",
+      key: "fov",
+      folder: "Look",
+      label: "Field of view (°)",
+      min: 40,
+      max: 120,
+      step: 1,
+      default: 75,
+    },
+    {
+      kind: "boolean",
+      key: "adapt",
+      folder: "Look",
+      hint: "Your eyes get used to the average brightness of the picture. Off shows the full glare ahead.",
+      label: "Eyes adapt",
+      default: true,
+    },
+    {
+      kind: "number",
+      key: "exposure",
+      folder: "Look",
+      hint: "Brightness in stops: each one doubles the light.",
+      label: "Exposure (stops)",
+      min: -8,
+      max: 12,
+      step: 0.5,
+      default: 0,
+    },
+    {
+      kind: "number",
+      key: "renderScale",
+      hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
+      folder: "Quality",
+      label: "Render scale",
+      min: 0.25,
+      max: 1,
+      step: 0.05,
+      default: 1,
+    },
+  ];
+
+  readonly about: About = {
+    title: "Relativistic city",
+    summary:
+      "An ordinary city in which light is slow enough to race. Turn up β to see the street as someone flashing past you would: everything crowds towards where they are heading, colours shift and the light ahead becomes a glare. Every point is drawn where it was when its light set out, so fast cars look turned, not just shorter.",
+    tryThis: [
+      "Drag β slowly from 0 to 0.9: the houses beside you, then those behind you, move into the picture.",
+      "Look at a red traffic light and raise β to about 0.2: it turns green.",
+      "At β = 0.3 the trees ahead glow: you see them by their infrared, which leaves reflect strongly.",
+      "Set β to 0 and the cars to 0.8 c, and watch one pass: you see its back while it is still beside you.",
+      "Press W and look at the end of the street: when you speed up, it first seems to move away.",
+      "Turn off the brightness change to see the colours behind you, which would be too faint.",
+    ],
+    credits: [ROCKETBOX, EZ_TREE],
+  };
+
+  controls(): ControlSet {
+    return this.flying ? FLYING : DRIVING;
+  }
+
+  private k: KnobValues = {};
+  private renderer?: CurvedRenderer;
+  private materials?: MaterialsLoader;
+  private pictures?: MaterialsLoader;
+  private scenery?: SceneryLoader;
+  private city?: CityDrawer;
+  private people?: PeopleLoader;
+  private sky?: SkyDrawer;
+  private bulb?: GpuMesh;
+  private bulbs?: InstanceSet;
+
+  private eye: V3 = START.at;
+  private yaw: number = START.yaw;
+  private pitch: number = START.pitch;
+  private flying = false;
+  /** Rapidity along right, up and forward, eased: speed is its tanh. */
+  private rapidity = [0, 0, 0];
+  /** Metres the cars have driven and an average person has walked. */
+  private driven = 9;
+  private walked = 0;
+  private readonly blocks = new Map<string, Block>();
+  private cars: readonly Car[] = [];
+  private readonly reached: string[] = [];
+  private aspect = 1.6;
+
+  init({ gpu }: CaseContext): void {
+    const renderer = new CurvedRenderer(gpu, { spectral: true });
+    this.renderer = renderer;
+    this.materials = new MaterialsLoader(gpu);
+    this.pictures = new MaterialsLoader(gpu, {
+      path: "city/materials.webp",
+      layers: CITY_LAYERS.length,
+      bands: CITY_BANDS,
+    });
+    this.scenery = new SceneryLoader(gpu, renderer, this.materials);
+    this.city = new CityDrawer(gpu, renderer, this.pictures);
+    this.people = new PeopleLoader(gpu, renderer);
+    this.sky = new SkyDrawer(gpu, renderer);
+    this.bulb = renderer.createMesh(flatBall(SIGNAL.radius));
+    this.bulbs = renderer.createInstances(64);
+  }
+
+  reset(): void {
+    this.eye = START.at;
+    this.yaw = START.yaw;
+    this.pitch = START.pitch;
+    this.flying = false;
+    this.rapidity = [0, 0, 0];
+  }
+
+  benchmark(): void {
+    this.reset();
+    this.driven = 9;
+    this.walked = 0;
+  }
+
+  readonly poseVersion = 1;
+
+  getPose(): string {
+    return encodeNumbers([
+      ...this.eye,
+      this.yaw,
+      this.pitch,
+      this.flying ? 1 : 0,
+      this.driven % PITCH,
+    ]);
+  }
+
+  setPose(pose: string): boolean {
+    const xs = decodeNumbers(pose, 7);
+    if (!xs) return false;
+    this.eye = keepOut([xs[0], xs[1], xs[2]]);
+    this.yaw = xs[3];
+    this.pitch = Math.max(-1.5, Math.min(1.5, xs[4]));
+    this.flying = xs[5] === 1;
+    this.driven = xs[6];
+    this.rapidity = [0, 0, 0];
+    return true;
+  }
+
+  /** Camera axes in the city: right, up and back. */
+  private axes(): [V3, V3, V3] {
+    const [cy, sy] = [Math.cos(this.yaw), Math.sin(this.yaw)];
+    const [cp, sp] = [Math.cos(this.pitch), Math.sin(this.pitch)];
+    return [
+      [cy, 0, sy],
+      [-sy * sp, cp, cy * sp],
+      [-sy * cp, -sp, cy * cp],
+    ];
+  }
+
+  /** Your own velocity through the city (units of c), along the city's axes. */
+  private ownVelocity(): V3 {
+    const eta = Math.hypot(...this.rapidity);
+    if (eta < 1e-6) return [0, 0, 0];
+    const [r, u, f] = this.rapidity.map((x) => (x * Math.tanh(eta)) / eta);
+    const [cy, sy] = [Math.cos(this.yaw), Math.sin(this.yaw)];
+    if (!this.flying) return [r * cy + f * sy, 0, r * sy - f * cy];
+    const [right, up, back] = this.axes();
+    return [0, 1, 2].map((i) => r * right[i] + u * up[i] - f * back[i]) as unknown as V3;
+  }
+
+  /** The observer's velocity: your own and the boost together, along the camera's axes. */
+  private observer(): V3 {
+    const axes = this.axes();
+    const inCamera = (v: V3): V3 =>
+      axes.map((a) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2]) as unknown as V3;
+    const beta = (this.k.beta as number) ?? 0;
+    const direction: V3 = this.k.boostDir === "north" ? inCamera([0, 0, -1]) : [0, 0, -1];
+    return addVelocity(inCamera(this.ownVelocity()), direction, beta);
+  }
+
+  update(dt: number, input: InputFrame, k: KnobValues): void {
+    this.k = k;
+    if (input.actions.has("toggleFly")) {
+      this.flying = !this.flying;
+      if (this.flying) this.reached.push("flew");
+    }
+    this.yaw += input.look[0];
+    this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + input.look[1]));
+    const c = k.c as number;
+    // Shift doubles the rapidity, the measure of speed that adds up.
+    const top = Math.atanh(k.speed as number) * (input.boost ? 2 : 1);
+    const [r, u, f] = input.move;
+    const target = [r, this.flying ? u : 0, f].map((x) => x * top);
+    substeps(dt, 1 / 60, (h) => {
+      easeVelocity(this.rapidity, target, h);
+      const v = this.ownVelocity();
+      // `h` passes on your own clock; the city's clock runs faster by γ.
+      const passed = h * gammaOf(v);
+      const to = this.eye.map((x, i) => x + v[i] * c * passed) as unknown as V3;
+      this.eye = keepOut(this.flying ? to : [to[0], this.landing(to[1], h), to[2]]);
+      this.driven += (k.traffic as number) * c * passed;
+      this.walked += PACE * passed;
+    });
+    if (Math.hypot(...this.observer()) >= 0.9) this.reached.push("fast");
+  }
+
+  /** Sinks back to eye height after a flight. */
+  private landing(y: number, h: number): number {
+    return EYE + (y - EYE) * Math.exp(-3 * h);
+  }
+
+  status(): string {
+    const v = this.observer();
+    if (Math.hypot(...v) < 0.005) return "At rest in the city";
+    return `${speedText(gammaOf(v))} · light ahead ×${dopplerSeen(v, [0, 0, -1]).toFixed(2)}`;
+  }
+
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
+  private block(i: number, j: number): Block {
+    const key = `${i},${j}`;
+    let b = this.blocks.get(key);
+    if (!b) {
+      if (this.blocks.size > 2000) this.blocks.clear();
+      this.blocks.set(key, (b = planBlock(i, j, TREE_KINDS)));
+    }
+    return b;
+  }
+
+  render(encoder: GPUCommandEncoder, target: RenderTarget): void {
+    const r = this.renderer;
+    if (!r || !this.city) return;
+    const k = this.k;
+    this.aspect = target.width / target.height;
+    const axes = this.axes();
+    const eye = this.eye;
+    const velocity = this.observer();
+    const gamma = gammaOf(velocity);
+    const boost: LightBoost = { u: scaled(velocity, gamma), gamma };
+    const fovY = ((k.fov as number) * Math.PI) / 180;
+    const reach = k.reach as number;
+    const c = k.c as number;
+    const inCamera = (v: V3): V3 =>
+      axes.map((a) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2]) as unknown as V3;
+    /** Where something stands, in camera coordinates; `squeeze` shortens it along its length. */
+    const frameAt = (at: V3, turn: number, squeeze = 1): Mat4 => {
+      const a = (Math.PI / 2) * turn;
+      const [co, si] = [Math.cos(a), Math.sin(a)];
+      const m = identity();
+      m.set(inCamera([co, 0, -si]), 0);
+      m.set(inCamera([0, 1, 0]), 4);
+      m.set(inCamera([si * squeeze, 0, co * squeeze]), 8);
+      m.set(inCamera([at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]), 12);
+      return m;
+    };
+
+    const sight = { fovY, aspect: this.aspect, distance: reach, boost };
+    const inSight = (radius: number): ((x: V3) => boolean) => {
+      const test = sightTest(FLAT, sight, radius);
+      return (x) => test(...x);
+    };
+    const near = { huge: inSight(92), large: inSight(46), tall: inSight(38), small: inSight(8) };
+
+    const things: CityThings = new Map();
+    const put = (kind: string, thing: Thing): void => {
+      const list = things.get(kind);
+      if (list) list.push(thing);
+      else things.set(kind, [thing]);
+    };
+    const placeOf = (frame: Mat4): V3 => [frame[12], frame[13], frame[14]];
+    const still = (
+      kind: string,
+      p: Placed,
+      size: keyof typeof near,
+      y = 0.14,
+      nearer = 0,
+    ): void => {
+      const frame = frameAt([p.at[0], y, p.at[1]], p.turn);
+      if (near[size](placeOf(frame)))
+        put(kind, { frame, tint: p.tint, scale: p.scale ?? 1, nearer });
+    };
+    /** As `still`, for small things, which shrink away far off. */
+    const small = (kind: string, p: Placed, y = 0.14): void => {
+      const frame = frameAt([p.at[0], y, p.at[1]], p.turn);
+      const x = placeOf(frame);
+      if (!near.small(x)) return;
+      const d = Math.hypot(...x);
+      const apparent = d * dopplerOf(boost, x);
+      const scale = Math.min(1, (SMALL - apparent) / (0.15 * SMALL));
+      if (scale > 0) put(kind, { frame, tint: p.tint, scale: scale * (p.scale ?? 1) });
+    };
+
+    const planted: Planted[] = [];
+    const walkers: WalkingPerson[] = [];
+    const signals: { at: V3; turn: number; state: LightState }[] = [];
+    const n = Math.ceil(reach / PITCH);
+    const [i0, j0] = [Math.round(eye[0] / PITCH), Math.round(eye[2] / PITCH)];
+    for (let i = i0 - n; i <= i0 + n; i++)
+      for (let j = j0 - n; j <= j0 + n; j++) {
+        const [dx, dz] = [i * PITCH - eye[0], j * PITCH - eye[2]];
+        const away = Math.hypot(dx, dz);
+        if (away > reach + 45) continue;
+        const b = this.block(i, j);
+        const tile: Placed = { at: b.centre, turn: 0, tint: [1, 1, 1] };
+        still(`tile-${b.kind}`, tile, "large", 0);
+        if (away < 200) still("markings", tile, "large", 0, 0.03);
+        for (const h of b.buildings) still(`building-${h.style}`, h, "tall");
+        if (b.tower) still("office", b.tower, "huge");
+        if (b.fountain) still("fountain", b.fountain, "small");
+        for (const p of b.lamps) small("lamp", p);
+        for (const p of b.benches) small("bench", p);
+        for (const p of b.bins) small("bin", p);
+        for (const p of b.parked) small(`vehicle-${p.style}`, p, 0);
+        for (const t of b.trees) {
+          const frame = frameAt([t.at[0], 0.14, t.at[1]], t.turn);
+          if (!near.small(placeOf(frame))) continue;
+          const look = {
+            kind: "tree",
+            variant: t.variant,
+            tint: t.tint,
+            scale: t.scale ?? 1,
+          } as const;
+          planted.push({ frame, look });
+        }
+        if (away < 170)
+          for (const w of walkersOf([i, j], k.crowd as number, eye, this.walked, PACE / c))
+            walkers.push({
+              places: [{ frame: frameAt(w.seen, w.turn), velocity: inCamera(w.velocity) }],
+              distance: w.distance,
+            });
+        // The crossing at this block's south-east corner.
+        for (let q = 0; q < 4; q++) {
+          const [co, si] = [Math.cos((q * Math.PI) / 2), Math.sin((q * Math.PI) / 2)];
+          const [x, z] = [7, 9.8];
+          const at: V3 = [
+            (i + 0.5) * PITCH + co * x + si * z,
+            0.14,
+            (j + 0.5) * PITCH - si * x + co * z,
+          ];
+          const ago = Math.hypot(...at.map((p, a) => p - eye[a]));
+          // Each lamp shows what it showed when its light set out.
+          const driven = this.driven - (k.traffic as number) * ago;
+          signals.push({ at, turn: q, state: lightState(q % 2 ? "x" : "z", driven) });
+        }
+      }
+    for (const s of signals)
+      small("signal", { at: [s.at[0], s.at[2]], turn: s.turn, tint: [1, 1, 1] });
+    this.setBulbs(signals, frameAt, boost);
+
+    this.cars = carsInSight(
+      eye,
+      this.driven,
+      k.traffic as number,
+      k.density as number,
+      Math.min(reach, 260),
+    );
+    const squeeze = Math.sqrt(1 - (k.traffic as number) ** 2);
+    for (const car of this.cars) {
+      const frame = frameAt(car.seen, car.turn, squeeze);
+      if (!near.small(placeOf(frame))) continue;
+      put(`vehicle-${car.style}`, {
+        frame,
+        tint: PAINTS[car.paint],
+        scale: 1,
+        velocity: inCamera(car.velocity),
+      });
+    }
+
+    const from = { view: identity(), unit: 1, curvature: 0, boost } as const;
+    this.city.set(things, from);
+    const scenery = this.scenery?.get("realistic");
+    scenery?.set(from, planted);
+    const people = this.people?.get("realistic");
+    people?.set(from, { places: [], motion: STANDING }, walkers);
+
+    const sun = inCamera(SUN);
+    const up = inCamera([0, 1, 0]);
+    this.sky!.set(up, sun);
+    r.render(
+      encoder,
+      target,
+      {
+        view: identity(),
+        fovY,
+        radius: 1,
+        time: 0,
+        fogColor: HAZE,
+        fogDensity: 0.0012,
+        endDistance: reach,
+        lamp: { position: [...sun, 0], color: [0.62, 0.6, 0.55], atInfinity: true },
+        headlight: 0.12,
+        ambient: 0.42,
+        figureFill: 0.12,
+        antipodal: false,
+        curvature: 0,
+        maxDistance: 1.5 * reach,
+        boost: { ...boost, doppler: k.doppler as boolean },
+        light: {
+          beaming: k.beaming as boolean,
+          exposure: this.exposure(velocity, fovY),
+        },
+      },
+      this.bulb && this.bulbs ? [{ mesh: this.bulb, instances: this.bulbs }] : [],
+      undefined,
+      [
+        this.sky!,
+        ...this.city.drawers,
+        ...(scenery ? [scenery.drawer] : []),
+        ...(people ? this.people!.drawers : []),
+      ],
+    );
+  }
+
+  private readonly bulbData = new Float32Array(FLOATS_PER_INSTANCE * 4096);
+
+  private setBulbs(
+    signals: readonly { at: V3; turn: number; state: LightState }[],
+    frameAt: (at: V3, turn: number) => Mat4,
+    boost: LightBoost,
+  ): void {
+    let n = 0;
+    for (const s of signals) {
+      const a = (Math.PI / 2) * s.turn;
+      const y = SIGNAL.heights[LAMP_ORDER.indexOf(s.state)];
+      const out = SIGNAL.out;
+      const frame = frameAt(
+        [s.at[0] + out * Math.sin(a), s.at[1] + y, s.at[2] + out * Math.cos(a)],
+        s.turn,
+      );
+      const x: V3 = [frame[12], frame[13], frame[14]];
+      const d = Math.hypot(...x);
+      const D = dopplerOf(boost, x);
+      if (d * D > SMALL || (n + 1) * FLOATS_PER_INSTANCE > this.bulbData.length) continue;
+      const [nm, power] = LAMPS[s.state];
+      if (s.state === "red" && nm / D < 545 && nm / D > 490 && d < 60) this.reached.push("green");
+      this.bulbData.set(frame, n * FLOATS_PER_INSTANCE);
+      this.bulbData.set([nm, power, 0, SPECTRAL_LINE], n * FLOATS_PER_INSTANCE + 16);
+      n++;
+    }
+    this.bulbs?.write(this.bulbData, n);
+  }
+
+  /** What the light is multiplied by before it reaches the screen. */
+  private exposure(velocity: V3, fovY: number): number {
+    const k = this.k;
+    let adapted = 1;
+    if (k.adapt && k.doppler && k.beaming && Math.hypot(...velocity) > 0) {
+      // Average brightness of a white wall over the picture, as the eye would take it in.
+      const [ty, tx] = [Math.tan(fovY / 2), Math.tan(fovY / 2) * this.aspect];
+      let sum = 0;
+      const n = 6;
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < n; j++) {
+          const seen = unit([tx * ((2 * i + 1) / n - 1), ty * ((2 * j + 1) / n - 1), -1]);
+          sum += whiteAt(dopplerSeen(velocity, seen)) / (n * n);
+        }
+      // Eyes adapt to glare readily, but only so far to the dark.
+      adapted = 1 / Math.max(sum, 1 / 30);
+    }
+    return adapted * 2 ** (k.exposure as number);
+  }
+
+  diagram(d: DiagramContext): void {
+    const fovY = ((this.k.fov as number) * Math.PI) / 180;
+    drawCityMap(d, {
+      eye: this.eye,
+      ahead: [Math.sin(this.yaw), -Math.cos(this.yaw)],
+      fovX: 2 * Math.atan(Math.tan(fovY / 2) * this.aspect),
+      velocity: this.observer(),
+      cars: this.cars,
+    });
+  }
+
+  dispose(): void {
+    this.people?.dispose();
+    this.scenery?.dispose();
+    this.city?.dispose();
+    this.sky?.dispose();
+    this.materials?.dispose();
+    this.pictures?.dispose();
+    this.bulbs?.destroy();
+    this.renderer?.dispose();
+  }
+}
