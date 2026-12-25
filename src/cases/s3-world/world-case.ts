@@ -1,4 +1,5 @@
-import { FLY_SPEED_KNOB, RUN_BOOST, flyTarget } from "../../shell/motion";
+import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
+import { RUN_BOOST, WALK_SPEED_KNOBS, flyTarget } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
 import { type Mat4, column, identity, transformVec } from "../../math/mat4";
@@ -198,16 +199,7 @@ export class S3WorldCase implements Case {
       step: 0.5,
       default: HOUSE_DENSITY,
     },
-    {
-      kind: "number",
-      key: "walkSpeed",
-      label: "Walk speed (m/s)",
-      min: 0.3,
-      max: 5,
-      step: 0.1,
-      default: 1.4,
-    },
-    FLY_SPEED_KNOB,
+    ...WALK_SPEED_KNOBS,
     {
       kind: "number",
       key: "camDistance",
@@ -279,6 +271,7 @@ export class S3WorldCase implements Case {
       step: 0.05,
       default: 1,
     },
+    ...STATIC_BOOST_KNOBS,
   ];
   readonly about: About = {
     title: "S³ world: people on the inner wall",
@@ -425,7 +418,7 @@ export class S3WorldCase implements Case {
     const rho = this.k.rho as number;
     const shape = Math.abs(rho - 0.5) < 0.02 ? "flat" : rho < 0.5 ? "bowl" : "planet";
     const where = this.flying ? ` · ${this.heightM.toFixed(0)} m up` : "";
-    return `ρ = ${rho.toFixed(2)} πR · ${shape}${where}`;
+    return `ρ = ${rho.toFixed(2)} πR · ${shape}${where}${boostStatus(this.k)}`;
   }
 
   readonly poseVersion = 1;
@@ -774,7 +767,8 @@ export class S3WorldCase implements Case {
     const rho = (k.rho as number) * Math.PI;
 
     const view = S3.inverse(this.cameraFrame());
-    const from = { view, unit: R, curvature: 1 } as const;
+    const boost = boostOf(k);
+    const from = { view, unit: R, curvature: 1, boost } as const;
     const scenery = this.scenery?.get(k.scenery);
     scenery?.set(from, [...this.housed, ...this.wooded]);
     const people = this.people?.get(k.people);
@@ -836,6 +830,7 @@ export class S3WorldCase implements Case {
         ambient: 0.22,
         figureFill: 0.3,
         antipodal: k.antipodal as boolean,
+        boost,
       },
       [
         ...meadow.items,

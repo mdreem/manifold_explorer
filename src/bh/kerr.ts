@@ -195,7 +195,7 @@ export function observerSpeed(
   a: number,
   pos: ArrayLike<number>,
   u: ArrayLike<number>,
-): { beta: number; reference: "static" | "slice" } {
+): { beta: number; gamma: number; reference: "static" | "slice" } {
   const fl = field(a, pos[1], pos[2], pos[3]);
   let gamma: number;
   let reference: "static" | "slice";
@@ -206,7 +206,8 @@ export function observerSpeed(
     gamma = u[0] / Math.sqrt(1 + fl.f);
     reference = "slice";
   }
-  return { beta: Math.sqrt(Math.max(0, 1 - 1 / (gamma * gamma))), reference };
+  gamma = Math.max(1, gamma);
+  return { beta: Math.sqrt(1 - 1 / (gamma * gamma)), gamma, reference };
 }
 
 /** Innermost stable circular orbit (Bardeen, Press & Teukolsky 1972); prograde for a > 0. */
@@ -275,6 +276,36 @@ export function tetrad(
     basis.push(v.map((vi) => vi / n));
   }
   return basis;
+}
+
+/**
+ * The tetrad of a ship with 4-velocity u whose axes point along the coordinate vectors `hints`
+ * (right, up, back) as fixed by the observer n at rest in the Kerr–Schild time slices. The hints
+ * have no time part, so they lie in n's space exactly; the boost from n to u then carries the
+ * axes along without turning them. Projecting the hints onto u's space directly, as `tetrad`
+ * does, tilts them towards the motion by an angle that grows with γ: a ship that keeps
+ * thrusting forwards would slowly turn away from where it is going.
+ */
+export function shipTetrad(
+  a: number,
+  pos: ArrayLike<number>,
+  u: ArrayLike<number>,
+  hints: readonly ArrayLike<number>[],
+): Float64Array[] {
+  const g = metric(a, pos[1], pos[2], pos[3]);
+  const { f, l } = field(a, pos[1], pos[2], pos[3]);
+  // n^μ = −α g^μν ∂_ν t with α = (1 + f)^(−½).
+  const w = Math.sqrt(1 + f);
+  const n = Float64Array.of(w, (-f * l[0]) / w, (-f * l[1]) / w, (-f * l[2]) / w);
+  const gamma = -dot(g, u, n);
+  const [, ...axes] = tetrad(a, pos, n, hints);
+  return [
+    Float64Array.from(u),
+    ...axes.map((e) => {
+      const s = dot(g, e, u) / (1 + gamma);
+      return e.map((c, i) => c + s * (u[i] + n[i]));
+    }),
+  ];
 }
 
 /**

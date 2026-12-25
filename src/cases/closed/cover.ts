@@ -1,4 +1,5 @@
 import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
+import { type LightBoost, restCone } from "../../math/boost";
 import type { Space } from "../../math/space";
 import { vec4 } from "../../math/vec4";
 import { type Copy, type Quotient, copies } from "./quotients";
@@ -11,6 +12,8 @@ export interface Sight {
   /** Vertical field of view in radians, and width over height. */
   readonly fovY: number;
   readonly aspect: number;
+  /** The motion of an observer flying past the camera, who sees more of what is behind it. */
+  readonly boost?: LightBoost;
 }
 
 /** Radius ↦ size of |xyz| of a point that far from the camera: d in E³, sinh d in H³. */
@@ -33,6 +36,21 @@ export function sightTest(
   const [ch, sh, cv, sv] = [Math.cos(h), Math.sin(h), Math.cos(v), Math.sin(v)];
   const far = (sizeAt(space, sight.distance + radius) + 1e-9) ** 2;
   const side = sizeAt(space, radius) + 1e-9;
+  if (sight.boost) {
+    // For a moving observer the planes become cones. The cone round the whole picture stays a
+    // cone, a wider or narrower one, and the ball's half-angle is asin(side / |xyz|).
+    const corner = Math.atan(Math.hypot(Math.tan(v) * sight.aspect, Math.tan(v)));
+    const { axis, angle } = restCone(sight.boost, { axis: [0, 0, -1], angle: corner });
+    return (x, y, z) => {
+      const r = Math.hypot(x, y, z);
+      if (r * r > far) return false;
+      if (r <= side) return true;
+      const off = Math.acos(
+        Math.max(-1, Math.min(1, (x * axis[0] + y * axis[1] + z * axis[2]) / r)),
+      );
+      return off <= angle + Math.asin(side / r);
+    };
+  }
   return (x, y, z) =>
     x * x + y * y + z * z <= far &&
     Math.abs(x) * ch + z * sh <= side &&

@@ -1,5 +1,6 @@
+import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
 import { FixedStep } from "../../shell/fixed-step";
-import { easeVelocity, flyTarget, inAxes, lookAxes } from "../../shell/motion";
+import { easeVelocity, flySpeedKnob, flyTarget, inAxes, lookAxes } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import {
@@ -11,6 +12,7 @@ import {
   travel,
   wrap,
 } from "../../thurston/geometry";
+import { blackbodyTable } from "../../bh/blackbody";
 import { marchShader } from "../../thurston/shaders";
 import type { Case, Gpu, KnobDef, KnobValues, RenderTarget, CaseContext } from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
@@ -90,7 +92,7 @@ export class ThurstonCase implements Case {
       default: true,
     },
     { kind: "number", key: "fog", label: "Fog", min: 0, max: 1, step: 0.01, default: 0.25 },
-    { kind: "number", key: "speed", label: "Speed", min: 0.1, max: 5, step: 0.1, default: 1 },
+    flySpeedKnob("Speed", { min: 0.1, max: 5, step: 0.1, default: 1 }),
     {
       kind: "number",
       key: "steps",
@@ -144,6 +146,7 @@ export class ThurstonCase implements Case {
       step: 0.1,
       default: 1.2,
     },
+    ...STATIC_BOOST_KNOBS,
   ];
   readonly about: About = {
     title: "Nil and Sol",
@@ -164,7 +167,8 @@ export class ThurstonCase implements Case {
   private pipeline?: GPURenderPipeline;
   private uniforms?: GPUBuffer;
   private bindGroup?: GPUBindGroup;
-  private readonly data = new Float32Array(40);
+  private readonly data = new Float32Array(44);
+  private blackbody?: GPUBuffer;
   private k: KnobValues = {};
   private p: Vec3 = [0, 0, 0];
   /** Camera right, up, back in frame components. */
@@ -192,9 +196,18 @@ export class ThurstonCase implements Case {
       size: this.data.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
+    const lut = blackbodyTable();
+    this.blackbody = device.createBuffer({
+      size: lut.byteLength,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(this.blackbody, 0, lut);
     this.bindGroup = device.createBindGroup({
       layout: this.pipeline.getBindGroupLayout(0),
-      entries: [{ binding: 0, resource: { buffer: this.uniforms } }],
+      entries: [
+        { binding: 0, resource: { buffer: this.uniforms } },
+        { binding: 1, resource: { buffer: this.blackbody } },
+      ],
     });
   }
 
@@ -261,6 +274,10 @@ export class ThurstonCase implements Case {
     if (this.k.geom === "sol" && ++this.solCells === 3) this.reached.push("sol");
   }
 
+  status(): string {
+    return `${this.geom() === "nil" ? "Nil" : "Sol"}${boostStatus(this.k)}`;
+  }
+
   update(dt: number, input: InputFrame, k: KnobValues): void {
     this.k = k;
     const key = `${k.geom}|${k.cell}`;
@@ -296,6 +313,7 @@ export class ThurstonCase implements Case {
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {
     if (!this.pipeline) return;
     const k = this.k;
+    const boost = boostOf(k);
     const lat = this.lattice();
     const d = this.data;
     const fy = 1 / Math.tan(((k.fov as number) * Math.PI) / 360);
@@ -307,7 +325,8 @@ export class ThurstonCase implements Case {
     d.set([lat.inv[0][0], lat.inv[0][1], lat.inv[1][0], lat.inv[1][1]], 24);
     d.set([lat.height, k.ball as number, k.arm as number, k.arms ? 1 : 0], 28);
     d.set([k.steps as number, k.maxStep as number, k.fog as number, 0.002], 32);
-    d.set([k.exposure as number, k.tint ? 1 : 0, 0, 0], 36);
+    d.set([k.exposure as number, k.tint ? 1 : 0, boost?.doppler ? 1 : 0, 0], 36);
+    d.set([...(boost?.u ?? [0, 0, 0]), boost?.gamma ?? 1], 40);
     this.gpu!.device.queue.writeBuffer(this.uniforms!, 0, d);
     const pass = encoder.beginRenderPass({
       colorAttachments: [
@@ -329,5 +348,6 @@ export class ThurstonCase implements Case {
 
   dispose(): void {
     this.uniforms?.destroy();
+    this.blackbody?.destroy();
   }
 }

@@ -30,7 +30,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   let q = pass_info.sign * p;
   let chi = distance_from_camera(q, frame.geom.x) + pass_info.offset;
   var out: VsOut;
-  out.clip = project(q, frame.proj.x, frame.proj.y, chi * frame.geom.y);
+  out.clip = project_seen(q, chi);
   out.p = p;
   out.n = n;
   out.uv = v.uv;
@@ -62,5 +62,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     rgb = rgb * 1.6;
   }
 
-  return vec4f(haze(rgb, in.chi), 1.0);
+  return vec4f(arriving(rgb, in.p, in.chi), 1.0);
 }

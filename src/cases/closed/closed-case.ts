@@ -1,4 +1,5 @@
-import { easeVelocity, flyTarget } from "../../shell/motion";
+import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
+import { easeVelocity, flySpeedKnob, flyTarget } from "../../shell/motion";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { ROCKETBOX } from "../../shell/credits";
 import { PEOPLE_KNOB, PeopleLoader } from "../../people/people";
@@ -175,15 +176,7 @@ export class ClosedCase implements Case {
       label: "Show domain lattice",
       default: true,
     },
-    {
-      kind: "number",
-      key: "speed",
-      label: "Speed (m/s)",
-      min: 0.5,
-      max: 20,
-      step: 0.5,
-      default: 2,
-    },
+    flySpeedKnob("Speed (m/s)", { min: 0.5, max: 20, step: 0.5, default: 2 }),
     {
       kind: "number",
       key: "reach",
@@ -261,6 +254,7 @@ export class ClosedCase implements Case {
       step: 0.05,
       default: 1,
     },
+    ...STATIC_BOOST_KNOBS,
   ];
   readonly about: About = {
     title: "Closed universes",
@@ -270,6 +264,7 @@ export class ClosedCase implements Case {
       "Find yourself: look for the figure that turns when you turn.",
       "Compare the 3-torus with the half-turn space, where every other copy is rotated.",
       "Try the Poincaré dodecahedral space, S³ divided by a group of 120 rotations.",
+      "Under Observer boost, set β to 0.9 c: your copies ahead crowd together and turn blue.",
       "Turn on Show domain lattice to see the glued walls.",
     ],
     credits: [ROCKETBOX],
@@ -417,7 +412,7 @@ export class ClosedCase implements Case {
   private readonly news: string[] = [];
 
   status(): string {
-    return `${this.crossed} ${this.crossed === 1 ? "wall" : "walls"} crossed`;
+    return `${this.crossed} ${this.crossed === 1 ? "wall" : "walls"} crossed${boostStatus(this.k)}`;
   }
 
   private readonly reached: string[] = [];
@@ -509,11 +504,13 @@ export class ClosedCase implements Case {
     const reach = this.reach();
     const finite = !Number.isFinite(reach);
     const figure = FIGURE_METRES / unit;
+    const boost = boostOf(k);
     const sight: Sight = {
       view,
       distance: reach,
       fovY: ((k.fov as number) * Math.PI) / 180,
       aspect: target.width / target.height,
+      boost,
     };
     // In H³ most of the volume of a ball is near its surface, so every bit of search radius costs
     // dearly: search only as far as the lattice needs. You may be nearer the corner of a copy
@@ -539,7 +536,7 @@ export class ClosedCase implements Case {
       : [];
     const shown = yous.map((m) => (lastFigure < reach ? fadeOut(space, m, lastFigure) : 1));
     people?.set(
-      { view: identity(), unit, curvature: space.curvature },
+      { view: identity(), unit, curvature: space.curvature, boost },
       {
         places: yous.map((frame, i) => ({ frame, brightness: shown[i] })),
         motion,
@@ -587,6 +584,7 @@ export class ClosedCase implements Case {
         // With −1 in the group the antipodal images are copies already.
         antipodal: !q.containsAntipode,
         curvature: space.curvature,
+        boost,
         maxDistance: finite ? 2 * Math.PI : reach + 2 * this.latticeRadius,
       },
       draw,

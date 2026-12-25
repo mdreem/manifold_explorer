@@ -1,5 +1,6 @@
+import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
 import { type Sight, sightTest } from "../closed/cover";
-import { FLY_SPEED_KNOB, RUN_BOOST, easeVelocity, flyTarget } from "../../shell/motion";
+import { RUN_BOOST, WALK_SPEED_KNOBS, easeVelocity, flyTarget } from "../../shell/motion";
 import { applyLook } from "../s3-flight/flight-step";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
@@ -176,16 +177,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
     PEOPLE_KNOB,
     SCENERY_KNOB,
     ...GROUND_KNOBS,
-    {
-      kind: "number",
-      key: "walkSpeed",
-      label: "Walk speed (m/s)",
-      min: 0.3,
-      max: 5,
-      step: 0.1,
-      default: 1.4,
-    },
-    FLY_SPEED_KNOB,
+    ...WALK_SPEED_KNOBS,
     {
       kind: "select",
       key: "view",
@@ -242,6 +234,7 @@ export function walkKnobs(defaults: { fog: number; fogColor: string; crowd: numb
       step: 0.05,
       default: 1,
     },
+    ...STATIC_BOOST_KNOBS,
   ];
 }
 
@@ -398,7 +391,7 @@ export abstract class GroundWalkCase implements Case {
   status(): string {
     const mirrored = this.handed < 0 ? " · mirrored" : "";
     const flying = this.flying ? " · flying" : "";
-    return `Walked ${this.walked.toFixed(0)} m${flying}${mirrored}`;
+    return `Walked ${this.walked.toFixed(0)} m${flying}${mirrored}${boostStatus(this.k)}`;
   }
 
   events(): string[] {
@@ -661,7 +654,8 @@ export abstract class GroundWalkCase implements Case {
     const view = space.inverse(this.cameraFrame());
     const fovY = ((k.fov as number) * Math.PI) / 180;
     // view · g composed in f64 once per copy; then · model per instance, also in f64.
-    const sight = { view, fovY, aspect: target.width / target.height };
+    const boost = boostOf(k);
+    const sight = { view, fovY, aspect: target.width / target.height, boost };
     const placed = w.copies(sight);
     // Where the world ends at some distance, leave out each thing that is out of sight.
     const seenWithin = (radius: number): ((m: Mat4) => boolean) => {
@@ -672,7 +666,7 @@ export abstract class GroundWalkCase implements Case {
     const viewCopies = placed.map((c) => c.m);
     const dims = placed.map((c) => c.brightness);
 
-    const from = { view: identity(), unit: R, curvature: space.curvature };
+    const from = { view: identity(), unit: R, curvature: space.curvature, boost };
     const scenery = this.scenery?.get(k.scenery);
     if (scenery) {
       const seen = seenWithin(9 / R);
@@ -787,6 +781,7 @@ export abstract class GroundWalkCase implements Case {
         antipodal: false,
         curvature: space.curvature,
         maxDistance: w.maxDistance,
+        boost,
       },
       [
         ...meadow.items,

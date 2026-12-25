@@ -29,3 +29,12 @@ fn bb(t: f32) -> vec3f {
 fn shift_rgb(c: vec3f, g: f32) -> vec3f {
   return c * bb(6500.0 * g) / max(bb(6500.0), vec3f(1e-6));
 }
+
+// The same for worlds shown without an exposure of their own: full hue, but the change in
+// brightness only as its eighth root. It spans many powers of ten at high speed, and a screen
+// would show nothing but white ahead and black behind. The identity at g = 1.
+fn shift_display(c: vec3f, g: f32) -> vec3f {
+  let s = bb(6500.0 * g) / max(bb(6500.0), vec3f(1e-6));
+  let y = max(dot(s, vec3f(0.2126, 0.7152, 0.0722)), 1e-12);
+  return c * s * pow(y, -7.0 / 8.0);
+}

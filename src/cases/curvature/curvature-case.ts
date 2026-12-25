@@ -1,6 +1,7 @@
+import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
 import { splitRects } from "../../shell/split";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
-import { easeVelocity, flyTarget } from "../../shell/motion";
+import { easeVelocity, flySpeedKnob, flyTarget } from "../../shell/motion";
 import { type Mat4, column, identity, multiply, transformVec } from "../../math/mat4";
 import type * as S3 from "../../math/s3";
 import {
@@ -198,6 +199,7 @@ class View {
         headlight: 0.85,
         ambient: 0.18,
         antipodal: true,
+        boost: boostOf(k),
         curvature: space.curvature,
         maxDistance: space.curvature === 1 ? 2 * Math.PI : reach / unit,
       },
@@ -258,15 +260,7 @@ export class CurvatureCase implements Case {
       options: { "One space": "one", "Side by side": "compare" },
       default: "one",
     },
-    {
-      kind: "number",
-      key: "speed",
-      label: "Speed (m/s)",
-      min: 0.2,
-      max: 6,
-      step: 0.1,
-      default: 1.5,
-    },
+    flySpeedKnob("Speed (m/s)", { min: 0.2, max: 6, step: 0.1, default: 1.5 }),
     {
       kind: "number",
       key: "thickness",
@@ -307,6 +301,7 @@ export class CurvatureCase implements Case {
       step: 0.05,
       default: 1,
     },
+    ...STATIC_BOOST_KNOBS,
   ];
 
   readonly about: About = {
@@ -420,11 +415,11 @@ export class CurvatureCase implements Case {
 
   status(): string {
     const kappa = this.k.kappa as number;
-    if (this.k.layout === "compare") return "H³ · E³ · S³ side by side";
+    if (this.k.layout === "compare") return `H³ · E³ · S³ side by side${boostStatus(this.k)}`;
     const s = spaceOfCurvature(curvatureOf(kappa));
-    if (s.space.curvature === 0) return "κ = 0 · flat";
+    if (s.space.curvature === 0) return `κ = 0 · flat${boostStatus(this.k)}`;
     const name = s.space.curvature > 0 ? "S³" : "H³";
-    return `κ = ${kappa.toFixed(2)} · ${name}, R = ${s.unit.toFixed(1)} m`;
+    return `κ = ${kappa.toFixed(2)} · ${name}, R = ${s.unit.toFixed(1)} m${boostStatus(this.k)}`;
   }
 
   readonly poseVersion = 1;

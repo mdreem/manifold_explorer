@@ -1,4 +1,5 @@
-import { flyTarget } from "../../shell/motion";
+import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
+import { flySpeedKnob, flyTarget } from "../../shell/motion";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Mat4, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
@@ -100,15 +101,7 @@ export class S3FlightCase implements Case {
       step: 0.01,
       default: 0.12,
     },
-    {
-      kind: "number",
-      key: "speed",
-      label: "Speed (m/s)",
-      min: 0.5,
-      max: 30,
-      step: 0.5,
-      default: 3,
-    },
+    flySpeedKnob("Speed (m/s)", { min: 0.5, max: 30, step: 0.5, default: 3 }),
     {
       kind: "boolean",
       key: "antipodal",
@@ -227,6 +220,7 @@ export class S3FlightCase implements Case {
       default: 800,
     },
     { kind: "button", key: "export", label: "Export view for gr_raytracer", dev: true },
+    ...STATIC_BOOST_KNOBS,
   ];
   readonly about: About = {
     title: "S³ flight: inside the 3-sphere",
@@ -236,6 +230,7 @@ export class S3FlightCase implements Case {
       "Fly straight ahead for 2πR and you come back to where you started.",
       "Turn on Echo trail and look for your own trail ahead of you.",
       "Try the Antipodal lamp scene: its light refocuses on the far side of the sphere.",
+      "Under Observer boost, set β to 0.9 c: straight rods bend into arcs and you see partly behind you.",
       "Switch off the antipodal pass to see what the second image adds.",
     ],
   };
@@ -389,7 +384,7 @@ export class S3FlightCase implements Case {
     if (!this.scene || !this.ship) return "";
     const R = this.knobs_.R as number;
     const d = this.fromStart() * Math.PI * R;
-    return `${d.toFixed(1)} m from the start`;
+    return `${d.toFixed(1)} m from the start${boostStatus(this.knobs_)}`;
   }
 
   private readonly reached: string[] = [];
@@ -483,6 +478,7 @@ export class S3FlightCase implements Case {
         headlight: lampWorld ? 0.08 : 0.85,
         ambient: lampWorld ? 0.02 : 0.12,
         antipodal: k.antipodal as boolean,
+        boost: boostOf(k),
       },
       draw,
     );

@@ -1,4 +1,5 @@
 import type { Mat4 } from "../../math/mat4";
+import { type LightBoost, dopplerOf } from "../../math/boost";
 import type { Gpu } from "../../shell/case";
 import type { CurvedRenderer, PassDrawer } from "./renderer";
 import { skinnedShader } from "./shaders";
@@ -54,6 +55,8 @@ export interface Viewpoint {
   /** Metres per model unit. */
   readonly unit: number;
   readonly curvature: 1 | 0 | -1;
+  /** The motion of an observer flying past the camera, in camera coordinates. */
+  readonly boost?: LightBoost;
 }
 
 /**
@@ -72,10 +75,14 @@ export function apparentDistance(frame: Mat4, v: Viewpoint, size: number): numbe
   const at = (r: number): number =>
     m[r] * frame[12] + m[r + 4] * frame[13] + m[r + 8] * frame[14] + m[r + 12] * frame[15];
   const [x, y, z] = [at(0), at(1), at(2)];
+  // |xyz| is sin d, d or sinh d: in every space, apparent size goes as 1 over it.
+  const metres = Math.hypot(x, y, z) * v.unit;
+  // To a moving observer things ahead look smaller by the Doppler factor and things behind larger,
+  // and some that are behind the camera come into view.
+  if (v.boost) return metres * dopplerOf(v.boost, [x, y, z]);
   // Behind the camera, by more than its size. In S³ light comes round from there.
   if (v.curvature < 1 && z * v.unit > size) return undefined;
-  // |xyz| is sin d, d or sinh d: in every space, apparent size goes as 1 over it.
-  return Math.hypot(x, y, z) * v.unit;
+  return metres;
 }
 
 /** The level of detail for a figure standing at `frame`, or −1 if it is behind the camera. */

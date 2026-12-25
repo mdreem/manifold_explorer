@@ -54,7 +54,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   let q = pass_info.sign * p;
   let chi = distance_from_camera(q, k) + pass_info.offset;
   var out: VsOut;
-  out.clip = project(q, frame.proj.x, frame.proj.y, chi * frame.geom.y);
+  out.clip = project_seen(q, chi);
   out.p = p;
   out.n = frame.view * (thing.model * laid.normal);
   out.uv = v.uv;
@@ -75,5 +75,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   }
   let p = to_model(in.p, frame.geom.x);
   let light = surface_light(p, unit_normal(p, in.n)) + frame.light.w;
-  return vec4f(haze(texel.rgb * in.color * light, in.chi), cover);
+  return vec4f(arriving(texel.rgb * in.color * light, in.p, in.chi), cover);
 }
