@@ -12,6 +12,7 @@ import { Hud } from "./hud";
 import { Input } from "./input";
 import { KnobPanel } from "./knob-panel";
 import { PaneLabels } from "./pane-labels";
+import { perfReport } from "./perf-report";
 import { prefs } from "./prefs";
 import { settings } from "./settings";
 import { splitRects } from "./split";
@@ -110,6 +111,8 @@ export class App {
   private beforeTour?: string;
   private diagramAge = 1;
   private showFps: boolean;
+  /** Size of the last frame's picture (the first pane's when comparing). */
+  private drawn?: { readonly width: number; readonly height: number };
   private frameFailed = false;
   /** What each one-shot key does (Command table). */
   private readonly commands: Partial<Record<Trigger, (r: Running) => void>>;
@@ -200,7 +203,13 @@ export class App {
       if (r) this.commands[t]?.(r);
     });
     void loadKeyboardLayout().then((ok) => ok && this.commandBar.refreshLabels());
-    this.fps = new FpsOverlay(ui.fps);
+    this.fps = new FpsOverlay(ui.fps, () => this.copyPerformance());
+    // No frames are drawn in a hidden tab; that gap is not a slow frame.
+    document.addEventListener("visibilitychange", () => {
+      this.last = 0;
+      this.fps.restart();
+    });
+    window.addEventListener("resize", () => this.fps.restart());
     this.showFps = devMode() || prefs.showFps.get();
     ui.fps.hidden = !this.showFps;
     this.commands = {
@@ -504,6 +513,7 @@ export class App {
     this.tour.stop();
     instance.benchmark();
     this.bench = true;
+    this.fps.restart();
     // The benchmark is about numbers: show them.
     this.ui.fps.hidden = false;
   }
@@ -533,9 +543,42 @@ export class App {
     this.writeUrl(false, pose);
     const done = pose ? "Link to this view copied" : "Link to these settings copied";
     const fallback = (): void => this.notify("Copy the address bar: it now links to this view.", 4);
+    this.copyText(location.href, done, fallback);
+  }
+
+  /** Puts `text` on the clipboard and says so with `done`, or runs `fallback`. */
+  private copyText(text: string, done: string, fallback: () => void): void {
     // No clipboard API outside secure contexts (plain http on a LAN address).
     if (!navigator.clipboard) return fallback();
-    navigator.clipboard.writeText(location.href).then(() => this.notify(done, 3), fallback);
+    navigator.clipboard.writeText(text).then(() => this.notify(done, 3), fallback);
+  }
+
+  /** Copies the frame-rate line's numbers with what is needed to reproduce them. */
+  private copyPerformance(): void {
+    const r = this.running;
+    const frames = this.fps.summary();
+    if (!r || !frames || !this.drawn) return;
+    const o = this.other.running;
+    const url = new URL(location.href);
+    url.hash = this.hashOf(r, true);
+    const report = perfReport({
+      worlds: o ? [r.entry.title, o.entry.title] : [r.entry.title],
+      benchmark: this.bench,
+      frames,
+      gpuMs: this.gpu.timer.available ? this.gpu.timer.ms : undefined,
+      width: this.drawn.width,
+      height: this.drawn.height,
+      renderScale: renderScale(r),
+      pixelRatio: window.devicePixelRatio || 1,
+      gpu: this.gpu.adapter.info,
+      userAgent: navigator.userAgent,
+      link: url.href,
+      time: new Date(),
+    });
+    this.copyText(report, "Performance data copied", () => {
+      console.log(report);
+      this.notify("Copying is blocked here; the data is in the browser console.", 5);
+    });
   }
 
   /** Redraws the diagram inset at about 30 Hz while it is on and the case has one. */
@@ -571,6 +614,8 @@ export class App {
     const hash = this.hashOf(r, false, pose);
     if (push) history.pushState(null, "", hash);
     else history.replaceState(null, "", hash);
+    // The URL is written when what is drawn changes; do not average over the change.
+    this.fps.restart();
   }
 
   /** The link to a running world's state, with its current pose if `withPose`. */
@@ -734,8 +779,10 @@ export class App {
     const gpuText = this.gpu.timer.available
       ? `GPU ${Number.isNaN(gpuMs) ? "…" : gpuMs.toFixed(2)} ms`
       : "GPU time n/a";
+    this.drawn = { width: target.width, height: target.height };
+    // Real time, not the clamped simulation step, which would hide anything below 10 fps.
     this.fps.tick(
-      dt,
+      realDt,
       `${gpuText} · ${target.width}×${target.height}${this.bench ? " · benchmark view" : ""}`,
     );
   }
