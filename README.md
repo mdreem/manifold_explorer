@@ -49,6 +49,19 @@ the space looks different along different directions. Each is shown as a closed 
 box glued by a lattice), with one ball and three coloured arms that you see again and again
 along different geodesics.
 
+## Speed
+
+Every world has a movement speed at the top of its panel (Shift goes faster still). It only
+says how fast you get around. How things look near light speed is a separate choice, the
+**Observer boost** folder: the view of an observer flying through your position at β times the
+speed of light, with aberration, Doppler shift and beaming. Where space is curved but time is
+not (all worlds but the black hole), this is special relativity at the camera and the same in
+every space. The rasterizer moves each vertex to where the observer sees it, and the ray tracers
+start their rays from the boosted frame (`src/math/boost.ts`).
+
+Near the black hole, free fall adds a real velocity: the thrusters give a constant proper
+acceleration, so β = tanh(aτ/c) in flat space, ever closer to 1.
+
 ## Run it
 
 ```sh

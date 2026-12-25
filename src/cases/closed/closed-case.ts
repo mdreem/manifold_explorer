@@ -264,6 +264,7 @@ export class ClosedCase implements Case {
       "Find yourself: look for the figure that turns when you turn.",
       "Compare the 3-torus with the half-turn space, where every other copy is rotated.",
       "Try the Poincaré dodecahedral space, S³ divided by a group of 120 rotations.",
+      "Under Observer boost, set β to 0.9 c: your copies ahead crowd together and turn blue.",
       "Turn on Show domain lattice to see the glued walls.",
     ],
     credits: [ROCKETBOX],

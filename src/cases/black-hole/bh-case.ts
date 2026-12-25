@@ -16,7 +16,7 @@ import {
   innerHorizon,
   observerSpeed,
   unitMomentum,
-  tetrad,
+  shipTetrad,
   velocity,
 } from "../../bh/kerr";
 import { kerrShader } from "../../bh/shaders";
@@ -625,7 +625,7 @@ export class BlackHoleCase implements Case {
     const a = this.spin();
     const u = velocity(a, this.state);
     // velocity() returns dx/dλ for p with H = −½: the 4-velocity.
-    return tetrad(a, this.state.slice(0, 4), u, this.axes);
+    return shipTetrad(a, this.state.slice(0, 4), u, this.axes);
   }
 
   /**

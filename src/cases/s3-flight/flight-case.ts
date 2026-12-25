@@ -230,6 +230,7 @@ export class S3FlightCase implements Case {
       "Fly straight ahead for 2πR and you come back to where you started.",
       "Turn on Echo trail and look for your own trail ahead of you.",
       "Try the Antipodal lamp scene: its light refocuses on the far side of the sphere.",
+      "Under Observer boost, set β to 0.9 c: straight rods bend into arcs and you see partly behind you.",
       "Switch off the antipodal pass to see what the second image adds.",
     ],
   };

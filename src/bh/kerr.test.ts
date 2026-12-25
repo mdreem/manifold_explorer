@@ -13,9 +13,12 @@ import {
   photonOrbit,
   radius,
   rk4,
+  shipTetrad,
   tetrad,
   dot,
   staticVelocity,
+  unitMomentum,
+  velocity,
 } from "./kerr";
 
 function photon(a: number, x: number, b: number): State {
@@ -190,5 +193,47 @@ describe("observerSpeed", () => {
     const s = observerSpeed(0, pos, n);
     expect(s.reference).toBe("slice");
     expect(s.beta).toBeCloseTo(0, 6);
+  });
+});
+
+describe("shipTetrad", () => {
+  // Forward = −back = +x, sideways past the hole.
+  const hints = [
+    [0, -1, 0],
+    [0, 0, 1],
+    [-1, 0, 0],
+  ];
+  /** The angle between the ship's forward axis and the way the hover frame moves past it. */
+  const offCourse = (make: typeof tetrad, gamma: number): number => {
+    const pos = [0, 0, 30, 4];
+    const g = metric(0, pos[1], pos[2], pos[3]);
+    const rest = staticVelocity(0, pos[1], pos[2], pos[3]);
+    const [, , , back] = tetrad(0, pos, rest, hints);
+    const u = rest.map((c, i) => gamma * c - Math.sqrt(gamma * gamma - 1) * back[i]);
+    const e = make(0, pos, u, hints);
+    // In the ship's frame, the hover frame recedes backwards.
+    const past = [1, 2, 3].map((i) => dot(g, rest, e[i]));
+    return Math.acos(past[2] / Math.hypot(...past));
+  };
+
+  it("keeps looking where the ship is going at any speed", () => {
+    for (const gamma of [1.5, 7, 50, 1000]) expect(offCourse(shipTetrad, gamma)).toBeLessThan(0.08);
+    // What it replaces swings far off.
+    expect(offCourse(tetrad, 50)).toBeGreaterThan(1);
+  });
+
+  it("is orthonormal, also inside the horizon of a spinning hole", () => {
+    for (const [a, x, y, z, px] of [
+      [0, 0, 30, 4, 3],
+      [0.9, 1.2, 0.3, 0.4, -2],
+      [0.5, 4, -3, 1, 20],
+    ]) {
+      const s = unitMomentum(a, Float64Array.of(0, x, y, z, 0, px, 0.3, -0.2));
+      const e = shipTetrad(a, s, velocity(a, s), hints);
+      const g = metric(a, x, y, z);
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < 4; j++)
+          expect(dot(g, e[i], e[j])).toBeCloseTo(i !== j ? 0 : i === 0 ? -1 : 1, 8);
+    }
   });
 });
