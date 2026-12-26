@@ -25,8 +25,8 @@ export function column(m: Mat4, j: number): Vec4 {
   return m.slice(4 * j, 4 * j + 4);
 }
 
-export function multiply(a: Mat4, b: Mat4): Mat4 {
-  const r = new Float64Array(16);
+/** a · b, written to `r` if given: making the array is most of the cost of a product. */
+export function multiply(a: Mat4, b: Mat4, r: Mat4 = new Float64Array(16)): Mat4 {
   for (let c = 0; c < 4; c++) {
     const b0 = b[4 * c],
       b1 = b[4 * c + 1],

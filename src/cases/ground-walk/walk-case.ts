@@ -256,6 +256,8 @@ export abstract class GroundWalkCase implements Case {
   abstract readonly about: About;
   /** How far houses reach into the ground (m); undefined for the usual depth. */
   protected readonly footing?: number;
+  /** The curvature K of the space, whatever the settings. */
+  protected abstract readonly curvature: Space["curvature"];
   controls(): ControlSet {
     return this.flying
       ? { mode: "fly", lines: [...FLY_LINES, { actions: ["toggleFly"], label: "land" }] }
@@ -350,7 +352,7 @@ export abstract class GroundWalkCase implements Case {
   init(ctx: CaseContext): void {
     this.ctx = ctx;
     const gpu = ctx.gpu;
-    this.renderer = new CurvedRenderer(gpu);
+    this.renderer = new CurvedRenderer(gpu, { curvature: this.curvature });
     this.people = new PeopleLoader(gpu, this.renderer);
     this.materials = new MaterialsLoader(gpu);
     this.scenery = new SceneryLoader(gpu, this.renderer, this.materials, this.footing);
@@ -660,6 +662,8 @@ export abstract class GroundWalkCase implements Case {
 
   /** For `render`: only the last column is in use. */
   private readonly foot = identity();
+  /** Matrices that `render` uses again every frame. */
+  private readonly frames: Mat4[] = [];
 
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {
     const r = this.renderer;
@@ -680,9 +684,11 @@ export abstract class GroundWalkCase implements Case {
       const test = sightTest(space, { ...sight, distance: w.endDistance ?? Infinity }, radius);
       return (m) => test(m[12], m[13], m[14]);
     };
+    let used = 0;
     /**
      * The places in camera coordinates of a thing in all copies in which it is in sight. Most are
-     * not, so this looks at where the thing stands before it works out the whole matrix.
+     * not, so this looks at where the thing stands before it works out the whole matrix. The
+     * matrices hold until the next frame.
      */
     const placesOf = (frame: Mat4, seen: (m: Mat4) => boolean): Placement[] => {
       const out: Placement[] = [];
@@ -693,7 +699,10 @@ export abstract class GroundWalkCase implements Case {
             v[4 + row] * frame[13] +
             v[8 + row] * frame[14] +
             v[12 + row] * frame[15];
-        if (seen(this.foot)) out.push({ frame: multiply(v, frame), brightness });
+        if (!seen(this.foot)) continue;
+        const to = (this.frames[used] ??= identity());
+        used++;
+        out.push({ frame: multiply(v, frame, to), brightness });
       }
       return out;
     };
