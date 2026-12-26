@@ -82,7 +82,7 @@ function byHand(sim: BhSim): number[] {
   return cameraRays(sim).map((ray) => {
     let s = ray;
     let sum = 0;
-    for (let step = 0; step < 20000; step++) {
+    for (let step = 0; step < 60000; step++) {
       const [, x, y, z, pt, px, py, pz] = s;
       const { r, l } = field(a, x, y, z);
       if (r < rp * 1.01 || r > 2.9 * reach) break;
@@ -92,7 +92,7 @@ function byHand(sim: BhSim): number[] {
       // Finer where the ray is near the wall, and where the jet is narrow.
       const fine =
         Math.min(0.02, 0.004 + 0.05 * Math.abs(offset)) * Math.min(1, 3 * Math.sqrt(sin2) + 0.05);
-      const h = r * fine * Math.min(1, r - rp + 0.1);
+      const h = (reach > 150 ? 0.3 : 1) * r * fine * Math.min(1, r - rp + 0.1);
       if (Math.abs(offset) < 8 * WIDTH && r > rp * 1.005) {
         const delta = r * r - 2 * r + a * a;
         const lz = x * py - y * px;

@@ -10,7 +10,7 @@ const MINO_RMIN: f32 = 0.05;
 // With jets a step is looked at in JET_LOOKS parts, and one that
 // comes within JET_NEAR of the wall (as a share of its radius) is cut into JET_PIECES.
 const JET_LOOKS: i32 = 3;
-const JET_PIECES: i32 = 6;
+const JET_PIECES: i32 = 8;
 const JET_NEAR: f32 = 0.6;
 // Places per step at which the thick flow's light is taken.
 const FLOW_PIECES: i32 = 3;
