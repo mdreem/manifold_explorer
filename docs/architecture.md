@@ -16,7 +16,8 @@ Its weak spots:
 2. **Two walking simulations.** [The world inside the 3-sphere](curved-spaces.md) has its own
    walker, the other walking worlds share one (`src/cases/ground-walk/`).
 3. **Large case files.** `walk-case.ts` and `world-case.ts` have around 900 lines each and mix
-   knobs, simulation and drawing. The city is split already, the other worlds follow: see
+   knobs, simulation and drawing. The city and the black hole are split already, the other worlds
+   follow: see
    [Two parts of a world](#two-parts-of-a-world).
 
 ## The parts
@@ -40,7 +41,8 @@ comparison view, so a new world needs no code there. The folder list is in the
 
 What happens in a world is kept apart from how it is drawn, so that tests can run a world without
 a browser or a graphics card. `splitWorld` (`src/shell/split-world.ts`) joins the parts to the one
-`Case` that the shell runs. The city was the first world built this way:
+`Case` that the shell runs. The city and the black hole are
+built this way, shown here for the city:
 
 | File        | What it does                                                                      | May use                     |
 | ----------- | --------------------------------------------------------------------------------- | --------------------------- |

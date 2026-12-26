@@ -80,18 +80,18 @@ measurement. The difference between the two is still a fair impression of what g
 
 ## Exact and estimated
 
-| What                                    |                   | Note                                                                                                                  |
-| --------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Spacetime, light paths, shadow, shifts  | **Exact**         | Up to the integrator's steps. The benchmark found mean errors below 1 of 255.                                         |
-| Run of temperature across the disc      | **Exact**         | For a thin, steady disc without a push from inside the ISCO.                                                          |
-| Limb darkening                          | **Approximation** | The law for a grey atmosphere that scatters.                                                                          |
-| Peak temperature                        | **Choice**        | 9000 K, so that the colours are visible. Discs around real stellar black holes reach about 10⁷ K and shine in X-rays. |
-| Dark gap inside the ISCO                | **Choice**        | The gas falling in there is left out.                                                                                 |
-| Light of the disc that falls back on it | Left out          | For a fast spin it acts much like a higher accretion rate ([Li et al. 2005](sources.md#li2005)).                      |
-| Harder spectrum than a black body       | Left out          | Hot discs look 1.5 to 1.9 times hotter than they are (same paper).                                                    |
-| Stars                                   | **Choice**        | Random, not a catalogue. Their brightening is capped at 20 times.                                                     |
-| Smallest radius of the star             | **Exact**         | 9/4 M, Buchdahl's limit for a star of ordinary fluid. Its chequered surface is a choice.                              |
-| What is seen through the past horizon   | **Choice**        | Black. The coordinates do not reach it, and a hole that formed from a star has none.                                  |
+| What                                    |                   | Note                                                                                                                                                          |
+| --------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spacetime, light paths, shadow, shifts  | **Exact**         | Up to the integrator's steps. The benchmark found mean errors below 1 of 255.                                                                                 |
+| Run of temperature across the disc      | **Exact**         | For a thin, steady disc without a push from inside the ISCO.                                                                                                  |
+| Limb darkening                          | **Approximation** | The law for a grey atmosphere that scatters.                                                                                                                  |
+| Peak temperature                        | **Choice**        | 9000 K at the start (slider: 2000 to 30,000 K), so that the colours are visible. Discs around real stellar black holes reach about 10⁷ K and shine in X-rays. |
+| Dark gap inside the ISCO                | **Choice**        | The gas falling in there is left out.                                                                                                                         |
+| Light of the disc that falls back on it | Left out          | For a fast spin it acts much like a higher accretion rate ([Li et al. 2005](sources.md#li2005)).                                                              |
+| Harder spectrum than a black body       | Left out          | Hot discs look 1.5 to 1.9 times hotter than they are (same paper).                                                                                            |
+| Stars                                   | **Choice**        | Random, not a catalogue. Their brightening is capped at 20 times.                                                                                             |
+| Smallest radius of the star             | **Exact**         | 9/4 M, Buchdahl's limit for a star of ordinary fluid. Its chequered surface is a choice.                                                                      |
+| What is seen through the past horizon   | **Choice**        | Black. The coordinates do not reach it, and a hole that formed from a star has none.                                                                          |
 
 ## Checked
 
