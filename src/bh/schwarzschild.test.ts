@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { derivatives } from "./kerr";
 
-/** A line-for-line port of deriv0 in wgsl/kerr.wgsl (the a = 0 pipeline). */
+/** A line-for-line port of deriv0 in wgsl/space.wgsl (the a = 0 pipeline). */
 function deriv0(s: ArrayLike<number>): number[] {
   const x = [s[1], s[2], s[3]];
   const p = [s[5], s[6], s[7]];

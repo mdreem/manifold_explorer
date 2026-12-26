@@ -19,7 +19,7 @@ Hamilton's, with forces worked out by hand.
 
 ### The light
 
-One full-screen shader follows each pixel's ray back from the ship (`src/bh/wgsl/kerr.wgsl`). A ray ends
+One full-screen shader follows each pixel's ray back from the ship (`src/bh/wgsl/kerr.wgsl` and the files it includes). A ray ends
 on the horizon (black), on the star, on the disc, or in the sky. There are three tracers, because each
 symmetry saves work:
 

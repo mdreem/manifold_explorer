@@ -5,8 +5,6 @@ import { BH_KNOBS, type BhKnobs } from "../src/cases/black-hole/knobs";
 import { BhSim } from "../src/cases/black-hole/sim";
 import { BhView } from "../src/cases/black-hole/view";
 import { kerrShader } from "../src/bh/shaders";
-import { lightSnippets } from "../src/render/light";
-import { resolveIncludes } from "../src/shell/wgsl/include";
 import type { KnobValues } from "../src/shell/case";
 import { IDLE_INPUT } from "../src/shell/case-host";
 import { defaultsOf } from "../src/shell/knobs";
@@ -42,9 +40,8 @@ async function run(job: Job) {
     depthFormat: "depth32float" as GPUTextureFormat,
   };
   const sim = new BhSim();
-  // A variant of the shader goes through the same steps as the real one.
   const variant = job.shader !== undefined && job.shader !== kerrShader;
-  const shader = variant ? resolveIncludes(job.shader!, lightSnippets) : kerrShader;
+  const shader = job.shader ?? kerrShader;
   if (variant) {
     const info = await dev.createShaderModule({ code: shader }).getCompilationInfo();
     const errs = info.messages.filter((m) => m.type === "error");
