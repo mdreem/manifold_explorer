@@ -97,10 +97,15 @@ async function check(browser, url, id) {
   const warnings = [];
   const page = await browser.newPage({ viewport: SIZE });
   page.on("console", (m) => {
+    // The site has no icon, which browsers look for by themselves.
+    if (m.location().url.endsWith("/favicon.ico")) return;
     if (m.type() === "error") problems.push(`console: ${m.text()}`);
     if (m.type() === "warning") warnings.push(`warning: ${m.text()}`);
   });
   page.on("pageerror", (e) => problems.push(`exception: ${e.message}`));
+  page.on("response", (r) => {
+    if (r.status() >= 400) problems.push(`status ${r.status()}: ${r.url()}`);
+  });
   page.on("requestfailed", (r) => problems.push(`request failed: ${r.url()}`));
   try {
     await page.addInitScript(takeOverFrames);
@@ -144,6 +149,9 @@ const queue = wanted.length > 0 ? wanted : [...all];
 
 const server = await preview({ preview: { port: 0 }, logLevel: "error" });
 const browser = await chromium.launch({
+  // The whole browser: the smaller one that Playwright takes for headless runs loses its
+  // graphics process as soon as a page draws with WebGPU.
+  channel: "chromium",
   args: [
     "--enable-unsafe-webgpu",
     "--enable-features=Vulkan",
