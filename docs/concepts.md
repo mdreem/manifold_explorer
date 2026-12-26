@@ -1,12 +1,12 @@
 # Concepts
 
 The ideas behind the worlds, each in a sentence or two, and where to see them. Those marked ★ carry the
-most: once you know them, much of the code reads easily.
+most: once you know them, much of the code reads easily. Each of them has an [article](articles/README.md).
 
 ## Space
 
 - **Geodesic.** The straightest possible line in a curved space. Light and coasting ships follow them.
-- **★ Projective model.** A picture of a curved space in which all geodesics are straight lines. S³, E³
+- **★ [Projective model](articles/projective-model.md).** A picture of a curved space in which all geodesics are straight lines. S³, E³
   and H³ have one, so ordinary graphics cards can draw them. → _The 3-sphere_
 - **Antipode.** The point opposite to you in S³, where all geodesics from you meet again. → _The 3-sphere_, antipodal lamp
 - **Parallel transport.** Carrying a direction along a path without turning it. In a curved space it can
@@ -17,7 +17,7 @@ most: once you know them, much of the code reads easily.
   → _Flat ground in hyperbolic space_
 - **Parabolic isometry.** A motion of H³ that turns about a point at infinity. It slides a horosphere
   along itself.
-- **★ Quotient.** A closed space is a big space with points identified by a group. You see the big space
+- **★ [Quotient](articles/quotient.md).** A closed space is a big space with points identified by a group. You see the big space
   with copies. → _Closed universes_
 - **Dirichlet domain.** All points nearer to you than to any copy of you: the natural room of a closed space.
 - **Cayley graph.** The map of a group: which copy lies behind which wall.
@@ -30,7 +30,7 @@ most: once you know them, much of the code reads easily.
 
 - **Metric.** The rule that says how long each small step is, and how much time passes.
 - **Tetrad.** An observer's own clock and three axes. It turns directions on the screen into light rays.
-- **★ Constants of motion.** Symmetry gives numbers that never change along a path. With them, a ray's fate can be
+- **★ [Constants of motion](articles/constants-of-motion.md).** Symmetry gives numbers that never change along a path. With them, a ray's fate can be
   known without following it.
 - **Carter's constant.** The third such number near a spinning hole. No visible symmetry explains it.
 - **Mino time.** A clock for which distance and height angle of a path no longer influence each other.
@@ -41,10 +41,10 @@ most: once you know them, much of the code reads easily.
 
 ## Light speed
 
-- **★ Rest frame.** Solve a problem where the thing stands still, then change to your view. Contraction and
+- **★ [Rest frame](articles/rest-frame.md).** Solve a problem where the thing stands still, then change to your view. Contraction and
   delay come out by themselves. → _Relativistic city_
 - **Retarded position.** Where a thing was when the light left it that you see now.
-- **Aberration.** Light seems to come from further ahead when you move, as rain does.
+- **★ [Aberration](articles/aberration.md).** Light seems to come from further ahead when you move, as rain does.
 - **Doppler factor.** By how much the frequency of light grows or shrinks. Brightness per wavelength goes with
   its fifth power.
 - **Penrose–Terrell rotation.** A fast thing looks turned, not flattened.
