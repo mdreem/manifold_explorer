@@ -721,6 +721,7 @@ export class App {
   };
 
   private step(now: number): void {
+    const begun = performance.now();
     const realDt = this.last ? Math.min((now - this.last) / 1000, 1) : 1 / 60;
     // The simulation never steps more than 0.1 s per frame, however slow the frame.
     const dt = Math.min(realDt, 0.1);
@@ -789,6 +790,7 @@ export class App {
     // Real time, not the clamped simulation step, which would hide anything below 10 fps.
     this.fps.tick(
       realDt,
+      (performance.now() - begun) / 1000,
       `${gpuText} · ${target.width}×${target.height}${this.bench ? " · benchmark view" : ""}`,
     );
   }

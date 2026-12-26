@@ -36,6 +36,7 @@ export function perfReport(s: PerfSnapshot): string {
     `World: ${s.worlds.join(" | ")}${s.benchmark ? " (benchmark view)" : ""}`,
     `Frame rate: ${f.fps.toFixed(1)} fps over ${f.seconds.toFixed(1)} s (${f.frames} frames)`,
     `Frame time: ${f.meanMs.toFixed(1)} ms mean, ${f.p95Ms.toFixed(1)} ms 95th percentile, ${f.worstMs.toFixed(1)} ms worst`,
+    `CPU time: ${f.cpuMeanMs.toFixed(2)} ms mean, ${f.cpuP95Ms.toFixed(1)} ms 95th percentile (this page's code per frame)`,
     `GPU time: ${gpuTime}`,
     `Resolution: ${s.width}×${s.height} (render scale ${s.renderScale}, pixel ratio ${s.pixelRatio}${first})`,
     `GPU: ${gpu || "not disclosed by the browser"}`,
