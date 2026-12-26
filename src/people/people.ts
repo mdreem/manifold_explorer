@@ -201,6 +201,18 @@ export class People {
       player.places.map((p) => ({ ...p, ...pose })),
       from,
     );
+    this.sort(crowd, (m, figures) => m.setFigures(figures, from));
+  }
+
+  /** Sets who casts a shadow, in the picture or not. */
+  cast(crowd: readonly WalkingPerson[]): void {
+    this.sort(crowd, (m, figures) => m.setCasters(figures));
+  }
+
+  private sort(
+    crowd: readonly WalkingPerson[],
+    use: (m: SkinnedMesh, figures: readonly Figure[]) => void,
+  ): void {
     const figures: Figure[][] = this.others.map(() => []);
     crowd.forEach((p, i) => {
       const kind = (p.who ?? i) % this.others.length;
@@ -208,7 +220,7 @@ export class People {
       for (const place of p.places)
         figures[kind].push({ ...place, ...gait(info, p.distance, place.velocity), walk: 1 });
     });
-    this.others.forEach((p, kind) => p.mesh.setFigures(figures[kind], from));
+    this.others.forEach((p, kind) => use(p.mesh, figures[kind]));
   }
 
   /** The first-person camera's place for this motion: metres right, up and back of the feet. */

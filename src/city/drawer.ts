@@ -8,6 +8,7 @@ import {
   TexturedPipeline,
   type Thing,
 } from "../render/curved/textured";
+import type { ShadowPart } from "../render/curved/sun-shadows";
 import type { Gpu } from "../shell/case";
 import type { MaterialsLoader } from "../scenery/materials";
 import { CORNERS, ROWS, buildingMeshes, towerMeshes } from "./building";
@@ -81,6 +82,16 @@ export class CityDrawer {
 
   set(things: CityThings, from: Viewpoint): void {
     for (const [name, mesh] of this.meshes) mesh.setThings(things.get(name) ?? [], from);
+  }
+
+  /** Sets what casts shadows onto a part of the shadow map. */
+  cast(part: ShadowPart, things: CityThings): void {
+    for (const [name, mesh] of this.meshes) mesh.setCasters(part, things.get(name) ?? []);
+  }
+
+  /** How many kinds of things are made by now. */
+  get ready(): number {
+    return this.meshes.size;
   }
 
   /** The room a kind of thing takes up, once it is made. */

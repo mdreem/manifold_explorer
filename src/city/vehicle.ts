@@ -144,9 +144,12 @@ export function vehicleMeshes(v: VehicleStyle): TexturedMeshData[] {
         tread(d, [x + side * 0.02, v.wheel, z], v.wheel, side, sides);
       }
     lights(d, v);
-    // The shadow of a sun overhead: dark road, which itself stands still.
-    const [front, back] = [v.stations[0].z, v.stations[v.stations.length - 1].z];
-    const h = 0.96 * v.stations[Math.floor(v.stations.length / 2)].half;
+    // Under the car hardly any light of the sky gets to the road, which itself stands still. It
+    // stays within the outline, for the shadow of the sun is cast (sun-shadows.ts).
+    const [front, back] = [v.stations[0].z, v.stations[v.stations.length - 1].z].map(
+      (z) => 0.93 * z,
+    );
+    const h = 0.85 * v.stations[Math.floor(v.stations.length / 2)].half;
     d.rect([-h, 0.03, back], [2 * h, 0, 0], [0, 0, front - back], "asphalt", { shade: 0.22 });
     return d.build();
   });

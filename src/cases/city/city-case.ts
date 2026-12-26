@@ -12,7 +12,7 @@ import { type Mat4, identity } from "../../math/mat4";
 import { type LightBoost, dopplerOf } from "../../math/boost";
 import { FLAT } from "../../math/space";
 import { sightTest } from "../closed/cover";
-import { PeopleLoader, type WalkingPerson } from "../../people/people";
+import { type People, PeopleLoader, type WalkingPerson } from "../../people/people";
 import { SkyDrawer } from "../../relativity/sky";
 import { addVelocity, dopplerSeen, gammaOf } from "../../relativity/observer";
 import { luminance, shiftOf } from "../../relativity/spectrum";
@@ -24,10 +24,11 @@ import {
   type GpuMesh,
   type InstanceSet,
 } from "../../render/curved/renderer";
+import type { DuePart, ShadowView } from "../../render/curved/sun-shadows";
 import type { Thing } from "../../render/curved/textured";
 import type { Bounds } from "../../render/curved/textured-mesh";
 import { MaterialsLoader } from "../../scenery/materials";
-import { type Planted, SceneryLoader } from "../../scenery/scenery";
+import { type Planted, type Scenery, SceneryLoader } from "../../scenery/scenery";
 import type {
   Case,
   CaseContext,
@@ -54,7 +55,7 @@ const PACE = 1.35;
 /** Small things vanish at this apparent distance (m), after shrinking from 85 % of it on. */
 const SMALL = 130;
 /** Sunlight comes from here: city axes (east, up, south). */
-const SUN: V3 = unit([0.45, 0.78, 0.42]);
+const SUN: V3 = unit([0.24, 0.78, 0.57]);
 /** Wavelength (nm) and strength of the signals' lamps: light of a single colour. */
 const LAMPS: Record<LightState, readonly [number, number]> = {
   red: [632, 0.9],
@@ -142,6 +143,32 @@ const FLYING: ControlSet = {
     { actions: ["toggleFly"], label: "land" },
   ],
 };
+
+/** The frame of something that stands at `at`, seen from `eye` along the axes that `to` turns to. */
+function placed(at: V3, turn: number, eye: V3, to: (v: V3) => V3 = (v) => v): Mat4 {
+  const a = (Math.PI / 2) * turn;
+  const [co, si] = [Math.cos(a), Math.sin(a)];
+  const m = identity();
+  m.set(to([co, 0, -si]), 0);
+  m.set(to([0, 1, 0]), 4);
+  m.set(to([si, 0, co]), 8);
+  m.set(to([at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]), 12);
+  return m;
+}
+
+/** The traffic signal on corner q of block (i, j). */
+function signalAt(i: number, j: number, q: number): Placed {
+  const [co, si] = [Math.cos((q * Math.PI) / 2), Math.sin((q * Math.PI) / 2)];
+  const [x, z] = [7, 9.8];
+  const [ox, oz] = [co * x + si * z, -si * x + co * z];
+  const at = [(i - 0.5 * Math.sign(ox)) * PITCH + ox, (j - 0.5 * Math.sign(oz)) * PITCH + oz];
+  return { at: [at[0], at[1]], turn: q, tint: [1, 1, 1] };
+}
+
+/** How far away what moves still casts a shadow (m). */
+const MOVING_SHADOWS = 100;
+/** How far things may stand from the edge of a map and still throw a shadow onto it (m). */
+const SHADOW_MARGIN = 45;
 
 /**
  * A city in flat spacetime, seen by a fast observer. The picture is what a camera would take:
@@ -273,6 +300,14 @@ export class CityCase implements Case {
       default: 0,
     },
     {
+      kind: "boolean",
+      key: "shadows",
+      hint: "Buildings, trees, people and cars take the sun from what is behind them. Off is easier on slower GPUs.",
+      folder: "Quality",
+      label: "Shadows",
+      default: true,
+    },
+    {
       kind: "number",
       key: "renderScale",
       hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
@@ -297,6 +332,7 @@ export class CityCase implements Case {
       "At β = 0.97 you see the city's own heat: at 22 °C everything glows in far infrared, and ahead that is now visible light.",
       "Set β to 0 and the cars to 0.8 c, and watch one pass: you see its back while it is still beside you, and its two ends in different colours.",
       "Set light to 10 m/s and look at the people: the foot that swings forward moves at up to 0.7 c, so those who come towards you have bluer legs than heads, and those who leave have darker ones.",
+      "Watch the shadow of a fast car: for the car the sun stands further ahead, and its shadow is that of a shorter car in older light.",
       "Press W and look at the end of the street: when you speed up, it first seems to move away.",
       "Turn off the brightness change to see the colours behind you, which would be too faint.",
     ],
@@ -333,7 +369,7 @@ export class CityCase implements Case {
   private aspect = 1.6;
 
   init({ gpu }: CaseContext): void {
-    const renderer = new CurvedRenderer(gpu, { spectral: true, curvature: 0 });
+    const renderer = new CurvedRenderer(gpu, { spectral: true, curvature: 0, sun: SUN });
     this.renderer = renderer;
     this.materials = new MaterialsLoader(gpu);
     this.pictures = new MaterialsLoader(gpu, {
@@ -500,16 +536,7 @@ export class CityCase implements Case {
     const inCamera = (v: V3): V3 =>
       axes.map((a) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2]) as unknown as V3;
     /** Where something stands, in camera coordinates. */
-    const frameAt = (at: V3, turn: number): Mat4 => {
-      const a = (Math.PI / 2) * turn;
-      const [co, si] = [Math.cos(a), Math.sin(a)];
-      const m = identity();
-      m.set(inCamera([co, 0, -si]), 0);
-      m.set(inCamera([0, 1, 0]), 4);
-      m.set(inCamera([si, 0, co]), 8);
-      m.set(inCamera([at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]), 12);
-      return m;
-    };
+    const frameAt = (at: V3, turn: number): Mat4 => placed(at, turn, eye, inCamera);
 
     const sight = { fovY, aspect: this.aspect, distance: reach, boost };
     /** Whether something with these bounds, standing at height y, is in the picture. */
@@ -589,6 +616,25 @@ export class CityCase implements Case {
         const [x, z] = cell.block.centre;
         if (Math.hypot(x - eye[0], z - eye[2]) <= reach + 45) near.push(cell);
       }
+    const crowds = new Map<string, { seen: V3; walker: WalkingPerson }[]>();
+    const crowdOf = (i: number, j: number) => {
+      const key = `${i},${j}`;
+      let crowd = crowds.get(key);
+      if (!crowd) {
+        const all = walkersOf([i, j], k.crowd as number, eye, this.walked, PACE / c);
+        crowd = all.map((w, who) => ({
+          seen: w.seen,
+          walker: {
+            // The same person whoever else is in sight.
+            who: Math.abs(31 * i + 17 * j + who),
+            places: [{ frame: frameAt(w.seen, w.turn), velocity: inCamera(w.velocity) }],
+            distance: w.distance,
+          },
+        }));
+        crowds.set(key, crowd);
+      }
+      return crowd;
+    };
     // First whole blocks, then what stands on those that can be seen.
     for (const { i, j, block: b, solids } of unhidden(eye, near)) {
       for (const solid of solids) found.push({ box: solid, solids: [solid] });
@@ -605,28 +651,13 @@ export class CityCase implements Case {
       for (const p of b.parked) small(`vehicle-${p.style}`, p, 0);
       for (const t of b.trees) plant(t);
       if (away < 170)
-        walkersOf([i, j], k.crowd as number, eye, this.walked, PACE / c).forEach((w, who) => {
-          if (!personSeen(w.seen)) return;
-          find(w.seen, PERSON, () =>
-            walkers.push({
-              // The same person whoever else is in sight.
-              who: Math.abs(31 * i + 17 * j + who),
-              places: [{ frame: frameAt(w.seen, w.turn), velocity: inCamera(w.velocity) }],
-              distance: w.distance,
-            }),
-          );
-        });
+        for (const { seen, walker } of crowdOf(i, j))
+          if (personSeen(seen)) find(seen, PERSON, () => walkers.push(walker));
       // The signals on this block's corners, each across the crossing from the cars it is for.
       for (let q = 0; q < 4; q++) {
-        const [co, si] = [Math.cos((q * Math.PI) / 2), Math.sin((q * Math.PI) / 2)];
-        const [x, z] = [7, 9.8];
-        const [ox, oz] = [co * x + si * z, -si * x + co * z];
-        const at: V3 = [
-          (i - 0.5 * Math.sign(ox)) * PITCH + ox,
-          KERB_HEIGHT,
-          (j - 0.5 * Math.sign(oz)) * PITCH + oz,
-        ];
-        small("signal", { at: [at[0], at[2]], turn: q, tint: [1, 1, 1] }, KERB_HEIGHT, () => {
+        const signal = signalAt(i, j, q);
+        const at: V3 = [signal.at[0], KERB_HEIGHT, signal.at[1]];
+        small("signal", signal, KERB_HEIGHT, () => {
           const ago = Math.hypot(...at.map((p, a) => p - eye[a]));
           // Each lamp shows what it showed when its light set out.
           const driven = this.driven - (k.traffic as number) * ago;
@@ -640,21 +671,26 @@ export class CityCase implements Case {
     const squeeze = Math.sqrt(1 - traffic ** 2);
     // A car that comes towards you is seen that much longer than it is.
     const stretch = Math.max(1, squeeze / (1 - traffic));
+    const movingCasters: CityThings = new Map();
     for (const car of this.cars) {
       const kind = `vehicle-${car.style}`;
       const whole = this.city.bounds(kind);
       if (!whole) continue;
+      const thing = (): Thing => ({
+        frame: frameAt(car.seen, car.turn),
+        rolled: this.rolled(car, traffic),
+        tint: PAINTS[car.paint],
+        scale: 1,
+        velocity: inCamera(car.velocity),
+      });
+      if (Math.hypot(car.seen[0] - eye[0], car.seen[2] - eye[2]) < MOVING_SHADOWS) {
+        const list = movingCasters.get(kind);
+        if (list) list.push(thing());
+        else movingCasters.set(kind, [thing()]);
+      }
       const bounds = { radius: whole.radius * stretch, top: whole.top };
       if (!inPicture(bounds)(car.seen)) continue;
-      find(car.seen, bounds, () =>
-        put(kind, {
-          frame: frameAt(car.seen, car.turn),
-          rolled: this.rolled(car, traffic),
-          tint: PAINTS[car.paint],
-          scale: 1,
-          velocity: inCamera(car.velocity),
-        }),
-      );
+      find(car.seen, bounds, () => put(kind, thing()));
     }
     for (const f of unhidden(eye, found)) f.draw?.();
     this.setBulbs(signals, frameAt, boost);
@@ -668,6 +704,18 @@ export class CityCase implements Case {
     const sun = inCamera(SUN);
     const up = inCamera([0, 1, 0]);
     this.sky!.set(up, sun);
+    if (k.shadows) {
+      const crowd = near
+        .filter(({ block }) => {
+          const [x, z] = block.centre;
+          return Math.hypot(x - eye[0], z - eye[2]) < MOVING_SHADOWS;
+        })
+        .flatMap(({ i, j }) => crowdOf(i, j).map((w) => w.walker));
+      const axes = [inCamera([1, 0, 0]), up, inCamera([0, 0, 1])] as const;
+      this.castShadows(encoder, { axes, eye }, movingCasters, scenery, people && { people, crowd });
+    } else {
+      r.shadows!.hide();
+    }
     r.render(
       encoder,
       target,
@@ -702,6 +750,71 @@ export class CityCase implements Case {
         this.sky!,
       ],
     );
+  }
+
+  /** Draws the shadow maps: what moves every time, what stands still only where it is needed. */
+  private castShadows(
+    encoder: GPUCommandEncoder,
+    view: ShadowView,
+    cars: CityThings,
+    scenery?: Scenery,
+    walking?: { readonly people: People; readonly crowd: readonly WalkingPerson[] },
+  ): void {
+    const shadows = this.renderer!.shadows!;
+    const city = this.city!;
+    const solid = [...city.drawers, ...(scenery ? [scenery.drawer] : [])];
+    for (const due of shadows.due(view, `${city.ready} ${scenery !== undefined}`)) {
+      this.stillShadows(due, scenery);
+      shadows.draw(encoder, due.part, solid);
+    }
+    shadows.look(view);
+    city.cast("moving", cars);
+    walking?.people.cast(walking.crowd);
+    shadows.draw(encoder, "moving", [...city.drawers, ...(walking ? this.people!.drawers : [])]);
+  }
+
+  /** Gives everything that stands in this part of the shadow map to those who draw it. */
+  private stillShadows({ part, middle, half }: DuePart, scenery?: Scenery): void {
+    const things: CityThings = new Map();
+    const planted: Planted[] = [];
+    const origin: V3 = [middle[0], 0, middle[1]];
+    const reach = half + SHADOW_MARGIN;
+    const on = ([x, z]: readonly [number, number]): boolean =>
+      Math.abs(x - middle[0]) < reach && Math.abs(z - middle[1]) < reach;
+    const put = (kind: string, p: Placed, y = KERB_HEIGHT): void => {
+      if (!on(p.at)) return;
+      const frame = placed([p.at[0], y, p.at[1]], p.turn, origin);
+      const thing = { frame, tint: p.tint, scale: p.scale ?? 1 };
+      const list = things.get(kind);
+      if (list) list.push(thing);
+      else things.set(kind, [thing]);
+    };
+    const [i0, i1, j0, j1] = [middle[0], middle[1]].flatMap((x) => [
+      Math.round((x - reach) / PITCH),
+      Math.round((x + reach) / PITCH),
+    ]);
+    for (let i = i0; i <= i1; i++)
+      for (let j = j0; j <= j1; j++) {
+        const b = this.cell(i, j).block;
+        for (const h of b.buildings) put(`building-${h.style}`, h);
+        if (b.tower) put("office", b.tower);
+        if (b.fountain) put("fountain", b.fountain);
+        for (const p of b.parked) put(`vehicle-${p.style}`, p, 0);
+        for (const t of b.trees)
+          if (on(t.at))
+            planted.push({
+              frame: placed([t.at[0], KERB_HEIGHT, t.at[1]], t.turn, origin),
+              look: { kind: "tree", variant: t.variant, tint: t.tint, scale: t.scale ?? 1 },
+            });
+        // Too thin to be seen on the coarse map.
+        if (part === "far") continue;
+        for (const p of b.lamps) put("lamp", p);
+        for (const p of b.benches) put("bench", p);
+        for (const p of b.bins) put("bin", p);
+        for (let q = 0; q < 4; q++) put("signal", signalAt(i, j, q));
+      }
+    this.city!.cast(part, things);
+    scenery?.cast(part, planted);
   }
 
   /** The angle of a car's wheels when the light left that shows it; the street is shorter to it. */

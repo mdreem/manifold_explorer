@@ -5,6 +5,8 @@ import { FLOATS_PER_VERTEX, type MeshData } from "./mesh-data";
 import type { ObserverBoost } from "../../math/boost";
 import { blackbodyTable } from "../../bh/blackbody";
 import { movingTexture, shiftSampler, shiftTexture } from "../../relativity/shift-texture";
+import { type ShadowPart, SunShadows } from "./sun-shadows";
+import type { V3 } from "../../relativity/worldline";
 import { curvedShader, skyShader } from "./shaders";
 
 /** Floats per instance: model matrix (16) + colour/material (4). */
@@ -93,6 +95,8 @@ export interface DrawItem {
  */
 export interface PassDrawer {
   draw(pass: GPURenderPassEncoder): void;
+  /** Draws what casts a shadow into a part of the shadow map, whose bind group 0 is set. */
+  cast?(pass: GPURenderPassEncoder, part: ShadowPart): void;
 }
 
 export interface FrameParams {
@@ -153,6 +157,8 @@ export interface RendererOptions {
   readonly spectral?: boolean;
   /** For a world whose space never changes; its shaders are then made for that space only. */
   readonly curvature?: Space["curvature"];
+  /** The way to a sun whose light casts shadows (east, up, south); for flat worlds only. */
+  readonly sun?: V3;
 }
 
 export class CurvedRenderer {
@@ -161,6 +167,9 @@ export class CurvedRenderer {
   private readonly blackbody: GPUBuffer;
   private readonly shifts: GPUTexture;
   private readonly movingShifts: GPUTexture;
+  /** The shadows, in a world with a `sun`. */
+  readonly shadows?: SunShadows;
+  private readonly noShadows: { destroy(): void }[] = [];
   private readonly frameBuffer: GPUBuffer;
   private readonly passBuffers: GPUBuffer[];
   private readonly frameBindGroups: GPUBindGroup[];
@@ -174,10 +183,11 @@ export class CurvedRenderer {
 
   constructor(
     private readonly gpu: Gpu,
-    { spectral = false, curvature }: RendererOptions = {},
+    { spectral = false, curvature, sun }: RendererOptions = {},
   ) {
     this.constants = {
       SPECTRAL: spectral ? 1 : 0,
+      SHADOWS: sun ? 1 : 0,
       ...(curvature === undefined ? {} : { CURVATURE: curvature }),
     };
     const device = gpu.device;
@@ -198,6 +208,13 @@ export class CurvedRenderer {
         },
         { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
         { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 7, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
+        {
+          binding: 8,
+          visibility: GPUShaderStage.FRAGMENT,
+          texture: { sampleType: "depth", viewDimension: "2d-array" },
+        },
+        { binding: 9, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "comparison" } },
       ],
     });
     this.instanceLayout = device.createBindGroupLayout({
@@ -259,6 +276,13 @@ export class CurvedRenderer {
     this.shifts = shiftTexture(device, spectral);
     this.movingShifts = movingTexture(device, spectral);
     const sampler = shiftSampler(device);
+    this.shadows = sun && new SunShadows(device, sun);
+    const { uniform, texture } = this.shadows ?? this.withoutShadows();
+    const shadowSampler = device.createSampler({
+      compare: "less-equal",
+      magFilter: "linear",
+      minFilter: "linear",
+    });
     this.frameBuffer = device.createBuffer({
       size: this.frameData.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -284,9 +308,24 @@ export class CurvedRenderer {
           { binding: 4, resource: this.shifts.createView() },
           { binding: 5, resource: sampler },
           { binding: 6, resource: this.movingShifts.createView() },
+          { binding: 7, resource: { buffer: uniform } },
+          { binding: 8, resource: texture.createView({ dimension: "2d-array" }) },
+          { binding: 9, resource: shadowSampler },
         ],
       }),
     );
+  }
+
+  /** Something to bind where the shaders of a world without shadows expect them. */
+  private withoutShadows(): Pick<SunShadows, "uniform" | "texture"> {
+    const uniform = this.gpu.device.createBuffer({ size: 112, usage: GPUBufferUsage.UNIFORM });
+    const texture = this.gpu.device.createTexture({
+      size: [1, 1, 1],
+      format: "depth16unorm",
+      usage: GPUTextureUsage.TEXTURE_BINDING,
+    });
+    this.noShadows.push(uniform, texture);
+    return { uniform, texture };
   }
 
   createMesh(data: MeshData): GpuMesh {
@@ -402,6 +441,8 @@ export class CurvedRenderer {
     this.blackbody.destroy();
     this.shifts.destroy();
     this.movingShifts.destroy();
+    this.shadows?.dispose();
+    for (const x of this.noShadows) x.destroy();
     for (const b of this.passBuffers) b.destroy();
   }
 }

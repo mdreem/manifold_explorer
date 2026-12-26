@@ -29,8 +29,8 @@ import measured from "./sunlight.json";
 export const SHIFT_MIN = 1 / 24;
 export const SHIFT_MAX = 24;
 export const SHIFT_STEPS = 512;
-/** vec4s per shift: the columns for r, g, b, ir, uv, the light of the sky and that of warmth. */
-export const SHIFT_ROWS = 6;
+/** vec4s per shift: the columns for r, g, b, ir, uv, the light of the sky and that of warmth, and shade. */
+export const SHIFT_ROWS = 7;
 
 /** The table for moving things: the shift of both ways together, and that of the way in. */
 export const MOVING_STEPS = 256;
@@ -175,6 +175,8 @@ const REST_COLUMNS = REST.columns.map(balanced);
 /** Turns wanted colours at rest into weights of the bands r, g, b. */
 const UNMIX = inverse3(REST_COLUMNS.slice(0, 3));
 const SKY_AT_REST = luminance(REST_COLUMNS[5]);
+const SHADE_AT_REST =
+  luminance(shifted(1, logSkylight, one, 0)) / luminance(shifted(1, logSunlight, one, 0));
 
 export interface Shift {
   /** Linear sRGB per unit of r, g, b, ir, uv and sky, and of warmth, divided by `white`. */
@@ -210,6 +212,20 @@ export function shiftOf(D: number): Shift {
   };
 }
 
+/**
+ * How white looks in the light of the sky alone, shifted by D, against how it looks in sunlight, if
+ * both are equally bright at rest: the light in the shade.
+ */
+export function shadeOf(D: number): Rgb {
+  const logScale = peak(D);
+  const [sun, sky] = [logSunlight, logSkylight].map((l) => balanced(shifted(D, l, one, logScale)));
+  // Colours beyond what a screen can show have negative parts; keep clear of dividing by those.
+  const least = 0.1 * Math.max(...sun);
+  return sky.map((x, i) =>
+    Math.min(8, Math.max(0, x) / Math.max(sun[i], least) / SHADE_AT_REST),
+  ) as Rgb;
+}
+
 /** Four rows of four numbers: the bands r, g, b, uv, and log white and the band ir beside them. */
 const packed = ([r, g, b, ir, uv]: readonly Rgb[], logWhite: number): number[][] => [
   [...r, logWhite],
@@ -221,16 +237,19 @@ const packed = ([r, g, b, ir, uv]: readonly Rgb[], logWhite: number): number[][]
 /**
  * The table for the shader, a picture with SHIFT_STEPS columns and SHIFT_ROWS rows of four numbers.
  * The colours of the bands r, g, b, uv, of the sky and of warmth are the first three of each row;
- * the last ones are log white, the colour of the band ir, nothing, and log white again. Things
- * without a sky in them need four rows only.
+ * the last ones are log white, the colour of the band ir, nothing, and log white again. Below them
+ * is the colour of shade, `shadeOf`. Things without a sky in them need four rows only.
  */
 export function shiftRows(): Float32Array<ArrayBuffer> {
   const out = new Float32Array(4 * SHIFT_ROWS * SHIFT_STEPS);
   for (let i = 0; i < SHIFT_STEPS; i++) {
     const { columns, logWhite } = shiftOf(shiftAt(i));
-    [...packed(columns, logWhite), [...columns[5], 0], [...columns[6], logWhite]].forEach(
-      (texel, row) => out.set(texel, 4 * (row * SHIFT_STEPS + i)),
-    );
+    [
+      ...packed(columns, logWhite),
+      [...columns[5], 0],
+      [...columns[6], logWhite],
+      [...shadeOf(shiftAt(i)), 0],
+    ].forEach((texel, row) => out.set(texel, 4 * (row * SHIFT_STEPS + i)));
   }
   return out;
 }

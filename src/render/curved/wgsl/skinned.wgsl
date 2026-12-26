@@ -6,32 +6,10 @@
 // The figure bends in its own flat space (metres), and only then is it laid into the curved
 // one: the skinned point x goes to exp(x / R) at the instance's origin.
 
-struct Figure {
-  model: mat4x4f, // object -> world, an isometry of the space
-  clip: vec4f,    // walk time and standing time in frames, weight of the walk, brightness
-  motion: vec4f,  // velocity in units of c, in camera axes, and frames of the walk per metre of
-                  // light travel on the figure's own clock; only flat space has moving things
-};
+#include "curved/figure"
 
-struct Clip {
-  bones: u32,
-  walk_frames: u32,
-  idle_frames: u32,
-};
-
-@group(1) @binding(0) var<storage, read> palette: array<mat3x4f>; // rows, frame-major
-@group(1) @binding(1) var<uniform> clip: Clip;
 @group(1) @binding(2) var atlas: texture_2d<f32>;
 @group(1) @binding(3) var atlas_sampler: sampler;
-@group(2) @binding(0) var<storage, read> figures: array<Figure>;
-
-struct VsIn {
-  @location(0) pos: vec3f,
-  @location(1) normal: vec4f,
-  @location(2) uv: vec2f,
-  @location(3) joints: vec4u,
-  @location(4) weights: vec4f,
-};
 
 struct VsOut {
   @builtin(position) clip: vec4f,
@@ -43,29 +21,8 @@ struct VsOut {
   @location(5) by: vec3f,  // the Shifts of someone who walks
   @location(6) sun: vec3f, // where they get their sunlight from
   @location(7) @interpolate(flat) moves: u32,
+  @location(8) casts: vec3f, // where they are in the shadow map of moving things
 };
-
-fn skin(frame_index: u32, joints: vec4u, weights: vec4f) -> mat3x4f {
-  let base = frame_index * clip.bones;
-  return palette[base + joints.x] * weights.x + palette[base + joints.y] * weights.y +
-    palette[base + joints.z] * weights.z + palette[base + joints.w] * weights.w;
-}
-
-// A pose, and how it changes per frame.
-struct Pose {
-  m: mat3x4f,
-  change: mat3x4f,
-};
-
-// The clip of `frames` frames starting at `first`, at time t, between its two nearest frames.
-fn play(first: u32, frames: u32, t: f32, joints: vec4u, weights: vec4f) -> Pose {
-  let f0 = u32(t) % frames;
-  let f1 = (f0 + 1u) % frames;
-  let a = fract(t);
-  let from_ = skin(first + f0, joints, weights);
-  let to = skin(first + f1, joints, weights);
-  return Pose(from_ * (1.0 - a) + to * a, to - from_);
-}
 
 // Dyes and skin let much of the near infrared come back, and people are warmer than walls: 304 K.
 const CLOTH_BEYOND = vec3f(2.5, 0.5, 1.03);
@@ -88,6 +45,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   var n = frame.view * (figure.model * laid.normal);
   var out: VsOut;
   out.by = vec3f(1.0);
+  out.casts = p.xyz;
   // Someone who walks: every part of them is seen at its own time, and so in a pose of its own.
   // One round is enough, since limbs swing slowly next to light.
   if (SPECTRAL && dot(figure.motion.xyz, figure.motion.xyz) > 0.0) {
@@ -108,6 +66,9 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
     let here = received(sun.xyz, w);
     out.by = vec3f(sent_shift(ship, at, w), sun.w * here.w, received_around(n.xyz, ship.v));
     out.sun = here.xyz;
+    if (SHADOWS) {
+      out.casts = casts_at(ship, figure.model[3].xyz, at, sun.xyz, frame.lamp.xyz, shade.map.up.xyz);
+    }
     out.moves = 1u;
   }
   let q = pass_info.sign * p;
@@ -130,7 +91,14 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let paint = texel.rgb * in.brightness;
   if (SPECTRAL && in.moves == 1u) {
     let fill = fill_light(p, n) + frame.light.w;
-    let sun = frame.lamp_color.rgb * abs(dot(n.xyz, in.sun));
+    var facing = abs(dot(n.xyz, in.sun));
+    if (SHADOWS) {
+      facing = max(dot(n.xyz, in.sun), 0.0);
+      if (facing > 0.0) {
+        facing *= in_sun(in.p.xyz, in.casts, n.xyz);
+      }
+    }
+    let sun = frame.lamp_color.rgb * facing;
     let around = to_linear(paint * fill);
     let lamp = to_linear(paint * (fill + sun)) - around;
     let by = Shifts(in.by.x, in.by.y, in.by.z);

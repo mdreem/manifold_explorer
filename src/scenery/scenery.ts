@@ -3,6 +3,7 @@ import type { Materials } from "../render/curved/materials";
 import type { CurvedRenderer, PassDrawer } from "../render/curved/renderer";
 import type { Viewpoint } from "../render/curved/skinned";
 import { type TexturedMesh, TexturedPipeline, type Thing } from "../render/curved/textured";
+import type { ShadowPart } from "../render/curved/sun-shadows";
 import type { Bounds } from "../render/curved/textured-mesh";
 import type { Gpu, KnobDef } from "../shell/case";
 import { DEEP_FOOTING, HOUSES, houseMeshes } from "./house";
@@ -22,6 +23,8 @@ export interface Planted {
   readonly frame: Mat4;
   readonly look: Look;
 }
+
+type PlantedCopy = Planted & { readonly brightness?: number };
 
 /** Two individuals of every species: enough that neighbours seldom look alike. */
 const TREES = Object.values(SPECIES).flatMap((s, i) =>
@@ -63,6 +66,7 @@ const TREE_LIMITS = {
   limits: TREE_DETAIL.slice(1).map((d) => d.from),
   size: 8,
   keep: leafShare,
+  casts: { near: 1, far: 3 },
 };
 const HOUSE_LIMITS = { limits: [28], size: 7, opaque: true };
 
@@ -126,7 +130,19 @@ export class Scenery {
   }
 
   /** Sets what is drawn this frame, as seen `from` the camera. */
-  set(from: Viewpoint, planted: Iterable<Planted & { readonly brightness?: number }>): void {
+  set(from: Viewpoint, planted: Iterable<PlantedCopy>): void {
+    this.sort(planted, (m, things) => m.setThings(things, from));
+  }
+
+  /** Sets what casts shadows onto a part of the shadow map. */
+  cast(part: ShadowPart, planted: Iterable<PlantedCopy>): void {
+    this.sort(planted, (m, things) => m.setCasters(part, things));
+  }
+
+  private sort(
+    planted: Iterable<PlantedCopy>,
+    use: (m: TexturedMesh, things: readonly Thing[]) => void,
+  ): void {
     const things = {
       tree: this.meshes.tree.map((): Thing[] => []),
       house: this.meshes.house.map((): Thing[] => []),
@@ -139,7 +155,7 @@ export class Scenery {
         scale: look.scale,
       });
     for (const kind of ["tree", "house"] as const)
-      this.meshes[kind].forEach((m, i) => m.setThings(things[kind][i], from));
+      this.meshes[kind].forEach((m, i) => use(m, things[kind][i]));
   }
 }
 

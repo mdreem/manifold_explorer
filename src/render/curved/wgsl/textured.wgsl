@@ -4,16 +4,7 @@
 // Things that stand still and have pictures on them: trees and houses. Like the figures, they are
 // built in their own flat space (metres) and laid into the curved one vertex by vertex.
 
-struct Thing {
-  model: mat4x4f, // object -> world, an isometry of the space
-  tint: vec4f,    // rgb, brightness
-  size: vec4f,    // scale, share of the prunable cards that are drawn, how much nearer in depth,
-                  // angle by which its wheels have turned
-  motion: vec4f,  // velocity in units of c, in camera axes; only flat space has moving things
-};
-
-// The same as in src/scenery/tree.ts.
-const PRUNE_MARGIN = 1.15;
+#include "curved/thing"
 
 @group(1) @binding(0) var materials: texture_2d_array<f32>;
 @group(1) @binding(1) var materials_sampler: sampler;
@@ -21,15 +12,6 @@ const PRUNE_MARGIN = 1.15;
 // it is, relative to WARM, and whether it is the ground (1), which stands still even where a moving
 // thing darkens it.
 @group(1) @binding(2) var<uniform> beyond: array<vec4f, 64>;
-@group(2) @binding(0) var<storage, read> things: array<Thing>;
-
-struct VsIn {
-  @location(0) pos: vec3f,
-  @location(1) normal: vec4f,  // w: 1 for a part of a wheel
-  @location(2) uv: vec2f,
-  @location(3) surface: vec4u, // layer, shade, tint, rank
-  @location(4) root: vec3f,    // where a card is attached; the middle of a wheel
-};
 
 struct VsOut {
   @builtin(position) clip: vec4f,
@@ -42,15 +24,8 @@ struct VsOut {
   @location(6) by: vec3f,  // the Shifts of a moving thing
   @location(7) sun: vec3f, // where a moving thing gets its sunlight from
   @location(8) @interpolate(flat) moves: u32,
+  @location(9) casts: vec3f, // where it is in the shadow map of moving things
 };
-
-// Stochastic pruning (Cook, Halstead, Planck and Ryu 2007): far away only the cards of low rank
-// are drawn, and they grow so that together they cover the same area. A card shrinks away before
-// it is left out, so nothing jumps when you come nearer.
-fn pruned(pos: vec3f, root: vec3f, rank: f32, keep: f32) -> vec3f {
-  let size = (1.0 - smoothstep(keep, PRUNE_MARGIN * keep, rank)) / sqrt(keep);
-  return root + (pos - root) * size;
-}
 
 @vertex
 fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
@@ -63,6 +38,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   var n = frame.view * (thing.model * laid.normal);
   var out: VsOut;
   out.by = vec3f(1.0);
+  out.casts = p.xyz;
   let speed = length(thing.motion.xyz);
   // Only flat space has moving things, so `model` is a rotation and a place.
   if (SPECTRAL && speed > 0.0) {
@@ -83,6 +59,9 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
     let here = received(sun.xyz, at.w);
     out.by = vec3f(sent_shift(ship, at.x, at.w), sun.w * here.w, received_around(n.xyz, ship.v));
     out.sun = here.xyz;
+    if (SHADOWS) {
+      out.casts = casts_at(ship, thing.model[3].xyz, at.x, sun.xyz, frame.lamp.xyz, shade.map.up.xyz);
+    }
     out.moves = 1u;
   }
   let q = pass_info.sign * p;
@@ -97,7 +76,18 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   return out;
 }
 
-fn picture(in: VsOut, texel: vec3f) -> vec3f {
+// How much of the sun falls on a surface: the cosine of the angle at which it comes in, unless
+// something stands in between. Leaves let light through, so both their sides get it.
+fn sun_on(in: VsOut, n: vec3f, sun: vec3f, leaf: bool) -> f32 {
+  let facing = dot(n, sun);
+  let strength = select(facing, abs(facing), leaf || !SHADOWS);
+  if (strength <= 0.0) {
+    return 0.0;
+  }
+  return strength * in_sun(in.p.xyz, in.casts, n);
+}
+
+fn picture(in: VsOut, texel: vec3f, leaf: bool) -> vec3f {
   look_at_pixel(in.clip);
   let p = to_model(in.p, curvature());
   let n = unit_normal(p, in.n);
@@ -105,11 +95,17 @@ fn picture(in: VsOut, texel: vec3f) -> vec3f {
   let paint = texel * in.color;
   if (SPECTRAL && in.moves == 1u && other.w < 0.5) {
     let fill = fill_light(p, n) + frame.light.w;
-    let sun = frame.lamp_color.rgb * abs(dot(n.xyz, in.sun));
+    let sun = frame.lamp_color.rgb * sun_on(in, n.xyz, in.sun, leaf);
     let around = to_linear(paint * fill);
     let lamp = to_linear(paint * (fill + sun)) - around;
     let by = Shifts(in.by.x, in.by.y, in.by.z);
     return arriving_moving(around, lamp, other.xyz, by, in.p, in.chi);
+  }
+  if (SHADOWS) {
+    let fill = fill_light(p, n) + frame.light.w;
+    let sun = frame.lamp_color.rgb * sun_on(in, n.xyz, frame.lamp.xyz, leaf);
+    from_sky = pow(fill / (fill + sun.g), 2.2);
+    return arriving_from(paint * (fill + sun), other.xyz, in.p, in.chi);
   }
   let light = surface_light(p, n) + frame.light.w;
   return arriving_from(paint * light, other.xyz, in.p, in.chi);
@@ -120,7 +116,7 @@ fn picture(in: VsOut, texel: vec3f) -> vec3f {
 @fragment
 fn fs_opaque(in: VsOut) -> @location(0) vec4f {
   let texel = textureSample(materials, materials_sampler, in.uv, in.layer);
-  return vec4f(picture(in, texel.rgb), 1.0);
+  return vec4f(picture(in, texel.rgb, false), 1.0);
 }
 
 @fragment
@@ -132,5 +128,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   if (cover < 0.05) {
     discard;
   }
-  return vec4f(picture(in, texel.rgb), cover);
+  return vec4f(picture(in, texel.rgb, true), cover);
 }
