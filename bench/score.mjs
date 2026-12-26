@@ -2,6 +2,7 @@
 // high-accuracy reference of the shipped shader. Usage as a module (see hill.mjs) or
 //   node bench/score.mjs <shader.wgsl|base> [knobs-json]
 import { withBench, diff, savePng } from "./run.mjs";
+import { wholeShader } from "./shader.mjs";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 
@@ -30,10 +31,10 @@ if (process.env.HELDOUT === "1") VIEWS.splice(0, VIEWS.length, ...HELDOUT);
 // Each swap must apply: if one no longer matches (the shader was reworded), the reference
 // would silently compare the fast paths with themselves.
 const swap = (src, from, to) => {
-  if (!src.includes(from)) throw new Error(`reference: "${from}" not in kerr.wgsl`);
+  if (!src.includes(from)) throw new Error(`reference: "${from}" not in the shader`);
   return src.replace(from, to);
 };
-let REF_SHADER = fs.readFileSync(new URL("../src/bh/wgsl/kerr.wgsl", import.meta.url), "utf8");
+let REF_SHADER = wholeShader();
 REF_SHADER = swap(REF_SHADER, "let esc = P.steps.z;", "let esc = 3000.0;");
 // The reference traces a = 0 with the general 3D integrator too, not the Binet fast path,
 REF_SHADER = swap(REF_SHADER, "if (SCHWARZSCHILD && (P.body.y", "if (false && (P.body.y");
@@ -88,7 +89,7 @@ if (process.argv[1].endsWith("score.mjs")) {
   const arg = process.argv[2] ?? "base";
   await withBench(async (run) => {
     const refs = await reference(run);
-    const shader = arg === "base" ? undefined : fs.readFileSync(arg, "utf8");
+    const shader = arg === "base" ? undefined : wholeShader(arg);
     const r = await score(run, refs, {
       shader,
       knobs: JSON.parse(process.argv[3] ?? "{}"),

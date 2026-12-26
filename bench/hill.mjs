@@ -1,11 +1,12 @@
 // Hill climbing over the shader's tunable `const NAME: f32` values (SPACE) and the step-size knob.
-// node bench/hill.mjs <shader-with-@tune.wgsl> <out.json> [iterations]
+// node bench/hill.mjs src/bh/wgsl/kerr.wgsl <out.json> [iterations]
 import { withBench } from "./run.mjs";
 import { reference, score } from "./score.mjs";
+import { wholeShader } from "./shader.mjs";
 import fs from "node:fs";
 
 const [file, outFile, itersArg] = process.argv.slice(2);
-const src = fs.readFileSync(file, "utf8");
+const src = wholeShader(file);
 const iters = +(itersArg ?? 30);
 
 // Parameter space: name -> sorted list of allowed values (moves go to neighbours).
