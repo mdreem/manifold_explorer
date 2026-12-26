@@ -89,6 +89,8 @@ to jets stays possible, but nature hardly shows it.
   colour. The app uses the known spectrum and tables its colour by that frequency.
 - **See-through or not.** A ray adds up light at three places per step and still ends on the sky or the horizon. At each place
   the gas also absorbs, in red, green and blue apart. So it dims its own light from further back, the jets behind it and the sky.
+  How strongly it absorbs depends on the same number as its colour, so both stand in one table. Where the gas is too cool for
+  any visible light the ray does not look it up at all.
 
 <a id="how-see-through-the-thick-flow-is"></a>**How see-through is it?** Gas that sends out light also absorbs it, by Kirchhoff's law. The
 _optical depth_ counts how often the light would be absorbed on its way: 1 is the border between see-through and
@@ -167,6 +169,10 @@ plasma depends on one number only, the distance along the wall, so the CPU puts 
 shader follows how far the ray is from the wall and adds up a sheath of brightness sech² across it.
 Where that distance changes evenly the sum has an exact form, a difference of tanh. So long steps can
 not miss the wall, and rays that graze it stay finite.
+
+**What it costs.** Near the wall each third of a step is cut into 4 pieces, or 8 when the jets shine out to more than 225 M and steps
+are long. With 24 pieces no pixel of the view "Jets" changes by more than 1 of 255. Jets, knots and thick gas each have their own
+_specialised_ version of the shader, so what is switched off is not in the program at all.
 
 **Knots.** Bright knots move out along the jets of M87 and of quasars. [Li and Pu 2025](sources.md#li2025) model them
 as patches that glow 20 to 160 times brighter than the jet and go with its plasma. Here they are patches of the wall,

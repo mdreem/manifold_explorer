@@ -76,7 +76,7 @@ fn jet_light(q: JetPoint, kt: f32, kphi: f32) -> f32 {
   let b = mix(jet_wall[i].b, jet_wall[i + 1u].b, w);
   let row = mix(jet_wall[i].light, jet_wall[i + 1u].light, w);
   var light = row.x;
-  if (P.knots.x > 0.0 && row.w > 0.0) {
+  if (KNOTS && row.w > 0.0) {
     light *= 1.0 + P.knots.x * row.w * knots_at(q.t - row.y, q.phi - row.z, q.c < 0.0);
   }
   let a = P.pos.w;

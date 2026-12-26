@@ -25,9 +25,10 @@ struct Params {
   effects: vec4f, // 1 with, 0 without: the bending of light, the change in brightness with g
   jet: vec4f,    // colour times brightness of the jets' light; rows in the table `jet_wall`
   jet_law: vec4f,  // half thickness of the sheath, −(slope of the spectrum), the electrons' η
-  jet_grid: vec4f, // table: ln r of the first row, rows per ln r; 1/r down to which steps get longer
+  jet_grid: vec4f, // table: ln r of the first row, rows per ln r; 1/r down to which steps get longer, and to
+  // which the thick flow shines
   plunge: vec4f, // the ISCO's radius, energy and angular momentum: the gas inside it keeps those
-  flow: vec4f,   // the thick flow: brightness (0: none); then as jet_grid; rows in the table
+  flow: vec4f,   // the thick flow: brightness (0: none); then as jet_grid; rows in use of the table
   // Knots in the jets: what they add, as a multiple of the brightness (0: none), time between two,
   // half their length in time, half their width round the jet (rad).
   knots: vec4f,
@@ -54,6 +55,8 @@ const PI_F: f32 = 3.14159265358979;
 override SCHWARZSCHILD: bool = false;
 // Set per pipeline: with the jets of a spinning hole (src/bh/jet.ts).
 override JETS: bool = false;
+// Set per pipeline: with knots in them (src/bh/knots.ts).
+override KNOTS: bool = false;
 // Set per pipeline: with the thick, hot flow round a hole (src/bh/flow.ts).
 override FLOW: bool = false;
 // Something transparent that glows, so that a ray has to be followed to its very end.
@@ -78,8 +81,12 @@ struct FlowRow {
   light: vec4f, // light per length in the equator's plane, and absorption (flowAbsorption)
 };
 @group(0) @binding(4) var<storage, read> flow_gas: array<FlowRow>;
-// Linear sRGB of synchrotron light from hot electrons, evenly in ln of its critical frequency.
-@group(0) @binding(5) var<storage, read> synchrotron: array<vec4f>;
+// Synchrotron light from hot electrons, evenly in ln of its critical frequency.
+struct Hue {
+  light: vec4f,    // linear sRGB
+  absorbed: vec4f, // how strongly it absorbs red, green and blue: I(x) / x
+};
+@group(0) @binding(5) var<storage, read> synchrotron: array<Hue>;
 // The knots, repeating: how early or late (in times between two) and the angle, upper and lower jet.
 @group(0) @binding(6) var<storage, read> knot_list: array<vec4f>;
 const HUE_LO: f32 = 23.0258509; // ln 10¹⁰
@@ -133,7 +140,7 @@ fn glow_piece(q0: JetPoint, q1: JetPoint, span: f32, kt: f32, kphi: f32) {
 fn general_glow(x: vec3f, p: vec4f, xn: vec3f, pn: vec4f, h: f32, a: f32) {
   var q0 = jet_point(x, p, a);
   var q1 = jet_point(xn, pn, a);
-  if (P.knots.x > 0.0) {
+  if (KNOTS) {
     q0.t = ray_time - ks_ahead(1.0 / q0.rho, a);
     ray_time += 0.5 * h * (upper_t(x, p, a) + upper_t(xn, pn, a));
     q1.t = ray_time - ks_ahead(1.0 / q1.rho, a);

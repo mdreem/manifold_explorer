@@ -8,9 +8,11 @@ const MINO_HA: f32 = 0.3;
 const MINO_HR: f32 = 0.5;
 const MINO_RMIN: f32 = 0.05;
 // With jets a step is looked at in JET_LOOKS parts, and one that
-// comes within JET_NEAR of the wall (as a share of its radius) is cut into JET_PIECES.
+// comes within JET_NEAR of the wall (as a share of its radius) is cut into JET_PIECES. Far out, where
+// jets are narrow and steps long, it takes JET_PIECES_FAR.
 const JET_LOOKS: i32 = 3;
-const JET_PIECES: i32 = 8;
+const JET_PIECES: i32 = 4;
+const JET_PIECES_FAR: i32 = 8;
 const JET_NEAR: f32 = 0.6;
 // Places per such part at which the thick flow's light is taken.
 const FLOW_PIECES: i32 = 1;
@@ -181,7 +183,8 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
   let D = r * r - 2.0 * r + a * a;
   s.rho = vec2f(1.0 / r, -(D * dot(s.m, p.yzw) + 2.0 * r * p.x + a * c.L) / (r * r));
   s.psi = -phi_shift(a, r);
-  if (P.knots.x > 0.0) {
+  if (KNOTS) {
+    ray_rate = slow_time_rate(c, s.rho, s.m.z);
     ray_time = -ks_ahead(r, a) - far_time(c, s.rho);
   }
   let rh = P.body.x;

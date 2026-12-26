@@ -1,6 +1,6 @@
 /** Helpers for tests that ask the black hole's shader for the light of single rays. */
 import { blackbodyTable } from "../../bh/blackbody";
-import { flowTable, synchrotronTable } from "../../bh/flow";
+import { synchrotronTable } from "../../bh/flow";
 import { jetTable } from "../../bh/jet";
 import { knotTable } from "../../bh/knots";
 import { type State, field, horizon, lower, metric } from "../../bh/kerr";
@@ -9,7 +9,7 @@ import { IDLE_INPUT } from "../../shell/case-host";
 import { defaultsOf } from "../../shell/knobs";
 import { compute, createBuffer } from "../../testing/gpu";
 import { BH_KNOBS, type BhKnobs } from "./knobs";
-import { flowOf, spinOf } from "./parts";
+import { flowGas, spinOf } from "./parts";
 import { UNIFORMS, discTemperatures, writeUniforms } from "./scene";
 import { BhSim } from "./sim";
 
@@ -91,7 +91,7 @@ export async function onGpu(sim: BhSim, code: string): Promise<Float32Array> {
           3: await table(
             a > 0 ? jetTable(a, sim.k.jetGamma, Number(sim.k.jetReach)) : new Float32Array(24),
           ),
-          4: await table(flowTable(a, sim.k.flowT * 1e9, flowOf(sim.k))),
+          4: await table(flowGas(sim.k)),
           5: await table(synchrotronTable()),
           6: await table(knotTable()),
           9: out,
