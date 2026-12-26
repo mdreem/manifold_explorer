@@ -14,12 +14,13 @@ import { FLAT } from "../../math/space";
 import { sightTest } from "../closed/cover";
 import { type People, PeopleLoader, type WalkingPerson } from "../../people/people";
 import { SkyDrawer } from "../../relativity/sky";
-import { addVelocity, dopplerSeen, gammaOf } from "../../relativity/observer";
+import { addVelocity, gammaOf } from "../../relativity/observer";
 import { luminance, shiftOf } from "../../relativity/spectrum";
 import type { V3 } from "../../relativity/worldline";
 import { FLOATS_PER_VERTEX, type MeshData, sphere } from "../../render/curved/mesh-data";
 import {
   CurvedRenderer,
+  type Effects,
   FLOATS_PER_INSTANCE,
   type GpuMesh,
   type InstanceSet,
@@ -44,6 +45,7 @@ import { substeps } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
 import { easeVelocity } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
+import { effectKnob } from "../effects";
 import { boostKnobs } from "../observer-boost";
 import { cityReadout } from "../speed-readout";
 import { drawCityMap } from "./diagram";
@@ -111,16 +113,19 @@ function flatBall(radius: number): MeshData {
  * Brightness of a white wall in light shifted by D, at rest 1, with what it gives off by its own
  * warmth; steps of 2 % in D are enough.
  */
-const whites = new Map<number, number>();
-function whiteAt(D: number): number {
+const whites = new Map<number, readonly [sun: number, heat: number]>();
+function whiteAt(D: number, heat: boolean): number {
   const step = Math.round(50 * Math.log(D));
   let w = whites.get(step);
-  if (w === undefined) {
+  if (!w) {
     const { columns, logWhite } = shiftOf(Math.exp(step / 50));
-    whites.set(step, (w = Math.exp(logWhite) * (1 + Math.max(0, luminance(columns[6])))));
+    const sun = Math.exp(logWhite);
+    whites.set(step, (w = [sun, sun * Math.max(0, luminance(columns[6]))]));
   }
-  return w;
+  return w[0] + (heat ? w[1] : 0);
 }
+
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 function unit(v: V3): V3 {
   const l = Math.hypot(...v);
@@ -223,23 +228,43 @@ export class CityCase implements Case {
       step: 0.01,
       default: 0.25,
     },
-    {
-      kind: "boolean",
-      key: "doppler",
-      basic: true,
-      hint: "Colours shift: infrared becomes visible ahead of you, ultraviolet behind you. Off shows only where things appear.",
-      label: "Colour shift",
-      default: true,
-    },
-    {
-      kind: "boolean",
-      key: "beaming",
-      basic: true,
-      hint: "Light from ahead gets much brighter and light from behind fainter (the searchlight effect). Off keeps the brightness and shifts only the colours.",
-      label: "Brightness change",
-      default: true,
-      visible: (v) => v.doppler === true,
-    },
+    effectKnob(
+      "doppler",
+      "Colour shift",
+      "Colours shift: infrared becomes visible ahead of you, ultraviolet behind you. Off shows only where things appear.",
+    ),
+    effectKnob(
+      "beaming",
+      "Brightness change",
+      "Light from ahead gets much brighter and light from behind fainter (the searchlight effect). Off keeps the brightness and shifts only the colours.",
+      (v) => v.doppler === true,
+    ),
+    effectKnob(
+      "aberration",
+      "Aberration",
+      "When you move, light from everywhere comes in from further ahead, as rain does. Off shows things in the directions in which someone at rest sees them, still in the colours of your speed.",
+    ),
+    effectKnob(
+      "delay",
+      "Light delay",
+      "You see everything where it was when its light set out, so fast cars look turned, and longer coming than going. Off shows every car and person where they are now, which nobody could see.",
+    ),
+    effectKnob(
+      "contraction",
+      "Length contraction",
+      "Cars and people are shorter along their way, by 40 % at 0.8 c. Off gives them the length they have at rest. Turn off the light delay too to see this alone.",
+    ),
+    effectKnob(
+      "heat",
+      "Heat glow",
+      "At 22 °C everything glows in the far infrared. From about 0.96 c on, that is visible light ahead of you.",
+      (v) => v.doppler === true,
+    ),
+    effectKnob(
+      "shadows",
+      "Shadows",
+      "Buildings, trees, people and cars take the sun from what is behind them. Off is easier on slower GPUs.",
+    ),
     {
       kind: "number",
       key: "crowd",
@@ -300,14 +325,6 @@ export class CityCase implements Case {
       default: 0,
     },
     {
-      kind: "boolean",
-      key: "shadows",
-      hint: "Buildings, trees, people and cars take the sun from what is behind them. Off is easier on slower GPUs.",
-      folder: "Quality",
-      label: "Shadows",
-      default: true,
-    },
-    {
       kind: "number",
       key: "renderScale",
       hint: "Draws fewer pixels and scales them up, for speed on slower GPUs.",
@@ -334,6 +351,7 @@ export class CityCase implements Case {
       "Set light to 10 m/s and look at the people: the foot that swings forward moves at up to 0.7 c, so those who come towards you have bluer legs than heads, and those who leave have darker ones.",
       "Watch the shadow of a fast car: for the car the sun stands further ahead, and its shadow is that of a shorter car in older light.",
       "Press W and look at the end of the street: when you speed up, it first seems to move away.",
+      "Under Effects, switch the parts of relativity off one by one. With fast cars and no light delay you see their contraction alone; at β = 0.9 without aberration, the street keeps its shape and only its colours change.",
       "Turn off the brightness change to see the colours behind you, which would be too faint.",
     ],
     credits: [ROCKETBOX, EZ_TREE],
@@ -530,6 +548,14 @@ export class CityCase implements Case {
     const velocity = this.observer();
     const gamma = gammaOf(velocity);
     const boost: LightBoost = { u: scaled(velocity, gamma), gamma };
+    const effects: Effects = {
+      aberration: k.aberration as boolean,
+      delay: k.delay as boolean,
+      contraction: k.contraction as boolean,
+      heat: k.heat as boolean,
+    };
+    /** What aberration does to the picture. */
+    const bent: LightBoost = effects.aberration ? boost : { u: [0, 0, 0], gamma: 1 };
     const fovY = ((k.fov as number) * Math.PI) / 180;
     const reach = k.reach as number;
     const c = k.c as number;
@@ -538,7 +564,7 @@ export class CityCase implements Case {
     /** Where something stands, in camera coordinates. */
     const frameAt = (at: V3, turn: number): Mat4 => placed(at, turn, eye, inCamera);
 
-    const sight = { fovY, aspect: this.aspect, distance: reach, boost };
+    const sight = { fovY, aspect: this.aspect, distance: reach, boost: bent };
     /** Whether something with these bounds, standing at height y, is in the picture. */
     const inPicture = ({ radius, top }: Bounds): ((at: V3) => boolean) => {
       const test = sightTest(FLAT, sight, Math.hypot(radius, top / 2));
@@ -578,7 +604,7 @@ export class CityCase implements Case {
       const at: V3 = [p.at[0], y, p.at[1]];
       if (!known?.seen(at)) return;
       const x = inCamera([at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]);
-      const apparent = Math.hypot(...x) * dopplerOf(boost, x);
+      const apparent = Math.hypot(...x) * dopplerOf(bent, x);
       const scale = Math.min(1, (SMALL - apparent) / (0.15 * SMALL)) * (p.scale ?? 1);
       if (scale <= 0) return;
       find(at, known.bounds, () => {
@@ -621,7 +647,7 @@ export class CityCase implements Case {
       const key = `${i},${j}`;
       let crowd = crowds.get(key);
       if (!crowd) {
-        const all = walkersOf([i, j], k.crowd as number, eye, this.walked, PACE / c);
+        const all = walkersOf([i, j], k.crowd as number, eye, this.walked, PACE / c, effects.delay);
         crowd = all.map((w, who) => ({
           seen: w.seen,
           walker: {
@@ -658,7 +684,7 @@ export class CityCase implements Case {
         const signal = signalAt(i, j, q);
         const at: V3 = [signal.at[0], KERB_HEIGHT, signal.at[1]];
         small("signal", signal, KERB_HEIGHT, () => {
-          const ago = Math.hypot(...at.map((p, a) => p - eye[a]));
+          const ago = effects.delay ? Math.hypot(...at.map((p, a) => p - eye[a])) : 0;
           // Each lamp shows what it showed when its light set out.
           const driven = this.driven - (k.traffic as number) * ago;
           signals.push({ at, turn: q, state: lightState(q % 2 ? "x" : "z", driven) });
@@ -667,10 +693,17 @@ export class CityCase implements Case {
     }
 
     const traffic = k.traffic as number;
-    this.cars = carsInSight(eye, this.driven, traffic, k.density as number, Math.min(reach, 260));
-    const squeeze = Math.sqrt(1 - traffic ** 2);
+    this.cars = carsInSight(
+      eye,
+      this.driven,
+      traffic,
+      k.density as number,
+      Math.min(reach, 260),
+      effects.delay,
+    );
+    const squeeze = effects.contraction ? Math.sqrt(1 - traffic ** 2) : 1;
     // A car that comes towards you is seen that much longer than it is.
-    const stretch = Math.max(1, squeeze / (1 - traffic));
+    const stretch = Math.max(1, squeeze / (effects.delay ? 1 - traffic : 1));
     const movingCasters: CityThings = new Map();
     for (const car of this.cars) {
       const kind = `vehicle-${car.style}`;
@@ -678,7 +711,7 @@ export class CityCase implements Case {
       if (!whole) continue;
       const thing = (): Thing => ({
         frame: frameAt(car.seen, car.turn),
-        rolled: this.rolled(car, traffic),
+        rolled: this.rolled(car, traffic, squeeze, effects.delay),
         tint: PAINTS[car.paint],
         scale: 1,
         velocity: inCamera(car.velocity),
@@ -693,9 +726,9 @@ export class CityCase implements Case {
       find(car.seen, bounds, () => put(kind, thing()));
     }
     for (const f of unhidden(eye, found)) f.draw?.();
-    this.setBulbs(signals, frameAt, boost);
+    this.setBulbs(signals, frameAt, boost, bent);
 
-    const from = { view: identity(), unit: 1, curvature: 0, boost } as const;
+    const from = { view: identity(), unit: 1, curvature: 0, boost: bent } as const;
     this.city.set(things, from);
     scenery?.set(from, planted);
     const people = this.people?.get("realistic");
@@ -712,7 +745,13 @@ export class CityCase implements Case {
         })
         .flatMap(({ i, j }) => crowdOf(i, j).map((w) => w.walker));
       const axes = [inCamera([1, 0, 0]), up, inCamera([0, 0, 1])] as const;
-      this.castShadows(encoder, { axes, eye }, movingCasters, scenery, people && { people, crowd });
+      this.castShadows(
+        encoder,
+        { axes, eye, laws: effects },
+        movingCasters,
+        scenery,
+        people && { people, crowd },
+      );
     } else {
       r.shadows!.hide();
     }
@@ -737,7 +776,8 @@ export class CityCase implements Case {
         boost: { ...boost, doppler: k.doppler as boolean },
         light: {
           beaming: k.beaming as boolean,
-          exposure: this.exposure(velocity, fovY),
+          exposure: this.exposure(boost, fovY),
+          effects,
         },
       },
       this.bulb && this.bulbs ? [{ mesh: this.bulb, instances: this.bulbs }] : [],
@@ -818,9 +858,9 @@ export class CityCase implements Case {
   }
 
   /** The angle of a car's wheels when the light left that shows it; the street is shorter to it. */
-  private rolled(car: Car, traffic: number): number {
-    const ago = Math.hypot(...car.seen.map((x, i) => x - this.eye[i]));
-    const metres = (this.driven - traffic * ago) * Math.sqrt(1 - traffic ** 2);
+  private rolled(car: Car, traffic: number, squeeze: number, delay: boolean): number {
+    const ago = delay ? Math.hypot(...car.seen.map((x, i) => x - this.eye[i])) : 0;
+    const metres = (this.driven - traffic * ago) * squeeze;
     return (metres / WHEELS[car.style] + car.paint) % (2 * Math.PI);
   }
 
@@ -830,6 +870,7 @@ export class CityCase implements Case {
     signals: readonly { at: V3; turn: number; state: LightState }[],
     frameAt: (at: V3, turn: number) => Mat4,
     boost: LightBoost,
+    bent: LightBoost,
   ): void {
     let n = 0;
     for (const s of signals) {
@@ -843,7 +884,8 @@ export class CityCase implements Case {
       const x: V3 = [frame[12], frame[13], frame[14]];
       const d = Math.hypot(...x);
       const D = dopplerOf(boost, x);
-      if (d * D > SMALL || (n + 1) * FLOATS_PER_INSTANCE > this.bulbData.length) continue;
+      if (d * dopplerOf(bent, x) > SMALL || (n + 1) * FLOATS_PER_INSTANCE > this.bulbData.length)
+        continue;
       const [nm, power] = LAMPS[s.state];
       if (s.state === "red" && nm / D < 545 && nm / D > 490 && d < 60) this.reached.push("green");
       this.bulbData.set(frame, n * FLOATS_PER_INSTANCE);
@@ -854,10 +896,10 @@ export class CityCase implements Case {
   }
 
   /** What the light is multiplied by before it reaches the screen. */
-  private exposure(velocity: V3, fovY: number): number {
+  private exposure(boost: LightBoost, fovY: number): number {
     const k = this.k;
     let adapted = 1;
-    if (k.adapt && k.doppler && k.beaming && Math.hypot(...velocity) > 0) {
+    if (k.adapt && k.doppler && k.beaming && boost.gamma > 1) {
       // Average brightness of a white wall over the picture, as the eye would take it in.
       const [ty, tx] = [Math.tan(fovY / 2), Math.tan(fovY / 2) * this.aspect];
       let sum = 0;
@@ -865,7 +907,10 @@ export class CityCase implements Case {
       for (let i = 0; i < n; i++)
         for (let j = 0; j < n; j++) {
           const seen = unit([tx * ((2 * i + 1) / n - 1), ty * ((2 * j + 1) / n - 1), -1]);
-          sum += whiteAt(dopplerSeen(velocity, seen)) / (n * n);
+          const D = k.aberration
+            ? 1 / (boost.gamma - dot(boost.u, seen))
+            : boost.gamma + dot(boost.u, seen);
+          sum += whiteAt(D, k.heat as boolean) / (n * n);
         }
       // Eyes adapt to glare readily, but only so far to the dark.
       adapted = 1 / Math.max(sum, 1 / 30);

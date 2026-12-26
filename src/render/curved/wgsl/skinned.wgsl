@@ -50,15 +50,15 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   // One round is enough, since limbs swing slowly next to light.
   if (SPECTRAL && dot(figure.motion.xyz, figure.motion.xyz) > 0.0) {
     let turn = mat3x3f(figure.model[0].xyz, figure.model[1].xyz, figure.model[2].xyz);
-    let ship = aboard(figure.model[3].xyz, figure.motion.xyz);
+    let ship = aboard(figure.model[3].xyz, figure.motion.xyz, laws());
     let rate = figure.motion.w;
     let frames = f32(clip.walk_frames);
-    var at = turn * (vec4f(v.pos, 1.0) * pose.m);
+    var at = as_built(ship, turn * (vec4f(v.pos, 1.0) * pose.m));
     var w = turn * (vec4f(v.pos, 1.0) * pose.change) * rate;
     let tau = sets_out_moving(ship, at, w, 0.0);
     let when = figure.clip.x + rate * tau;
     pose = play(0u, clip.walk_frames, when - frames * floor(when / frames), v.joints, v.weights);
-    at = turn * (vec4f(v.pos, 1.0) * pose.m);
+    at = as_built(ship, turn * (vec4f(v.pos, 1.0) * pose.m));
     w = turn * (vec4f(v.pos, 1.0) * pose.change) * rate;
     p = vec4f(figure.model[3].xyz + ashore(ship, at, tau), 1.0);
     n = vec4f(turn * normalize(vec4f(v.normal.xyz, 0.0) * pose.m), 0.0);

@@ -22,13 +22,15 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   var p = origin + at;
   let speed = length(thing.motion.xyz);
   if (speed > 0.0) {
-    let ship = aboard(origin, thing.motion.xyz);
+    let ship = aboard(origin, thing.motion.xyz, laws());
+    at = as_built(ship, at);
     let here = received(caster.sun.xyz, ship.v).xyz;
     let up = caster.map.up.xyz;
     if (v.normal.w > 0.5) {
       // A wheel, as it had turned when it stopped the light, give or take what its rim rises then.
       let when = blocks_when(ship, at, here, up);
-      at = turn * on_wheel(x, v.root, thing.size.w + speed * when / v.root.y, speed).x;
+      let on = on_wheel(x, v.root, thing.size.w + speed * when / v.root.y, speed);
+      at = as_built(ship, turn * on.x);
     }
     p = casts_at(ship, origin, at, here, caster.sun.xyz, up);
   }

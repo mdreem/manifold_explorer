@@ -21,6 +21,7 @@ struct Params {
   steps: vec4f,  // max steps, step scale, escape radius, sky (0 stars, 1 grid)
   shift: vec4f,  // redshift on (1/0), disc brightness, star brightness, sky brightness
   ship_u: vec4f, // the ship's own (unboosted) 4-velocity: equals e0 when there is no boost
+  effects: vec4f, // 1 with, 0 without: the bending of light, the change in brightness with g
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -194,6 +195,16 @@ fn grid(d: vec3f) -> vec3f {
   return c;
 }
 
+// What light of temperature t, shifted by g, has to be multiplied by: 1, or what takes back the
+// change in brightness and leaves that in colour.
+fn evened(t: f32, g: f32) -> f32 {
+  if (P.effects.y > 0.5) {
+    return 1.0;
+  }
+  let y = vec3f(0.2126, 0.7152, 0.0722);
+  return dot(bb(t), y) / max(dot(bb(g * t), y), 1e-20);
+}
+
 // The sky in direction d, whose light arrives shifted by g; dx and dy are the ray differentials
 // (see render/stars). The grid stays unshifted so it stays readable; it still shows aberration.
 fn sky(d: vec3f, dx: vec3f, dy: vec3f, g: f32) -> vec3f {
@@ -204,7 +215,7 @@ fn sky(d: vec3f, dx: vec3f, dy: vec3f, g: f32) -> vec3f {
   let band = exp(-pow(dot(d, normalize(vec3f(0.3, 1.0, 0.4))) / 0.18, 2.0));
   let grain = hash3(floor(d * 300.0)).x;
   let milky = shift_rgb(vec3f(0.55, 0.5, 0.45), g) * band * (0.012 + 0.012 * grain);
-  return (stars(d, dx, dy, P.proj.z, g, 520.0, 0.12, 3.0) + milky) * P.shift.w;
+  return (stars(d, dx, dy, P.proj.z, g, 520.0, 0.12, 3.0) + milky) * P.shift.w * evened(6500.0, g);
 }
 
 fn shade(c: vec3f) -> vec4f {
@@ -220,7 +231,7 @@ fn star_light(x: vec3f, pt: f32, a: f32) -> vec3f {
   let lat = floor(atan2(x.z, length(x.xy)) / 0.3);
   let lon = floor(atan2(x.y, x.x) / 0.3);
   let shade_k = select(0.55, 1.0, ((i32(lat) + i32(lon)) & 1) == 0);
-  return bb(g * P.body.z) * P.shift.z * shade_k;
+  return bb(g * P.body.z) * P.shift.z * shade_k * evened(P.body.z, g);
 }
 
 // Light of a disc whose gas scatters it, against the same flux sent out evenly, at an angle with
@@ -247,8 +258,8 @@ fn disc_light(xc: vec3f, rc: f32, pt: f32, lz: f32, pz: f32, a: f32) -> vec4f {
   let even = P.disc.z < 1.5;
   let share = select(limb_darkening(min(pz * g, 1.0)), 1.0, even);
   let t = disc_temperature(rc);
-  let seen = select(t, g * t, P.shift.x > 0.5);
-  return vec4f(bb(seen) * P.shift.y * share, select(0.0, 1.0, t > 1.0));
+  let by = select(1.0, g, P.shift.x > 0.5);
+  return vec4f(bb(by * t) * evened(t, by) * P.shift.y * share, select(0.0, 1.0, t > 1.0));
 }
 
 // Cubic Hermite interpolation of u over a step of length h, at offset s, from u and du/dφ.
@@ -590,6 +601,50 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
   return lit(vec3f(0.0));
 }
 
+// Light that gravity does not bend: straight lines in these coordinates, from the camera in the
+// direction d. What light goes through in energy stays as it is, so colours still shift.
+fn trace_straight(x: vec3f, d: vec3f, pt: f32) -> Seen {
+  let a = P.pos.w;
+  let surface = P.body.y;
+  let size = select(P.body.x, surface, surface > 0.0);
+  // The horizon is an ellipsoid here, a sphere without spin. From inside there is nothing to hit.
+  let axes = vec3f(vec2f(sqrt(size * size + a * a)), size);
+  let o = x / axes;
+  let w = d / axes;
+  let along = dot(o, w);
+  let c = dot(o, o) - 1.0;
+  let root = along * along - dot(w, w) * c;
+  var end = 1e9;
+  if (c > 0.0 && along < 0.0 && root > 0.0) {
+    end = c / (sqrt(root) - along);
+  }
+  let to_disc = -x.z / select(d.z, 1e-9, d.z == 0.0);
+  if (P.disc.z > 0.5 && to_disc > 0.0 && to_disc < end) {
+    let xc = vec3f((x + to_disc * d).xy, 0.0);
+    let rc = bl_radius(xc, a);
+    if (rc >= P.disc.x && rc <= P.disc.y) {
+      // The light that passes here in this direction with the energy it has at the camera.
+      let fl = kerr_field(xc, a);
+      let q = dot(fl.l, d);
+      let s = 1.0 - fl.f;
+      let kt = (fl.f * q - sqrt(fl.f * fl.f * q * q + s * (dot(d, d) + fl.f * q * q))) / s;
+      let at = lower(vec4f(kt, d), fl);
+      let p = at * (pt / at.x);
+      let seen = disc_light(xc, rc, pt, xc.x * p.z - xc.y * p.y, abs(p.w), a);
+      if (seen.w > 0.5) {
+        return lit(seen.rgb);
+      }
+    }
+  }
+  if (end < 1e9) {
+    if (surface > 0.0) {
+      return lit(star_light(x + end * d, pt, a));
+    }
+    return lit(vec3f(0.0));
+  }
+  return sky_at(normalize(d));
+}
+
 fn trace(x0: vec3f, p0: vec4f) -> Seen {
   let a = P.pos.w;
   var x = x0;
@@ -600,6 +655,9 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
   // and the other universe), which these coordinates do not reach. Draw them black.
   if (P.body.y == 0.0 && p.x <= 0.0) {
     return lit(vec3f(0.0));
+  }
+  if (P.effects.x < 0.5) {
+    return trace_straight(x, deriv(x, p, a).dx, p.x);
   }
   // The Binet tracer assumes a camera outside the horizon; inside, use the general one.
   if (SCHWARZSCHILD && (P.body.y > 0.0 || dot(x, x) > 2.05 * 2.05)) {

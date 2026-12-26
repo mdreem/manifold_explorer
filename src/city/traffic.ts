@@ -37,7 +37,7 @@ const lot = (a: number, b: number, c: number): (() => number) =>
 /**
  * The cars that are seen within `reach` metres of `eye`, which have driven `driven` metres and
  * drive at `beta`.
- * `density` is the share of places taken.
+ * `density` is the share of places taken. Without `delay` they are seen where they are now.
  */
 export function carsInSight(
   eye: V3,
@@ -45,6 +45,7 @@ export function carsInSight(
   beta: number,
   density: number,
   reach: number,
+  delay = true,
 ): Car[] {
   const cars: Car[] = [];
   for (const along of [0, 2] as const) {
@@ -73,8 +74,8 @@ export function carsInSight(
             now[along] = g * PITCH + drift + offset;
             now[across] = line;
             const from = now.map((x, i) => x - eye[i]) as unknown as V3;
-            const s = lookBack(from, velocity);
-            if (s > reach) return;
+            const s = delay ? lookBack(from, velocity) : 0;
+            if ((delay ? s : Math.hypot(...from)) > reach) return;
             const kind = rnd();
             // A bus needs the middle of a group to itself, so it only comes there.
             const style = kind < 0.12 && p === 1 ? 3 : kind < 0.25 ? 2 : kind < 0.62 ? 0 : 1;
@@ -136,7 +137,7 @@ export function roundTheBlock(s: number, half: number): { at: [number, number]; 
 
 /**
  * The walkers of block (i, j) as seen from `eye`: a walker of average speed has walked `walked`
- * metres and walks at `pace` (units of c).
+ * metres and walks at `pace` (units of c). Without `delay` they are seen where they are now.
  */
 export function walkersOf(
   [i, j]: readonly [number, number],
@@ -144,6 +145,7 @@ export function walkersOf(
   eye: V3,
   walked: number,
   pace: number,
+  delay = true,
 ): Pedestrian[] {
   const rnd = lot(i, j, 7);
   return Array.from({ length: count }, () => {
@@ -157,7 +159,8 @@ export function walkersOf(
       const { at, heading } = roundTheBlock(way * (start + brisk * walked - beta * ago), half);
       return { p: [i * PITCH + at[0], 0.14, j * PITCH + at[1]], heading };
     };
-    const ago = lookBackAlong((s) => at(s).p.map((x, n) => x - eye[n]) as unknown as V3);
+    const from = (s: number): V3 => at(s).p.map((x, n) => x - eye[n]) as unknown as V3;
+    const ago = delay ? lookBackAlong(from) : 0;
     const { p, heading } = at(ago);
     const a = heading + (way > 0 ? 0 : Math.PI);
     return {

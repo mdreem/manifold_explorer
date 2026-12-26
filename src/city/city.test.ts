@@ -27,6 +27,17 @@ describe("city plan", () => {
 describe("city traffic", () => {
   const driven = 1234.5;
 
+  it("shows cars and walkers where they are now if light needs no time", () => {
+    const cars = carsInSight(EYE, driven, 0.6, 0.7, 200, false);
+    expect(cars.length).toBeGreaterThan(5);
+    for (const c of cars) expect(c.seen).toEqual(c.now);
+    // How far they have walked no longer depends on where you are.
+    const [here, there] = [EYE, [90, 1.6, -40] as const].map((eye) =>
+      walkersOf([0, 0], 5, eye, 20, 0.1, false),
+    );
+    expect(here).toEqual(there);
+  });
+
   it("shows each car where it was when its light left", () => {
     const cars = carsInSight(EYE, driven, 0.6, 0.7, 200);
     expect(cars.length).toBeGreaterThan(20);
