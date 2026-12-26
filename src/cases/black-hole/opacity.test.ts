@@ -1,5 +1,5 @@
 /**
- * How much of its own light the thick gas absorbs, which the shader leaves out. Absorption follows from
+ * How much of its own light the thick gas absorbs, worked out apart from src/bh/flow.ts. Absorption follows from
  * the light by Kirchhoff's law: α = j / B(T), with j_ν = n e² ν I(ν/ν_c) / (2√3 c θ_e²) (Dexter 2016,
  * eqs. A12 and A18). Absolute numbers need a real hole: 10 Suns, fed at 10⁻⁶ of the Eddington rate.
  */
@@ -17,8 +17,8 @@ import {
 import { JET_P } from "../../bh/jet";
 import { field, horizon, rk4 } from "../../bh/kerr";
 import { cameraRays, simAt } from "./gpu-probe";
-import { flowOf } from "./scene";
-import { type BhSim, spinOf } from "./sim";
+import { flowOf, spinOf } from "./parts";
+import type { BhSim } from "./sim";
 
 // cgs units.
 const C = 2.998e10;

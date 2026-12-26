@@ -9,8 +9,9 @@ import { IDLE_INPUT } from "../../shell/case-host";
 import { defaultsOf } from "../../shell/knobs";
 import { compute, createBuffer } from "../../testing/gpu";
 import { BH_KNOBS, type BhKnobs } from "./knobs";
-import { UNIFORMS, discTemperatures, flowOf, writeUniforms } from "./scene";
-import { BhSim, spinOf } from "./sim";
+import { flowOf, spinOf } from "./parts";
+import { UNIFORMS, discTemperatures, writeUniforms } from "./scene";
+import { BhSim } from "./sim";
 
 /** Rays per side of the picture. */
 export const RAYS = 12;
@@ -31,7 +32,8 @@ fn probe(@builtin(global_invocation_id) id: vec3u) {
     let at = (vec2f(f32(i), f32(id.x)) + 0.5) / ${RAYS}.0 * 2.0 - 1.0;
     let dir = normalize(vec3f(at.x / P.proj.x, at.y / P.proj.y, -1.0));
     let k = -P.e0 + dir.x * P.e1 + dir.y * P.e2 + dir.z * P.e3;
-    glow = 0.0;
+    glow = vec3f(0.0);
+    clear = vec3f(1.0);
     haze = vec3f(0.0);
     ray_time = 0.0;
     let seen = trace(P.pos.xyz, lower(k, kerr_field(P.pos.xyz, P.pos.w)));

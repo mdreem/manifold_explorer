@@ -13,6 +13,11 @@
  * - Light: synchrotron light of electrons with a temperature (the fit of Mahadevan et al.
  *   1996, eq. 29, as in Dexter 2016, arXiv:1602.03184, eq. A18), θ_e ∝ r^−0.84 (Broderick et al. 2011,
  *   for the models of Yuan et al. 2003) and B² ∝ density / r (Broderick et al. 2011).
+ * - Absorption: Kirchhoff's law, α = j / B(T), with j_ν = n e² ν I(ν/ν_c) / (2√3 c θ_e²) (Dexter 2016,
+ *   eqs. A12 and A18).
+ * - Feeding: a field that has grown as strong as it can has B² ∝ Ṁ, as the density does. The electrons'
+ *   temperature is left as it is, though above about 3·10⁻⁷ of the Eddington rate they start to cool by
+ *   their own light (Singh et al. 2025, arXiv:2412.11440, whose Eddington rate is a tenth of ours).
  */
 import { cie, spectrumRgb } from "./blackbody";
 import { horizon, isco, keplerOmega } from "./kerr";
@@ -24,18 +29,23 @@ export interface Flow {
   readonly infall: number;
   /** Mean height over the equator there, as a share of the radius. */
   readonly height: number;
+  /** Mass that falls in per time, as a share of the Eddington rate L_Edd / (0.1 c²). */
+  readonly feeding: number;
 }
 /** The fit to the simulations (Bhusal et al. 2026), and a height that is typical for them. */
-export const TYPICAL_FLOW: Flow = { infall: 0.05, height: 0.3 };
+export const TYPICAL_FLOW: Flow = { infall: 0.05, height: 0.3, feeding: 1e-6 };
 /** Fall-off of the electrons' temperature with the radius. */
 const COOLING = 0.84;
 /** Where temperature and field are given (M), and the light is normalised. */
 export const FLOW_RADIUS = 5;
 /**
- * Magnetic field there (gauss): a hole of 10 Suns fed at about 10⁻⁶ of the Eddington rate, thin
- * enough to see through in visible light. A heavier hole has a weaker field and glows at longer waves.
+ * Magnetic field there (gauss) for a hole of 10 Suns with the typical feeding, thin enough to see
+ * through in visible light. A heavier hole has a weaker field and glows at longer waves.
  */
 const FIELD = 3e5;
+/** G M / c² of 10 Suns (cm), and the Eddington rate of such a hole (g/s). */
+const LENGTH = 1.477e6;
+const EDDINGTON = 1.4e19;
 /** m_e c² / k (K). */
 export const ELECTRON = 5.93e9;
 /** e / (2π m_e c), Hz per gauss. */
@@ -88,15 +98,27 @@ export function flowHeight(r: number, { height }: Flow = TYPICAL_FLOW): number {
   return 0.5 * height * (1 + (r * r) / (r * r + 64));
 }
 
+/** Width of its density over cos θ, a normal distribution: its mean distance from the middle is √(2/π) of it. */
+export function flowWidth(r: number, flow?: Flow): number {
+  return flowHeight(r, flow) * Math.sqrt(Math.PI / 2);
+}
+
 /** Density in the equator's plane, 1 at FLOW_RADIUS. */
 export function flowDensity(a: number, r: number, flow?: Flow): number {
   const raw = (q: number) => 1 / (q * q * -flowMotion(a, q, flow).ur * flowHeight(q, flow));
   return raw(r) / raw(FLOW_RADIUS);
 }
 
+/** Light per length there, over ν I(ν / ν_c), for a density of 1 at FLOW_RADIUS. */
+function flowLight(a: number, r: number, flow?: Flow): number {
+  return flowDensity(a, r, flow) * Math.pow(r, 2 * COOLING);
+}
+
 /** Critical frequency (Hz) of the electrons' light at r, for their temperature (K) at FLOW_RADIUS. */
 export function criticalFrequency(a: number, r: number, temperature: number, flow?: Flow): number {
-  const field = FIELD * Math.sqrt((flowDensity(a, r, flow) * FLOW_RADIUS) / r);
+  const { feeding } = flow ?? TYPICAL_FLOW;
+  const more = feeding / TYPICAL_FLOW.feeding;
+  const field = FIELD * Math.sqrt((more * flowDensity(a, r, flow) * FLOW_RADIUS) / r);
   const theta = (temperature / ELECTRON) * Math.pow(r / FLOW_RADIUS, -COOLING);
   // The mean of sin θ_B over all directions is π/4.
   return 1.5 * GYRATION * field * (Math.PI / 4) * theta * theta;
@@ -118,6 +140,74 @@ export function synchrotronRgb(critical: number): [number, number, number] {
   ).map((c) => Math.max(c, 0)) as [number, number, number];
 }
 
+// cgs units.
+const C = 2.998e10;
+const PLANCK = 6.626e-27;
+const BOLTZMANN = 1.3807e-16;
+const CHARGE = 4.8032e-10;
+const PROTON = 1.6726e-24;
+/** Temperature of the Sun's surface (K). */
+const SUN = 5772;
+
+/**
+ * How strongly the gas in the equator's plane absorbs, per M: the depth of a length M for the frequency
+ * ν is this times I(x) / x, with x = ν / ν_c. Visible light has far less energy than such electrons,
+ * so that B(T) ∝ ν² T.
+ */
+export function flowAbsorption(a: number, r: number, temperature: number, flow?: Flow): number {
+  const { feeding } = flow ?? TYPICAL_FLOW;
+  // What falls through a sphere: density ∝ exp(−½ (cos θ / width)²).
+  const area = (2 * Math.PI) ** 1.5 * flowWidth(FLOW_RADIUS, flow) * (FLOW_RADIUS * LENGTH) ** 2;
+  const speed = -flowMotion(a, FLOW_RADIUS, flow).ur * C;
+  const n = (flowDensity(a, r, flow) * feeding * EDDINGTON) / (area * speed * PROTON);
+  const t = temperature * Math.pow(r / FLOW_RADIUS, -COOLING);
+  const theta = t / ELECTRON;
+  const critical = criticalFrequency(a, r, temperature, flow);
+  const strength = (n * CHARGE ** 2 * C) / (4 * Math.sqrt(3) * BOLTZMANN * t * theta * theta);
+  return (LENGTH * strength) / critical;
+}
+
+/** The share of its light that gets out of gas this deep, if the light starts evenly along the way. */
+const escaping = (depth: number) => (depth > 1e-6 ? -Math.expm1(-depth) / depth : 1);
+
+/**
+ * How brightly the gas shines at its brightest, once gravity has dimmed it, on stretches of length r:
+ * in the units of `flowTable`'s light before it is scaled, and in green against the Sun's surface.
+ */
+export function flowShine(
+  a: number,
+  temperature: number,
+  flow: Flow = TYPICAL_FLOW,
+): { peak: number; suns: number } {
+  const [first, density] = flowGrid(a);
+  const green = LIGHT_NM / 550;
+  let [peak, suns] = [0, 0];
+  for (let i = 0; i < FLOW_ROWS; i++) {
+    const r = Math.exp(first + i / density);
+    const g = Math.sqrt(r * r - 2 * r + a * a) / r;
+    const critical = criticalFrequency(a, r, temperature, flow);
+    const x = green / (g * critical);
+    const depth = (r * flowAbsorption(a, r, temperature, flow) * thermalSynchrotron(x)) / x;
+    const out = escaping(depth);
+    peak = Math.max(peak, r * flowLight(a, r, flow) * g * luminance(g * critical) * out);
+    const t = temperature * Math.pow(r / FLOW_RADIUS, -COOLING);
+    const black =
+      ((g * BOLTZMANN * t) / (PLANCK * green)) * Math.expm1((PLANCK * green) / (BOLTZMANN * SUN));
+    suns = Math.max(suns, black * depth * out);
+  }
+  return { peak, suns };
+}
+
+/**
+ * How much brighter the gas is than with the typical feeding. The picture is exposed for the gas, so
+ * everything else has to be divided by this.
+ */
+export function flowBrightening(a: number, temperature: number, flow: Flow): number {
+  const typical = { ...flow, feeding: TYPICAL_FLOW.feeding };
+  const [now, then] = [flow, typical].map((f) => f.feeding * flowShine(a, temperature, f).peak);
+  return now / then;
+}
+
 /** Luminance of the same light. */
 function luminance(critical: number): number {
   let y = 0;
@@ -126,9 +216,12 @@ function luminance(critical: number): number {
   return y;
 }
 
-/** Entries of `synchrotronTable`, evenly in ln ν_c, and the range they cover (Hz). */
-export const HUES = 256;
-export const HUE_RANGE = [1e12, 1e18] as const;
+/**
+ * Entries of `synchrotronTable`, evenly in ln ν_c, and the range they cover (Hz). It has to begin where
+ * no visible light is left: further out than that the gas takes the first entry.
+ */
+export const HUES = 512;
+export const HUE_RANGE = [1e10, 1e19] as const;
 
 /** Colours by critical frequency for the shader, as vec4s (rgb, 0). */
 export function synchrotronTable(): Float32Array<ArrayBuffer> {
@@ -151,24 +244,21 @@ export function flowGrid(a: number): [number, number] {
 
 /**
  * The gas for the shader (`FlowRow` in wgsl/kerr.wgsl), evenly in ln r: u^r, dφ/dt, ln ν_c, the
- * width of its density over cos θ, and light per length in the equator's plane. The light is scaled so
- * that a stretch of length r is 1 at its brightest, once gravity has dimmed it.
+ * width of its density over cos θ, and light and absorption (`flowAbsorption`) per length in the
+ * equator's plane. The light is scaled so that a stretch of length r is 1 at its brightest, once
+ * gravity has dimmed it: an automatic exposure.
  */
 export function flowTable(a: number, temperature: number, flow?: Flow): Float32Array<ArrayBuffer> {
   const out = new Float32Array(FLOW_ROWS * 8);
   const [first, density] = flowGrid(a);
-  let peak = 0;
+  const { peak } = flowShine(a, temperature, flow);
   for (let i = 0; i < FLOW_ROWS; i++) {
     const r = Math.exp(first + i / density);
     const { ur, omega } = flowMotion(a, r, flow);
     const critical = criticalFrequency(a, r, temperature, flow);
-    const light = flowDensity(a, r, flow) * Math.pow(r, 2 * COOLING);
-    const g = Math.sqrt(r * r - 2 * r + a * a) / r;
-    peak = Math.max(peak, r * light * g * luminance(g * critical));
-    // Of a normal distribution the mean distance from the middle is √(2/π) of its width.
-    const width = flowHeight(r, flow) * Math.sqrt(Math.PI / 2);
-    out.set([ur, omega, Math.log(critical), width, light], 8 * i);
+    const light = flowLight(a, r, flow) / peak;
+    const absorption = flowAbsorption(a, r, temperature, flow);
+    out.set([ur, omega, Math.log(critical), flowWidth(r, flow), light, absorption], 8 * i);
   }
-  for (let i = 0; i < FLOW_ROWS; i++) out[8 * i + 4] /= peak;
   return out;
 }

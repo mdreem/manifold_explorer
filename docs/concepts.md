@@ -61,6 +61,8 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 - **Reflectance spectrum.** How much of each wavelength a surface sends back. Three colour numbers are only its shadow,
   so different surfaces can look alike at rest (_metamerism_) and different at speed.
 - **Kirchhoff's law.** What absorbs a wavelength well also glows well in it.
+- **Eddington rate.** The feeding at which a hole's light pushes gas out as hard as gravity pulls it in. Rates given as a share of it hold for holes of any mass.
+- **Photosphere.** The surface at optical depth 1, where light last gets out of something opaque. For gas it depends on the colour.
 
 ## Graphics
 

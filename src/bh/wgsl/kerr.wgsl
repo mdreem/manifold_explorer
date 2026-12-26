@@ -75,15 +75,15 @@ struct JetRow {
 struct FlowRow {
   // u^r and dφ/dt (Boyer–Lindquist), ln of its light's critical frequency (Hz), width over cos θ.
   gas: vec4f,
-  light: vec4f, // light per length in the equator's plane
+  light: vec4f, // light per length in the equator's plane, and absorption (flowAbsorption)
 };
 @group(0) @binding(4) var<storage, read> flow_gas: array<FlowRow>;
 // Linear sRGB of synchrotron light from hot electrons, evenly in ln of its critical frequency.
 @group(0) @binding(5) var<storage, read> synchrotron: array<vec4f>;
 // The knots, repeating: how early or late (in times between two) and the angle, upper and lower jet.
 @group(0) @binding(6) var<storage, read> knot_list: array<vec4f>;
-const HUE_LO: f32 = 27.6310211; // ln 10¹²
-const HUE_HI: f32 = 41.4465317; // ln 10¹⁸
+const HUE_LO: f32 = 23.0258509; // ln 10¹⁰
+const HUE_HI: f32 = 43.7491168; // ln 10¹⁹
 
 #include "render/light"
 #include "render/stars"
@@ -268,6 +268,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let x = P.pos.xyz;
   let p = lower(k, kerr_field(x, a));
   let seen = trace(x, p);
+  // The gas dims what lies behind it, and has dimmed the jets already.
   let glowing = glow * P.jet.rgb + haze * P.flow.x;
   // Ray differentials from the neighbouring pixels of the 2 × 2 block, which the GPU shades
   // together anyway. They mean nothing across an edge (one pixel on the sky, the other on the
@@ -279,7 +280,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let edge_x = dpdxFine(on_sky) != 0.0;
   let edge_y = dpdyFine(on_sky) != 0.0;
   if (on_sky == 0.0) {
-    return shade(seen.c + glowing);
+    return shade(seen.c * clear + glowing);
   }
   if (edge_x && edge_y) {
     // The boost alone: the light's energy for the camera (1) over that for the unboosted ship.
@@ -296,5 +297,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   // Sky light comes from observers at rest far away, u = ∂_t, so its shift is 1/p_t: the
   // camera's own motion (Doppler, beaming) and depth in the potential (gravitational blueshift).
   let g_sky = select(1.0, 1.0 / max(p.x, 1e-3), P.shift.x > 0.5);
-  return shade(sky(seen.d, dx, dy, g_sky) + glowing);
+  return shade(sky(seen.d, dx, dy, g_sky) * clear + glowing);
 }

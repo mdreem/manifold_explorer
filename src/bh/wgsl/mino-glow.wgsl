@@ -52,11 +52,13 @@ fn step_when(c: MinoC, j: ptr<function, MinoStep>, t: f32, seen: JetPoint) -> Je
   return q;
 }
 
-// The thick flow's light on the part [0, end] of a step.
-fn mino_flow(c: MinoC, j: ptr<function, MinoStep>, end: f32) {
-  let piece = end / f32(FLOW_PIECES);
-  for (var i = 0; i < FLOW_PIECES; i++) {
-    flow_piece(step_point(j, (f32(i) + 0.5) * piece), piece * (*j).h, -c.E, c.L);
+// The thick flow's light on the part of a step that is `part` long from `start` on.
+fn mino_flow(c: MinoC, j: ptr<function, MinoStep>, start: f32, part: f32) {
+  if (FLOW) {
+    let piece = part / f32(FLOW_PIECES);
+    for (var i = 0; i < FLOW_PIECES; i++) {
+      flow_piece(step_point(j, start + (f32(i) + 0.5) * piece), piece * (*j).h, -c.E, c.L);
+    }
   }
 }
 
@@ -75,17 +77,16 @@ fn mino_glow(c: MinoC, s: MinoS, d: MinoS, sn: MinoS, dn: MinoS, h: f32, end: f3
     ray_time += h / 6.0 * (r0 + 4.0 * r1 + r2);
     j.w1 = vec2f(ray_time, r2);
   }
-  if (FLOW) {
-    mino_flow(c, &j, end);
-  }
-  if (!JETS) {
-    return;
-  }
+  // In turns, as the gas dims the jets behind it.
   let part = end / f32(JET_LOOKS);
   let piece = part / f32(JET_PIECES);
   var y0 = step_offset(&j, 0.0);
   for (var i = 0; i < JET_LOOKS; i++) {
     let start = part * f32(i);
+    mino_flow(c, &j, start, part);
+    if (!JETS) {
+      continue;
+    }
     let y1 = step_offset(&j, start + part);
     if (min(y0, y1) < JET_NEAR && max(y0, y1) > -JET_NEAR) {
       var a = y0;
@@ -101,7 +102,7 @@ fn mino_glow(c: MinoC, s: MinoS, d: MinoS, sn: MinoS, dn: MinoS, h: f32, end: f3
           if (P.knots.x > 0.0) {
             q = step_when(c, &j, t0 + on.y * piece, q);
           }
-          glow += on.x * piece * h * jet_light(q, -c.E, c.L);
+          glow += on.x * piece * h * jet_light(q, -c.E, c.L) * clear;
         }
         a = b;
       }

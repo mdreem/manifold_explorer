@@ -15,6 +15,7 @@ const about: About = {
     "With some spin, switch on Jets. Then turn the spin down: the jets fade, because the spin drives them.",
     "Watch the bright knots in the jets. In the jet that comes at you they seem faster than light, in the other one slow: that is the travel time of their light.",
     "Set Kind of disc to thick: hot gas that you can see through, which is what strong jets come with. Without a disc you see the hole's shadow against the stars.",
+    "With the thick disc, turn up Feeding: the gas turns opaque from the inside out and hides the hole. The line at the bottom says how bright it really is.",
     "Switch the centre to a compact star: light still bends, but there is no horizon.",
     "Under Effects, switch Light bending off and on: this is how much of the picture gravity makes.",
     "Switch Limb darkening off and on: light bending makes you see the disc's near parts at another angle than its far parts, so it dims them differently.",

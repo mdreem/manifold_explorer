@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { FLOW_ROWS, flowDensity, flowHeight, flowMotion, flowTable, flowVelocity } from "./flow";
+import {
+  FLOW_ROWS,
+  TYPICAL_FLOW,
+  flowDensity,
+  flowHeight,
+  flowMotion,
+  flowTable,
+  flowVelocity,
+  synchrotronTable,
+} from "./flow";
 import { thermalSynchrotron } from "./flow";
 import { horizon, isco, keplerOmega } from "./kerr";
 
@@ -68,7 +77,7 @@ describe("the thick, hot flow", () => {
   it("falls faster and thins out as its settings say, and stays slower than light", () => {
     for (const a of SPINS)
       for (const infall of [0.05, 0.2, 0.5]) {
-        const flow = { infall, height: 0.1 };
+        const flow = { ...TYPICAL_FLOW, infall, height: 0.1 };
         for (let q = Math.log(horizon(a) * 1.0005); q < 5; q += 0.1)
           for (const c of [0, 0.6, 0.999])
             expect(flowVelocity(a, Math.exp(q), c, flow)[0]).toBeGreaterThan(1);
@@ -78,6 +87,14 @@ describe("the thick, hot flow", () => {
         expect(flowHeight(r, flow)).toBeCloseTo(0.1, 4);
         expect(flowTable(a, 30e9, flow).every(Number.isFinite)).toBe(true);
       }
+  });
+
+  it("is dark far out, where the table of colours ends", () => {
+    const flow = { ...TYPICAL_FLOW, feeding: 1e-7 };
+    const t = flowTable(0.94, 15e9, flow);
+    const [red] = synchrotronTable();
+    for (let i = 0; i < FLOW_ROWS; i++)
+      if (t[8 * i + 2] < 23.1) expect(80 * t[8 * i + 4] * red).toBeLessThan(1e-6);
   });
 
   it("fills its table with finite numbers", () => {

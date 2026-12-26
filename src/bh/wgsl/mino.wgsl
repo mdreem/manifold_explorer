@@ -12,8 +12,8 @@ const MINO_RMIN: f32 = 0.05;
 const JET_LOOKS: i32 = 3;
 const JET_PIECES: i32 = 8;
 const JET_NEAR: f32 = 0.6;
-// Places per step at which the thick flow's light is taken.
-const FLOW_PIECES: i32 = 3;
+// Places per such part at which the thick flow's light is taken.
+const FLOW_PIECES: i32 = 1;
 
 struct MinoC {
   a: f32,

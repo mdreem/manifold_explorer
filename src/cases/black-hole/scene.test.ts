@@ -3,15 +3,8 @@ import { isco } from "../../bh/kerr";
 import { IDLE_INPUT } from "../../shell/case-host";
 import { defaultsOf } from "../../shell/knobs";
 import { BH_KNOBS, type BhKnobs } from "./knobs";
-import {
-  DISC_SAMPLES,
-  UNIFORMS,
-  discRadii,
-  discTemperatures,
-  flowOn,
-  thinDiscOn,
-  writeUniforms,
-} from "./scene";
+import { DISC_SAMPLES, UNIFORMS, discRadii, discTemperatures, writeUniforms } from "./scene";
+import { flowBrightness, flowOn, jetsAgainstFlow, thinDiscOn } from "./parts";
 import { BhSim } from "./sim";
 
 const knobs = (some: Partial<BhKnobs> = {}): BhKnobs => ({ ...defaultsOf(BH_KNOBS), ...some });
@@ -87,5 +80,29 @@ describe("black hole: the shader's uniforms", () => {
     const [still, moving] = [uniforms(), uniforms({ beta: 0.8 })];
     expect(moving.slice(4, 8)).not.toEqual(still.slice(4, 8));
     expect(moving.slice(40, 44)).toEqual(still.slice(40, 44));
+  });
+});
+
+describe("black hole: a thick flow that is fed faster", () => {
+  const fed = (flowFeeding: number) =>
+    knobs({ spin: 0.94, discKind: "thick", jets: true, flowFeeding });
+
+  it("really gets brighter, but no brighter than its heat allows", () => {
+    const suns = [-7, -6, -5, -4].map((x) => flowBrightness(fed(x)).suns);
+    // Where it is see-through, faster than the feeding: more gas in a stronger field.
+    expect(suns[1] / suns[0]).toBeGreaterThan(10);
+    // Where it is opaque it glows as a black body: hν ≪ kT, so by T_gas / T_Sun times a constant.
+    expect(suns[3] / suns[2]).toBeLessThan(3);
+    const t = 3e10 * (5 / 1.4) ** 0.84;
+    expect(suns[3]).toBeLessThan((t / 26160) * Math.expm1(26160 / 5772));
+    expect(flowBrightness(fed(-6)).brighter).toBeCloseTo(1, 9);
+  });
+
+  it("has jets that grow with the feeding to the power 1.85", () => {
+    const jets = (x: number) => jetsAgainstFlow(fed(x)) * flowBrightness(fed(x)).brighter;
+    expect(jets(-6)).toBeCloseTo(1, 9);
+    expect(Math.log10(jets(-5))).toBeCloseTo(1.85, 6);
+    // Without the thick flow there is nothing to compare them with.
+    expect(jetsAgainstFlow({ ...fed(-5), discKind: "thin" })).toBe(1);
   });
 });

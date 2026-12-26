@@ -1,11 +1,12 @@
 import { blackbodyRgb, powerLawRgb } from "../../bh/blackbody";
 import { JET_ALPHA, JET_REACH, JET_ROWS, jetGrid } from "../../bh/jet";
-import { FLOW_ROWS, type Flow, flowGrid } from "../../bh/flow";
+import { FLOW_ROWS, flowGrid } from "../../bh/flow";
 import { horizon, isco } from "../../bh/kerr";
 import { KNOT_COUNT, KNOT_WIDTH } from "../../bh/knots";
 import { discHeat, iscoConstants } from "../../bh/plunge";
 import type { BhKnobs } from "./knobs";
-import { type BhSim, spinOf } from "./sim";
+import { jetsAgainstFlow, jetsOn, spinOf, thinDiscOn } from "./parts";
+import type { BhSim } from "./sim";
 
 /** Entries of the table of the disc's temperatures. */
 export const DISC_SAMPLES = 256;
@@ -18,19 +19,6 @@ const STARLIGHT = 6500;
 const JET_WIDTH = 0.05;
 /** How strongly electrons keep to the field's direction when they do: 1 not at all, 0 fully. */
 const ALONG_FIELD = 0.01;
-
-/** Only a spinning hole has jets. */
-export const jetsOn = (k: BhKnobs): boolean => k.jets && spinOf(k) > 0;
-
-/** The thick flow's gas, as the knobs (in percent) set it. */
-export const flowOf = (k: BhKnobs): Flow => ({
-  infall: k.flowInfall / 100,
-  height: k.flowHeight / 100,
-});
-/** The thick flow is worked out for a hole only; a star keeps the thin disc. */
-export const flowOn = (k: BhKnobs): boolean =>
-  k.disc && k.discKind === "thick" && k.body !== "star";
-export const thinDiscOn = (k: BhKnobs): boolean => k.disc && !flowOn(k);
 
 /**
  * What the light across the field has to be multiplied by so that electrons which keep to the
@@ -107,7 +95,7 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
   d[58] = 2.25 / reach;
   if (!jetsOn(k)) return;
   const eta = k.jetElectrons === "along" ? ALONG_FIELD : 1;
-  const gain = k.jetGain * 10 ** k.jetExposure * anisotropyScale(eta);
+  const gain = jetsAgainstFlow(k) * k.jetGain * 10 ** k.jetExposure * anisotropyScale(eta);
   d.set([...powerLawRgb(JET_ALPHA).map((c) => c * gain), JET_ROWS], 48);
   d.set([JET_WIDTH, JET_ALPHA, eta], 52);
   d.set(jetGrid(a, reach), 56);
