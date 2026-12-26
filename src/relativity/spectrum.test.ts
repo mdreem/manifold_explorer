@@ -9,6 +9,7 @@ import {
   logSunlight,
   luminance,
   movingShift,
+  shadeOf,
   shiftOf,
 } from "./spectrum";
 
@@ -76,5 +77,15 @@ describe("Doppler-shifted surface colours", () => {
     const dull = luminance(seen(1.6, [...leaf, 0.1, 0.05]));
     const bright = luminance(seen(1.6, [...leaf, 0.5, 0.05]));
     expect(bright).toBeGreaterThan(3 * dull);
+  });
+
+  it("makes shade bluer than sunlight at rest, and dark in the infrared", () => {
+    const [r, g, b] = shadeOf(1);
+    expect(luminance([r, g, b])).toBeCloseTo(1, 1);
+    expect(b).toBeGreaterThan(1.2);
+    expect(r).toBeLessThan(0.9);
+    // At D = 2 the blue is what left at about 0.9 µm, where the sky gives 0.6 of its share.
+    expect(shadeOf(2)[2]).toBeCloseTo(0.6, 1);
+    expect(Math.max(...shadeOf(4))).toBeLessThan(0.35);
   });
 });

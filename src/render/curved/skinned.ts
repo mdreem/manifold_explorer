@@ -2,7 +2,8 @@ import type { Mat4 } from "../../math/mat4";
 import { type LightBoost, dopplerOf } from "../../math/boost";
 import type { Gpu } from "../../shell/case";
 import type { CurvedRenderer, PassDrawer } from "./renderer";
-import { skinnedShader } from "./shaders";
+import type { ShadowPart } from "./sun-shadows";
+import { skinnedCasterShader, skinnedShader } from "./shaders";
 
 /** Bytes per vertex: position f32×3, normal snorm8×4, uv unorm16×2, joints u8×4, weights unorm8×4. */
 export const SKINNED_VERTEX_BYTES = 28;
@@ -124,18 +125,35 @@ export function boneMatrix(
   return out;
 }
 
+const VERTEX_BUFFERS: GPUVertexBufferLayout[] = [
+  {
+    arrayStride: SKINNED_VERTEX_BYTES,
+    attributes: [
+      { shaderLocation: 0, offset: 0, format: "float32x3" },
+      { shaderLocation: 1, offset: 12, format: "snorm8x4" },
+      { shaderLocation: 2, offset: 16, format: "unorm16x2" },
+      { shaderLocation: 3, offset: 20, format: "uint8x4" },
+      { shaderLocation: 4, offset: 24, format: "unorm8x4" },
+    ],
+  },
+];
+
+/** The level of detail that casts a figure's shadow, where the figure has so many. */
+const CASTING_LEVEL = 2;
+
 /** One kind of figure on the GPU, with its instances of this frame. */
 export interface SkinnedMesh {
   setFigures(figures: readonly Figure[], from: Viewpoint): void;
+  /** Who casts a shadow, in the picture or not, among the things that move. */
+  setCasters(figures: readonly Figure[]): void;
 }
 
 interface GpuSkinnedMesh extends SkinnedMesh {
   readonly vertexBuffer: GPUBuffer;
   readonly indexBuffer: GPUBuffer;
   readonly lods: readonly LevelOfDetail[];
-  readonly figureGroup: GPUBindGroup;
-  /** Figures per level of detail; they are stored in that order. */
-  readonly counts: readonly number[];
+  readonly figures: FigureBuffer;
+  readonly casters: FigureBuffer;
 }
 
 /**
@@ -144,6 +162,7 @@ interface GpuSkinnedMesh extends SkinnedMesh {
  */
 export class SkinnedPipeline implements PassDrawer {
   private readonly pipeline: GPURenderPipeline;
+  private readonly casts?: GPURenderPipeline;
   private readonly meshLayout: GPUBindGroupLayout;
   private readonly figureLayout: GPUBindGroupLayout;
   private readonly sampler: GPUSampler;
@@ -178,18 +197,7 @@ export class SkinnedPipeline implements PassDrawer {
         module,
         entryPoint: "vs",
         constants: renderer.constants,
-        buffers: [
-          {
-            arrayStride: SKINNED_VERTEX_BYTES,
-            attributes: [
-              { shaderLocation: 0, offset: 0, format: "float32x3" },
-              { shaderLocation: 1, offset: 12, format: "snorm8x4" },
-              { shaderLocation: 2, offset: 16, format: "unorm16x2" },
-              { shaderLocation: 3, offset: 20, format: "uint8x4" },
-              { shaderLocation: 4, offset: 24, format: "unorm8x4" },
-            ],
-          },
-        ],
+        buffers: VERTEX_BUFFERS,
       },
       fragment: {
         module,
@@ -201,6 +209,23 @@ export class SkinnedPipeline implements PassDrawer {
       depthStencil: { format: gpu.depthFormat, depthWriteEnabled: true, depthCompare: "less" },
       multisample: { count: gpu.sampleCount, alphaToCoverageEnabled: gpu.sampleCount > 1 },
     });
+    if (renderer.shadows)
+      this.casts = device.createRenderPipeline({
+        label: "shadows of figures",
+        layout: device.createPipelineLayout({
+          bindGroupLayouts: [renderer.shadows.casterLayout, this.meshLayout, this.figureLayout],
+        }),
+        vertex: {
+          module: device.createShaderModule({
+            label: "shadows of figures",
+            code: skinnedCasterShader,
+          }),
+          entryPoint: "vs",
+          buffers: VERTEX_BUFFERS,
+        },
+        primitive: { topology: "triangle-list", cullMode: "none" },
+        depthStencil: renderer.shadows.depth,
+      });
     this.sampler = device.createSampler({
       magFilter: "linear",
       minFilter: "linear",
@@ -252,42 +277,55 @@ export class SkinnedPipeline implements PassDrawer {
         { binding: 3, resource: this.sampler },
       ],
     });
-    const instances = new FigureBuffer(device, this.figureLayout, data.lods.length);
-    this.resources.push(instances);
+    const buffer = () => new FigureBuffer(device, this.figureLayout, data.lods.length);
+    const [instances, casters] = [buffer(), buffer()];
+    this.resources.push(instances, casters);
+    const casting = Math.min(CASTING_LEVEL, data.lods.length - 1);
     const mesh = {
       vertexBuffer: this.buffer(data.vertices, GPUBufferUsage.VERTEX),
       indexBuffer: this.buffer(data.indices, GPUBufferUsage.INDEX),
       lods: data.lods,
       meshGroup,
-      get figureGroup() {
-        return instances.bindGroup;
-      },
-      get counts() {
-        return instances.counts;
-      },
-      setFigures: (figures: readonly Figure[], from: Viewpoint) => instances.write(figures, from),
+      figures: instances,
+      casters,
+      setFigures: (figures: readonly Figure[], from: Viewpoint) =>
+        instances.write(figures, (f) => levelOfDetail(f.frame, from)),
+      setCasters: (figures: readonly Figure[]) => casters.write(figures, () => casting),
     };
     this.meshes.push(mesh);
     return mesh;
   }
 
   draw(pass: GPURenderPassEncoder): void {
-    pass.setPipeline(this.pipeline);
+    this.drawAll(pass, this.pipeline, (m) => m.figures);
+  }
+
+  cast(pass: GPURenderPassEncoder, part: ShadowPart): void {
+    if (this.casts && part === "moving") this.drawAll(pass, this.casts, (m) => m.casters);
+  }
+
+  private drawAll(
+    pass: GPURenderPassEncoder,
+    pipeline: GPURenderPipeline,
+    figuresOf: (m: GpuSkinnedMesh) => FigureBuffer,
+  ): void {
+    pass.setPipeline(pipeline);
     for (const m of this.meshes) {
-      if (m.counts.every((n) => n === 0)) continue;
+      const { counts, bindGroup } = figuresOf(m);
+      if (counts.every((n) => n === 0)) continue;
       pass.setBindGroup(1, m.meshGroup);
-      pass.setBindGroup(2, m.figureGroup);
+      pass.setBindGroup(2, bindGroup);
       pass.setVertexBuffer(0, m.vertexBuffer);
       pass.setIndexBuffer(m.indexBuffer, "uint16");
       let firstIndex = 0;
       let baseVertex = 0;
       let firstFigure = 0;
       m.lods.forEach((lod, i) => {
-        if (m.counts[i] > 0)
-          pass.drawIndexed(lod.indices, m.counts[i], firstIndex, baseVertex, firstFigure);
+        if (counts[i] > 0)
+          pass.drawIndexed(lod.indices, counts[i], firstIndex, baseVertex, firstFigure);
         firstIndex += lod.indices;
         baseVertex += lod.vertices;
-        firstFigure += m.counts[i];
+        firstFigure += counts[i];
       });
     }
   }
@@ -398,10 +436,11 @@ class FigureBuffer {
     return [buffer, this.device.createBindGroup({ layout: this.layout, entries })];
   }
 
-  write(figures: readonly Figure[], from: Viewpoint): void {
+  /** `levelOf` gives the level of detail of a figure, or −1 to leave it out. */
+  write(figures: readonly Figure[], levelOf: (f: Figure) => number): void {
     const byLevel: Figure[][] = this.counts.map(() => []);
     for (const f of figures) {
-      const level = levelOfDetail(f.frame, from);
+      const level = levelOf(f);
       if (level >= 0) byLevel[Math.min(level, byLevel.length - 1)].push(f);
     }
     byLevel.forEach((fs, level) => (this.counts[level] = fs.length));

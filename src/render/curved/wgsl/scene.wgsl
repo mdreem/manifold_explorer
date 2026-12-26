@@ -30,6 +30,19 @@ struct PassInfo {
 @group(0) @binding(5) var shifts_sampler: sampler;
 @group(0) @binding(6) var moving_shifts: texture_2d<f32>;
 
+struct Shade {
+  map: SunMap,
+  // For things near by at rest, far off at rest, and in motion: the middle of the map (x, z), 1 /
+  // half its side, and the metres by which surfaces are lifted off what may shade them.
+  parts: array<vec4f, 3>,
+};
+@group(0) @binding(7) var<uniform> shade: Shade;
+@group(0) @binding(8) var sun_maps: texture_depth_2d_array;
+@group(0) @binding(9) var sun_maps_sampler: sampler_comparison;
+
+// Whether things cast shadows (src/render/curved/sun-shadows.ts); only in flat space.
+override SHADOWS: bool = false;
+
 // Whether colours go through the spectral model (src/relativity/spectrum.ts).
 override SPECTRAL: bool = false;
 
@@ -46,6 +59,7 @@ fn curvature() -> f32 {
 #include "render/light"
 #include "relativity/spectral"
 #include "relativity/motion"
+#include "curved/sunmap"
 
 // Where the observer sees a point q of the model, for one flying past the camera: relativistic
 // aberration. (|v|, v) is a null vector for v = q.xyz, and this is its Lorentz transform (see
@@ -122,6 +136,58 @@ fn lamp_light(p: vec4f, n: vec4f) -> vec3f {
   return lamp_rgb;
 }
 
+const NEAR_BY = 0;
+const FAR_OFF = 1;
+const IN_MOTION = 2;
+
+// Whether the place p is on this part of the map: 1 inside, falling to 0 at its edge.
+fn on_part(part: i32, p: vec3f) -> f32 {
+  let at = (on_map(shade.map, p).xz - shade.parts[part].xy) * shade.parts[part].z;
+  return clamp(12.0 * (1.0 - max(abs(at.x), abs(at.y))), 0.0, 1.0);
+}
+
+// The share of the sun's light that gets to p past the things on this part of the map.
+fn light_past(part: i32, p: vec3f, n: vec3f) -> f32 {
+  let place = shade.parts[part];
+  let at = on_map(shade.map, p + n * place.w);
+  let uv = 0.5 + 0.5 * (at.xz - place.xy) * place.z;
+  let height = 1.0 - (at.y + place.w) * shade.map.slope.z;
+  // Four looks, each of which the sampler blends from four texels: a soft edge 3 texels wide.
+  let texel = 1.0 / f32(textureDimensions(sun_maps).x);
+  var lit = 0.0;
+  for (var i = 0; i < 4; i++) {
+    let o = vec2f(select(-0.75, 0.75, (i & 1) == 1), select(-0.75, 0.75, i > 1));
+    lit += textureSampleCompareLevel(sun_maps, sun_maps_sampler, uv + o * texel, part, height);
+  }
+  return 0.25 * lit;
+}
+
+// The share of the sun's light that gets to a surface at p with the outward normal n. What stands
+// still shades it as it is; for what moves, `casts` is its place in the map of moving things.
+fn in_sun(p: vec3f, casts: vec3f, n: vec3f) -> f32 {
+  if (!SHADOWS) {
+    return 1.0;
+  }
+  let near = on_part(NEAR_BY, p);
+  var lit = 1.0;
+  if (near > 0.0) {
+    lit = light_past(NEAR_BY, p, n);
+  }
+  if (near < 1.0) {
+    let far = on_part(FAR_OFF, p);
+    if (far > 0.0) {
+      lit = mix(mix(1.0, light_past(FAR_OFF, p, n), far), lit, near);
+    }
+  }
+  if (lit > 0.0 && on_part(IN_MOTION, casts) > 0.0) {
+    lit *= light_past(IN_MOTION, casts, n);
+  }
+  return lit;
+}
+
+// The share of a surface's light that comes from the sky, not the sun. Set before arriving_from().
+var<private> from_sky: f32 = 0.0;
+
 // The colour after dimming and haze over the distance chi. Where the drawn world ends, it has
 // faded into the background, so nothing appears or disappears at the edge.
 fn haze(rgb: vec3f, chi: f32) -> vec3f {
@@ -156,7 +222,12 @@ fn arriving_from(rgb: vec3f, beyond: vec3f, p: vec4f, chi: f32) -> vec3f {
     let more = mix(HAZE_BEYOND * dot(fog, LUMINANCE), beyond.xy * dot(surface, LUMINANCE), seen);
     let d = select(1.0, shift_from(p), frame.shift.w > 0.5);
     // Haze is as warm as what it hides, so it takes nothing away from the light of warmth.
-    return spectral_picture(light, more, 0.0, d, beyond.z);
+    let warm = heat_light(beyond.z, d, frame.shift.y);
+    var shown = shifted_light(light, more, 0.0, d, frame.shift.y);
+    if (SHADOWS) {
+      shown *= mix(vec3f(1.0), skylight_colour(d), from_sky * seen);
+    }
+    return to_screen(frame.shift.z * (shown + warm));
   }
   let light = haze(rgb, chi);
   if (frame.shift.x < 0.5) {
@@ -186,7 +257,11 @@ fn arriving_moving(
     select(1.0, by.lamp, shown), 1.0, beaming);
   // Light from everywhere is radiance, whose fifth power counts, two more than for a beam.
   let got = select(1.0, by.around, shown);
-  light += moving_light(around, beyond.xy * dot(around, LUMINANCE), d, got, got * got, beaming);
+  var sky = moving_light(around, beyond.xy * dot(around, LUMINANCE), d, got, got * got, beaming);
+  if (SHADOWS) {
+    sky *= skylight_colour(d * got);
+  }
+  light += sky;
   light += heat_light(beyond.z, d, beaming);
   let fog = to_linear(frame.fog.rgb);
   let air = shifted_light(fog, HAZE_BEYOND * dot(fog, LUMINANCE), 0.0, still, beaming);

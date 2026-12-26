@@ -59,6 +59,14 @@ fn moving_row(u: f32, v: f32, row: f32) -> vec4f {
   return textureSampleLevel(moving_shifts, shifts_sampler, at, 0.0);
 }
 
+// What the light from all around looks like against sunlight of the same brightness at rest, both
+// shifted by d: bluer, and much fainter in the infrared. Part of it comes from walls and ground in
+// the sun, and has the sun's colour.
+const SHARE_OF_SKY = 0.6;
+fn skylight_colour(d: f32) -> vec3f {
+  return mix(vec3f(1.0), shift_row(shift_place(d), 6.0).rgb, SHARE_OF_SKY);
+}
+
 // The light that things give off by themselves because they are warm, in the same units: `warmth` is
 // their temperature over WARM (src/relativity/spectrum.ts). Shifted light of a warm body is the
 // light of a warmer one. Below D = 2.5 it is less than a millionth of daylight.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveIncludes } from "../shell/wgsl/include";
 import { compute, createBuffer, hasGpu, testDevice } from "../testing/gpu";
-import { relativitySnippets } from "./snippets";
+import { curvedSnippets } from "../render/curved/shaders";
 import { movingTexture, shiftSampler, shiftTexture } from "./shift-texture";
 import { MOVING_IN_LOG_MAX, movingShift, shiftOf } from "./spectrum";
 import { type V3, lookBack } from "./worldline";
@@ -18,12 +18,13 @@ async function run(size: number, body: string): Promise<Float32Array> {
 @group(0) @binding(3) var moving_shifts: texture_2d<f32>;
 #include "relativity/spectral"
 #include "relativity/motion"
+#include "curved/sunmap"
 @compute @workgroup_size(1)
 fn main() {
   out[0].w = (shift_row(0.5, 0.0).x + moving_row(0.5, 0.5, 0.0).x) * 0.0;
 ${body}
 }`,
-    relativitySnippets,
+    curvedSnippets,
   );
   const device = await testDevice();
   const bindings = {
@@ -103,6 +104,49 @@ describe.skipIf(!hasGpu)("special relativity in the shaders", () => {
       const own = Math.sqrt(1 - (beta * Math.hypot(p[1] - 0.4, p[2])) ** 2 / 0.16);
       const D = ((leaves(p, h) - leaves(p, -h)) / (2 * h)) * own;
       expect(got[4 * i + 3] / D).toBeCloseTo(1, 3);
+    });
+  });
+
+  it("drops the shadow of a rolling wheel where the light it stopped is missing", async () => {
+    const sun: V3 = [0.48, 0.64, -0.6];
+    const up: V3 = [0, 1, 0];
+    const got = await run(
+      rim.length,
+      rim
+        .map((p, i) =>
+          probe(
+            p,
+            `let here = received(${vec(sun)}, ship.v).xyz;
+  // The wheel turns meanwhile, so its height does too: a few rounds settle it.
+  var x = s.at.x;
+  for (var i = 0; i < 30; i++) {
+    let when = blocks_when(ship, x, here, ${vec(up)});
+    x = on_wheel(${vec(p)}, vec3f(${p[0].toFixed(4)}, 0.4, 0.0), ${angle} + 0.8 * when / 0.4, 0.8).x;
+  }
+  out[${i}] = vec4f(casts_at(ship, ${vec(foot)}, x, here, ${vec(sun)}, ${vec(up)}), 0.0);`,
+          ),
+        )
+        .join("\n"),
+    );
+    rim.forEach((_, i) => {
+      const q = [...got.slice(4 * i, 4 * i + 3)];
+      // The spot of the ground that this casts a shadow on if everything stands still, and when the
+      // light left it that is in the picture.
+      const height = q[1] - foot[1];
+      const way = height / sun[1];
+      const spot = q.map((x, a) => x - way * sun[a]);
+      const seen = -Math.hypot(...spot);
+      // Back along the sunlight that should have got there: the wheel has to be in its way.
+      const miss = (tau: number): number => {
+        const [t, x, y, z] = event(rim[i], tau);
+        const s = (y - foot[1]) / sun[1];
+        return Math.hypot(t - (seen - s), x - spot[0] - s * sun[0], z - spot[2] - s * sun[2]);
+      };
+      let best = 0;
+      for (let tau = -30; tau < 30; tau += 0.01) if (miss(tau) < miss(best)) best = tau;
+      for (let h = 0.01; h > 1e-6; h /= 2)
+        for (const tau of [best - h, best + h]) if (miss(tau) < miss(best)) best = tau;
+      expect(miss(best)).toBeLessThan(1e-3);
     });
   });
 
