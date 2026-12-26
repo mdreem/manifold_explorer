@@ -62,7 +62,7 @@ const CLOTH_BEYOND = vec2f(2.5, 0.5);
 @vertex
 fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   let figure = figures[ii];
-  let k = frame.geom.x;
+  let k = curvature();
   var m = play(0u, clip.walk_frames, figure.clip.x, v.joints, v.weights);
   let walk = figure.clip.z;
   if (walk < 1.0 && clip.idle_frames > 0u) {
@@ -94,7 +94,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
   let texel = textureSample(atlas, atlas_sampler, in.uv);
-  let p = to_model(in.p, frame.geom.x);
+  let p = to_model(in.p, curvature());
   let light = surface_light(p, unit_normal(p, in.n)) + frame.light.w;
   let rgb = texel.rgb * light * in.brightness;
   // Hair and lashes fade out through alpha to coverage: alpha becomes covered samples.

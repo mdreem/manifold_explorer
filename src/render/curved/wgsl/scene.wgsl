@@ -26,7 +26,18 @@ struct PassInfo {
 @group(0) @binding(1) var<uniform> pass_info: PassInfo;
 @group(0) @binding(2) var<storage, read> blackbody: array<vec4f>;
 
-@group(0) @binding(4) var<storage, read> shifts: array<vec4f>;
+@group(0) @binding(4) var shifts: texture_2d<f32>;
+@group(0) @binding(5) var shifts_sampler: sampler;
+
+// The curvature K if it never changes: the compiler then drops all that is for other spaces.
+override CURVATURE: f32 = 9.0;
+
+fn curvature() -> f32 {
+  if (CURVATURE < 9.0) {
+    return CURVATURE;
+  }
+  return frame.geom.x;
+}
 
 #include "render/light"
 #include "relativity/spectral"
@@ -45,14 +56,14 @@ fn project_seen(q: vec4f, chi: f32) -> vec4f {
 
 // The normal, projected onto the tangent space at p (in E³ it already lies there).
 fn unit_normal(p: vec4f, v: vec4f) -> vec4f {
-  let k = frame.geom.x;
+  let k = curvature();
   let n = v - k * gdot(v, p, k) * p;
   return n / sqrt(max(gdot(n, n, k), 1e-12));
 }
 
 // Light arriving at a surface point p (on the model) with unit normal n.
 fn surface_light(p: vec4f, n: vec4f) -> vec3f {
-  let k = frame.geom.x;
+  let k = curvature();
   // Headlight: light arrives from the camera along the geodesic through p. The tangent at p
   // pointing to the camera (0,0,0,1) is e_w − p_w·p. Both arcs carry light, hence abs().
   // The same formula holds in all three models: it is e_w projected onto the tangent space.

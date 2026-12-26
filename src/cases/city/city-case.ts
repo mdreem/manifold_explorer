@@ -322,7 +322,7 @@ export class CityCase implements Case {
   private aspect = 1.6;
 
   init({ gpu }: CaseContext): void {
-    const renderer = new CurvedRenderer(gpu, { spectral: true });
+    const renderer = new CurvedRenderer(gpu, { spectral: true, curvature: 0 });
     this.renderer = renderer;
     this.materials = new MaterialsLoader(gpu);
     this.pictures = new MaterialsLoader(gpu, {

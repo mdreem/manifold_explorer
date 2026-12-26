@@ -101,6 +101,7 @@ export class TexturedPipeline implements PassDrawer {
         vertex: {
           module,
           entryPoint: "vs",
+          constants: renderer.constants,
           buffers: [
             {
               arrayStride: TEXTURED_VERTEX_BYTES,
@@ -114,7 +115,12 @@ export class TexturedPipeline implements PassDrawer {
             },
           ],
         },
-        fragment: { module, entryPoint, targets: [{ format: gpu.format }] },
+        fragment: {
+          module,
+          entryPoint,
+          constants: renderer.constants,
+          targets: [{ format: gpu.format }],
+        },
         primitive: { topology: "triangle-list", cullMode: "none" },
         depthStencil: { format: gpu.depthFormat, depthWriteEnabled: true, depthCompare: "less" },
         multisample: {

@@ -333,7 +333,7 @@ export class S3WorldCase implements Case {
   init(ctx: CaseContext): void {
     this.ctx = ctx;
     const gpu = ctx.gpu;
-    this.renderer = new CurvedRenderer(gpu);
+    this.renderer = new CurvedRenderer(gpu, { curvature: 1 });
     this.people = new PeopleLoader(gpu, this.renderer);
     this.materials = new MaterialsLoader(gpu);
     this.scenery = new SceneryLoader(gpu, this.renderer, this.materials);

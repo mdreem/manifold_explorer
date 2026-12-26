@@ -39,9 +39,41 @@ interface Crown {
   readonly widest: number;
 }
 
+/**
+ * Where on a leaf card (x across, y up from the twig, 0 … 1) its picture has leaves: the corners of
+ * the smallest quadrangle, from scripts/scenery/leaf_outlines.py. The empty rest of a card would
+ * cost as much time per pixel as the leaves.
+ */
+const LEAF_OUTLINES = {
+  oakLeaves: [
+    [0.249, 0.0],
+    [0.806, 0.0],
+    [0.867, 1.0],
+    [0.134, 1.0],
+  ], // 64% of the card
+  ashLeaves: [
+    [0.317, 0.0],
+    [0.645, 0.0],
+    [0.978, 1.0],
+    [0.078, 1.0],
+  ], // 61% of the card
+  birchLeaves: [
+    [0.604, 0.0],
+    [0.929, 1.0],
+    [0.279, 1.0],
+    [0.192, 0.0],
+  ], // 53% of the card
+  spruceLeaves: [
+    [0.176, 0.0],
+    [0.981, 0.0],
+    [0.781, 1.0],
+    [0.015, 1.0],
+  ], // 79% of the card
+} as const satisfies Partial<Record<LayerName, unknown>>;
+
 export interface Species {
   readonly crown: Crown;
-  readonly leaves: LayerName;
+  readonly leaves: keyof typeof LEAF_OUTLINES;
   readonly bark: LayerName;
   readonly conifer?: boolean;
   /** How far up the crown the main stem runs before it dissolves into branches (0–1). */
@@ -408,7 +440,7 @@ function leaves(
             surface,
             { rank, root: p },
           );
-        const [c0, c1, c2, c3] = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
+        const [c0, c1, c2, c3] = LEAF_OUTLINES[s.leaves].map(([x, y]) => at(x, y));
         b.triangle(c0, c1, c2);
         b.triangle(c0, c2, c3);
       };

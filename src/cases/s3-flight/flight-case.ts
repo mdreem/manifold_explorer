@@ -267,7 +267,7 @@ export class S3FlightCase implements Case {
 
   init(ctx: CaseContext): void {
     const gpu = ctx.gpu;
-    this.renderer = new CurvedRenderer(gpu);
+    this.renderer = new CurvedRenderer(gpu, { curvature: 1 });
     this.shipInstances = this.renderer.createInstances(1);
     this.crumbs = this.renderer.createInstances(TRAIL_CAPACITY);
   }

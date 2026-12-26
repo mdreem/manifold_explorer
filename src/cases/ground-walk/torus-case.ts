@@ -115,6 +115,7 @@ export class TorusFloorCase extends GroundWalkCase {
   ];
   // The floor is flat and seen from below, so nothing may hang out of it.
   protected override readonly footing = 0.02;
+  protected override readonly curvature = 0;
   readonly about: About = {
     title: "3-torus floor: walking in a closed flat universe",
     summary:

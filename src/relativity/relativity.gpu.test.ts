@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { resolveIncludes } from "../shell/wgsl/include";
-import { compute, createBuffer, hasGpu } from "../testing/gpu";
+import { compute, createBuffer, hasGpu, testDevice } from "../testing/gpu";
 import { relativitySnippets } from "./snippets";
-import { shiftOf, shiftTable } from "./spectrum";
+import { shiftSampler, shiftTexture } from "./shift-texture";
+import { shiftOf } from "./spectrum";
 import { type V3, lookBack } from "./worldline";
 
 const vec = (v: readonly number[]): string => `vec3f(${v.map((x) => x.toFixed(4)).join()})`;
@@ -12,17 +13,19 @@ async function run(size: number, body: string): Promise<Float32Array> {
   const out = await createBuffer(16 * size, "storage");
   const code = resolveIncludes(
     `@group(0) @binding(0) var<storage, read_write> out: array<vec4f>;
-@group(0) @binding(1) var<storage, read> shifts: array<vec4f>;
+@group(0) @binding(1) var shifts: texture_2d<f32>;
+@group(0) @binding(2) var shifts_sampler: sampler;
 #include "relativity/spectral"
 #include "relativity/motion"
 @compute @workgroup_size(1)
 fn main() {
-  out[0].w = shifts[0].x * 0.0;
+  out[0].w = shift_row(0.5, 0.0).x * 0.0;
 ${body}
 }`,
     relativitySnippets,
   );
-  const bindings = { 0: out, 1: await createBuffer(shiftTable(), "storage") };
+  const device = await testDevice();
+  const bindings = { 0: out, 1: shiftTexture(device).createView(), 2: shiftSampler(device) };
   return compute([{ code, entryPoint: "main", bindings, workgroups: 1 }], out);
 }
 
