@@ -5,7 +5,7 @@ import { addVelocity, gammaOf } from "../../relativity/observer";
 import type { V3 } from "../../relativity/worldline";
 import type { SpeedReadout } from "../../shell/case";
 import { type ControlSet, FLY_LINES } from "../../shell/controls";
-import { substeps } from "../../shell/fixed-step";
+import { substeps } from "../../shell/substeps";
 import type { InputFrame } from "../../shell/input";
 import { defaultsOf } from "../../shell/knobs";
 import { easeVelocity } from "../../shell/motion";

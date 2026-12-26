@@ -1,5 +1,5 @@
 import * as H3 from "./h3";
-import { type Mat4, column, fromColumns, identity } from "./mat4";
+import { type Mat4, column, fromColumns, identity, multiply } from "./mat4";
 import * as S3 from "./s3";
 import { type Vec4, add, normalize, orthogonalize, scale, vec4 } from "./vec4";
 
@@ -97,6 +97,36 @@ export const HYPERBOLIC: Space = {
 
 export function spaceOf(curvature: 1 | 0 | -1): Space {
   return curvature === 1 ? SPHERICAL : curvature === 0 ? FLAT : HYPERBOLIC;
+}
+
+/** Largest |entry| of the difference of two matrices, or of the first from the identity. */
+function farthest(a: ArrayLike<number>, b?: ArrayLike<number>): number {
+  let d = 0;
+  for (let i = 0; i < 16; i++) d = Math.max(d, Math.abs(a[i] - (b ? b[i] : i % 5 === 0 ? 1 : 0)));
+  return d;
+}
+
+/**
+ * The frame of `space` that sixteen numbers from outside (a link) describe, or undefined if they
+ * describe none. Parsing, not repairing: `reorthonormalize` alone turns anything into something
+ * (sixteen zeros stay zeros, parallel columns become arbitrary ones). So the result must be an
+ * isometry of the space (f⁻¹f = 1), and it must still be the frame that was given.
+ *
+ * "Still the same" is loose on purpose. A link carries six digits, and in H³ the entries grow
+ * like cosh of the distance from the origin, so a rounded frame five units out comes back up to a
+ * tenth off, and such links were always accepted. Numbers that are no frame at all are off by
+ * about one.
+ */
+export function parseFrame(space: Space, xs: ArrayLike<number>): Mat4 | undefined {
+  if (xs.length !== 16) return undefined;
+  const given = Float64Array.from(xs);
+  if (!given.every(Number.isFinite)) return undefined;
+  const f = space.reorthonormalize(given);
+  if (!f.every(Number.isFinite)) return undefined;
+  const size = Math.max(1, ...Array.from(given, Math.abs));
+  if (farthest(f, given) > 0.25 * size) return undefined;
+  if (farthest(multiply(space.inverse(f), f)) > 1e-9 * size * size) return undefined;
+  return f;
 }
 
 /** The rotation of the x, y, z axes (fixing the origin) taking e_x to the unit 3-vector d. */

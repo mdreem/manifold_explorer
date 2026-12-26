@@ -57,6 +57,13 @@ Its path is worked out on the CPU in 64 bits with the same equations, hovering o
 thrusters. The camera is the ship's own frame of three axes and a clock (a _tetrad_), so aberration
 from its motion comes out by itself.
 
+"Circular orbit here" puts the ship on the orbit that keeps its distance and heads to the ship's right.
+In the equatorial plane, or without spin, that is a circle. Off the equator of a spinning hole no circle
+exists: the orbit stays on its sphere while its plane turns (a _spherical_ orbit,
+[Wilkins 1972](sources.md#wilkins1972)). The speed is found numerically as the one at which the distance
+neither grows nor shrinks (`sphericalVelocity` in `src/bh/kerr.ts`). Inside the light orbit there is no
+such speed, and the button says so.
+
 ### Switching the effects off
 
 The "Effects" folder has a checkbox for each part of the physics, all on at the start.
@@ -90,6 +97,8 @@ measurement. The difference between the two is still a fair impression of what g
 
 - The shadow's edge without spin is at an impact parameter of √27 M. With spin it is lopsided. ISCO radii
   and circular orbits come out right (`src/bh/kerr.test.ts`).
+- Orbits from the orbit button keep their distance to a thousandth of M over 200 M of proper time, for
+  spins up to 0.998, 10° to 82° from the axis and four headings (same file).
 - The disc's flux agrees with a direct numerical integration of Page and Thorne's law, for spins of 0,
   0.5, 0.9 and 0.998 (same file).
 - The Mino tracer was compared with fine steps of the general equations: at worst about 0.4 mrad off at

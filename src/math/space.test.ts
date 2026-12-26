@@ -5,8 +5,12 @@ import {
   SPHERICAL,
   distanceBetween,
   logFromOrigin,
+  parseFrame,
+  rotationTowards,
   spaceOfCurvature,
 } from "./space";
+import { identity, multiply } from "./mat4";
+import { encodeNumbers } from "../shell/url-state";
 
 describe("logFromOrigin", () => {
   it("inverts exp in all three spaces", () => {
@@ -39,6 +43,65 @@ describe("spaceOfCurvature", () => {
   it("keeps distances along a ray from the origin in metres", () => {
     for (const K of [0.06, -0.06]) {
       expect(distanceBetween(spaceOfCurvature(K), [0, 0, 0], [0, 0, 3])).toBeCloseTo(3, 9);
+    }
+  });
+});
+
+describe("parseFrame", () => {
+  const spaces = [SPHERICAL, FLAT, HYPERBOLIC];
+  const asLink = (f: ArrayLike<number>): number[] => encodeNumbers(f).split("_").map(Number);
+
+  it("takes a frame back from a link, in all three spaces and far from the origin", () => {
+    let seed = 5;
+    const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+    for (const space of spaces)
+      for (const far of [0, 0.5, 2, 4]) {
+        for (let n = 0; n < 100; n++) {
+          const d = [rnd(), rnd(), rnd()];
+          const l = Math.hypot(...d) || 1;
+          const turn = rotationTowards([rnd(), rnd(), rnd() + 0.01]);
+          const f = multiply(
+            space.translation((far * d[0]) / l, (far * d[1]) / l, (far * d[2]) / l),
+            turn,
+          );
+          const back = parseFrame(space, asLink(f));
+          expect(back).toBeDefined();
+          // Six digits of the largest entry, which grows with the distance in H³.
+          const size = Math.max(1, ...Array.from(f, Math.abs));
+          for (let i = 0; i < 16; i++) expect(Math.abs(back![i] - f[i])).toBeLessThan(5e-3 * size);
+        }
+      }
+  });
+
+  it("refuses numbers that are no frame", () => {
+    const one = Array.from(identity());
+    for (const space of spaces) {
+      expect(parseFrame(space, new Array<number>(16).fill(0))).toBeUndefined();
+      expect(parseFrame(space, new Array<number>(16).fill(1))).toBeUndefined();
+      expect(
+        parseFrame(
+          space,
+          one.map((x) => 2 * x),
+        ),
+      ).toBeUndefined();
+      // Up along back: the columns span no frame.
+      const flat = [...one];
+      flat.splice(4, 4, ...one.slice(8, 12));
+      expect(parseFrame(space, flat)).toBeUndefined();
+      expect(parseFrame(space, one.slice(0, 15))).toBeUndefined();
+      expect(
+        parseFrame(
+          space,
+          one.map((x, i) => (i === 3 ? NaN : x)),
+        ),
+      ).toBeUndefined();
+      expect(
+        parseFrame(
+          space,
+          one.map((x, i) => (i === 3 ? Infinity : x)),
+        ),
+      ).toBeUndefined();
+      expect(parseFrame(space, one)).toBeDefined();
     }
   });
 });

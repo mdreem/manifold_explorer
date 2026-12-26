@@ -1,11 +1,11 @@
-import { FixedStep } from "../../shell/fixed-step";
+import { substeps } from "../../shell/substeps";
 import {
   easeVelocity,
   flySpeedKnob,
   flyTarget,
   inAxes,
   lookAxes,
-  orthonormalAxes,
+  parseAxes,
 } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
@@ -30,6 +30,9 @@ import { boostFrame } from "../../math/boost";
 import { blackbodyTable } from "../../bh/blackbody";
 import { DOPPLER_KNOB, boostKnobs } from "../observer-boost";
 import { travelReadout } from "../speed-readout";
+
+/** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
+const SIM_STEP = 1 / 60;
 
 type Vec3 = [number, number, number];
 
@@ -353,7 +356,6 @@ export class WormholeCase implements Case {
   private velocity = [0, 0, 0];
   /** Units of ℓ per second at velocity 1: smaller near the throat. */
   private pace = 0;
-  private readonly sim = new FixedStep(1 / 60);
   private readonly news: string[] = [];
   private side = 1;
   /** The side the ship was on when it came near the throat (0 once it crossed), until it leaves. */
@@ -420,9 +422,10 @@ export class WormholeCase implements Case {
   setPose(pose: string): boolean {
     const xs = decodeNumbers(pose, 13);
     if (!xs) return false;
-    const v = (i: number): Vec3 => norm([xs[i], xs[i + 1], xs[i + 2]]);
-    const ship = { l: xs[0], n: v(1), axes: orthonormalAxes(v(7), v(10)) };
-    if (![...ship.n, ...ship.axes.flat()].every(Number.isFinite)) return false;
+    const n = norm([xs[1], xs[2], xs[3]]);
+    const axes = parseAxes(xs.slice(7, 10), xs.slice(10, 13));
+    if (!axes || !n.every(Number.isFinite)) return false;
+    const ship = { l: xs[0], n, axes };
     this.ship = ship;
     this.velocity = [0, 0, 0];
     this.side = xs[0] >= 0 ? 1 : -1;
@@ -442,7 +445,7 @@ export class WormholeCase implements Case {
     // like every other flight.
     const target = flyTarget(input, k.speed as number);
     const s = this.shape();
-    this.sim.advance(dt, (h) => {
+    substeps(dt, SIM_STEP, (h) => {
       easeVelocity(this.velocity, target, h);
       const v = inAxes(this.ship.axes, this.velocity);
       const len = Math.hypot(...v);

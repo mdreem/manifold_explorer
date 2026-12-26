@@ -1,9 +1,10 @@
 name: CI
 
+# On master these checks run as the first job of deploy.yml, so that nothing goes live without
+# them; a job added here guards the deploy too.
 on:
   pull_request:
-  push:
-    branches: [master]
+  workflow_call:
 
 jobs:
   check:

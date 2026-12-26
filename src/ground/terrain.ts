@@ -110,7 +110,12 @@ export class ShadowMap {
   }
 }
 
-const distance = (a: P3, b: P3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+// Not Math.hypot: it guards against overflow, which costs several times as much, and this runs for
+// every vertex of the ground against every house and shadow each time the ground is rebuilt.
+const distance = (a: P3, b: P3): number => {
+  const [x, y, z] = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  return Math.sqrt(x * x + y * y + z * z);
+};
 
 /** Two unit directions across the ground at c, at right angles. */
 function across(chart: Chart, c: P3): [P3, P3] {

@@ -23,28 +23,67 @@ async function worldIds() {
   }
 }
 
-/** Runs in the page: makes frames wait until `drawFrames` is called. */
+/**
+ * Runs in the page: makes frames wait until `drawFrames` is called, and reads the picture from the
+ * texture that was drawn. Reading the canvas would need a browser that can also show it, which one
+ * without a real graphics card often can not.
+ */
 function takeOverFrames() {
   let waiting = [];
   let now = 1000;
   window.requestAnimationFrame = (f) => waiting.push(f);
+
+  let device;
+  let texture;
+  const context = GPUCanvasContext.prototype;
+  const { configure, getCurrentTexture } = context;
+  context.configure = function (c) {
+    device = c.device;
+    const usage = (c.usage ?? GPUTextureUsage.RENDER_ATTACHMENT) | GPUTextureUsage.COPY_SRC;
+    configure.call(this, { ...c, usage });
+  };
+  context.getCurrentTexture = function () {
+    return (texture = getCurrentTexture.call(this));
+  };
+
+  /** Copies the picture; to be called before the browser takes the frame. */
+  const copy = () => {
+    const { width, height } = texture;
+    const bytesPerRow = 256 * Math.ceil((4 * width) / 256);
+    const usage = GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ;
+    const buffer = device.createBuffer({ size: bytesPerRow * height, usage });
+    const encoder = device.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, [width, height]);
+    device.queue.submit([encoder.finish()]);
+    return { buffer, width, height, bytesPerRow };
+  };
+  /** Every fourth pixel each way, as red, green and blue in some order. */
+  const read = async ({ buffer, width, height, bytesPerRow }) => {
+    await buffer.mapAsync(GPUMapMode.READ);
+    const bytes = new Uint8Array(buffer.getMappedRange());
+    const pixels = [];
+    for (let y = 0; y < height; y += 4)
+      for (let x = 0; x < width; x += 4) {
+        const at = y * bytesPerRow + 4 * x;
+        pixels.push(bytes[at], bytes[at + 1], bytes[at + 2]);
+      }
+    buffer.destroy();
+    return pixels;
+  };
+
   window.drawFrames = async (n, seconds) => {
     let picture;
     for (let i = 0; i < n; i++) {
       now += 1000 * seconds;
+      texture = undefined;
       const due = waiting;
       waiting = [];
       for (const f of due) f(now);
-      // The canvas can only be read before the browser takes the frame.
-      picture = document.getElementById("view").toDataURL("image/png");
+      if (texture) picture = copy();
       await new Promise((done) => setTimeout(done));
+      if (i < n - 1) picture?.buffer.destroy();
     }
-    const image = new Image();
-    image.src = picture;
-    await image.decode();
-    const copy = new OffscreenCanvas(64, 40).getContext("2d");
-    copy.drawImage(image, 0, 0, 64, 40);
-    return Array.from(copy.getImageData(0, 0, 64, 40).data);
+    return picture ? read(picture) : [];
   };
 }
 
@@ -55,9 +94,11 @@ const colours = (p) =>
 
 async function check(browser, url, id) {
   const problems = [];
+  const warnings = [];
   const page = await browser.newPage({ viewport: SIZE });
   page.on("console", (m) => {
     if (m.type() === "error") problems.push(`console: ${m.text()}`);
+    if (m.type() === "warning") warnings.push(`warning: ${m.text()}`);
   });
   page.on("pageerror", (e) => problems.push(`exception: ${e.message}`));
   page.on("requestfailed", (r) => problems.push(`request failed: ${r.url()}`));
@@ -71,8 +112,9 @@ async function check(browser, url, id) {
         // The panel is filled when the world is there.
         return id("loading").hidden && id("panel").childElementCount > 0;
       });
-    for (let i = 0; !(await running()); i++) {
-      if (i === 100) throw new Error("does not start");
+    const deadline = Date.now() + 60_000;
+    while (!(await running())) {
+      if (Date.now() > deadline) throw new Error("does not start within a minute");
       await draw(1);
       await page.waitForTimeout(100);
     }
@@ -81,7 +123,7 @@ async function check(browser, url, id) {
     await page.keyboard.press("Escape");
     const before = await draw(3);
     // The test pattern has one colour, which W changes.
-    if (id !== "test" && colours(before).size < 3) problems.push("the picture is blank");
+    if (id !== "test" && colours(before) < 3) problems.push("the picture is blank");
     await page.keyboard.down("w");
     const after = await draw(8);
     await page.keyboard.up("w");
@@ -90,7 +132,8 @@ async function check(browser, url, id) {
     problems.push(e.message);
   }
   await page.close();
-  return problems;
+  // Warnings do not fail a world, but they help to see why it failed.
+  return problems.length > 0 ? [...problems, ...warnings] : [];
 }
 
 const all = await worldIds();
