@@ -1,0 +1,221 @@
+import { CityDrawer } from "../../city/drawer";
+import { SIGNAL } from "../../city/furniture";
+import { CITY_BANDS, CITY_LAYERS } from "../../city/layers";
+import { type Car } from "../../city/traffic";
+import { identity } from "../../math/mat4";
+import { type People, PeopleLoader } from "../../people/people";
+import { SkyDrawer } from "../../relativity/sky";
+import type { V3 } from "../../relativity/worldline";
+import { FLOATS_PER_VERTEX, type MeshData, sphere } from "../../render/curved/mesh-data";
+import {
+  CurvedRenderer,
+  FLOATS_PER_INSTANCE,
+  type GpuMesh,
+  type InstanceSet,
+} from "../../render/curved/renderer";
+import { MaterialsLoader } from "../../scenery/materials";
+import { type Scenery, SceneryLoader } from "../../scenery/scenery";
+import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
+import type { View } from "../../shell/split-world";
+import { Cells } from "./cells";
+import { drawCityMap } from "./diagram";
+import { exposureOf } from "./exposure";
+import { type Bulb, type CityCamera, type CityScene, cameraOf, sceneOf, standingOn } from "./scene";
+import { type CitySim, alongAxes } from "./sim";
+
+/** Sunlight comes from here: city axes (east, up, south). */
+const SUN: V3 = unit([0.24, 0.78, 0.57]);
+/** The curved renderer's material for a lamp of one wavelength (see curved.wgsl). */
+const SPECTRAL_LINE = 3;
+/** The sky at the horizon. */
+const HAZE = [0.78, 0.84, 0.9] as const;
+const MOST_BULBS = 4096;
+/** You are not in the picture. */
+const NOBODY = { places: [], motion: { distance: 0, walk: 0, time: 0 } } as const;
+
+function unit(v: V3): V3 {
+  const l = Math.hypot(...v);
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+
+/** A ball in flat space, made from one on the 3-sphere so small that it is flat. */
+function flatBall(radius: number): MeshData {
+  const { vertices, indices } = sphere(1e-3, 8, 12);
+  const flat = vertices.slice();
+  for (let i = 0; i < flat.length; i += FLOATS_PER_VERTEX) {
+    for (let c = 0; c < 3; c++) flat[i + c] *= radius / 1e-3;
+    flat[i + 3] = 1;
+    flat[i + 7] = 0;
+  }
+  return { vertices: flat, indices };
+}
+
+/** What the view has on the graphics card. */
+interface Stage {
+  readonly renderer: CurvedRenderer;
+  readonly materials: MaterialsLoader;
+  readonly pictures: MaterialsLoader;
+  readonly scenery: SceneryLoader;
+  readonly city: CityDrawer;
+  readonly people: PeopleLoader;
+  readonly sky: SkyDrawer;
+  readonly bulb: GpuMesh;
+  readonly bulbs: InstanceSet;
+}
+
+/** Draws the city: hands what scene.ts finds to the graphics card. */
+export class CityView implements View<CitySim> {
+  private stage?: Stage;
+  private readonly cells = new Cells();
+  private readonly bulbData = new Float32Array(FLOATS_PER_INSTANCE * MOST_BULBS);
+  private readonly reached: string[] = [];
+  /** From the last picture, for the map. */
+  private cars: readonly Car[] = [];
+  private aspect = 1.6;
+
+  init({ gpu }: CaseContext): void {
+    const renderer = new CurvedRenderer(gpu, { spectral: true, curvature: 0, sun: SUN });
+    const materials = new MaterialsLoader(gpu);
+    const pictures = new MaterialsLoader(gpu, {
+      path: "city/materials.webp",
+      layers: CITY_LAYERS.length,
+      bands: CITY_BANDS,
+    });
+    this.stage = {
+      renderer,
+      materials,
+      pictures,
+      scenery: new SceneryLoader(gpu, renderer, materials),
+      city: new CityDrawer(gpu, renderer, pictures),
+      people: new PeopleLoader(gpu, renderer),
+      sky: new SkyDrawer(gpu, renderer),
+      bulb: renderer.createMesh(flatBall(SIGNAL.radius)),
+      bulbs: renderer.createInstances(64),
+    };
+  }
+
+  render(sim: CitySim, encoder: GPUCommandEncoder, target: RenderTarget): void {
+    if (!this.stage) return;
+    const { renderer, city, sky, bulb, bulbs } = this.stage;
+    const { k } = sim;
+    this.aspect = target.width / target.height;
+    const scenery = this.stage.scenery.get("realistic");
+    const people = this.stage.people.get("realistic");
+    const camera = cameraOf(sim, this.aspect);
+    const scene = sceneOf(sim, this.cells, camera, {
+      thing: (kind) => city.bounds(kind),
+      tree: (variant) => scenery?.boundsOf("tree", variant),
+    });
+    this.cars = scene.cars;
+    if (scene.redLooksGreen) this.reached.push("green");
+
+    const from = { view: identity(), unit: 1, curvature: 0, boost: camera.bent } as const;
+    this.setBulbs(bulbs, scene.bulbs);
+    city.set(scene.things, from);
+    scenery?.set(from, scene.trees);
+    people?.set(from, NOBODY, scene.walkers);
+    const sun = alongAxes(camera.axes, SUN);
+    sky.set(alongAxes(camera.axes, [0, 1, 0]), sun);
+    if (k.shadows) this.castShadows(this.stage, encoder, camera, scene, scenery, people);
+    else renderer.shadows!.hide();
+
+    renderer.render(
+      encoder,
+      target,
+      {
+        view: identity(),
+        fovY: camera.fovY,
+        radius: 1,
+        time: 0,
+        fogColor: HAZE,
+        fogDensity: 0.0012,
+        endDistance: k.reach,
+        lamp: { position: [...sun, 0], color: [0.62, 0.6, 0.55], atInfinity: true },
+        headlight: 0.12,
+        ambient: 0.42,
+        figureFill: 0.12,
+        antipodal: false,
+        curvature: 0,
+        maxDistance: 1.5 * k.reach,
+        boost: { ...camera.boost, doppler: k.doppler },
+        light: {
+          beaming: k.beaming,
+          exposure: exposureOf(k, camera.boost, camera.fovY, this.aspect),
+          effects: camera.effects,
+        },
+      },
+      [{ mesh: bulb, instances: bulbs }],
+      undefined,
+      // The houses first, which hide most of the rest, and the sky where nothing else is.
+      [
+        ...city.drawers,
+        ...(scenery ? [scenery.drawer] : []),
+        ...(people ? this.stage.people.drawers : []),
+        sky,
+      ],
+    );
+  }
+
+  /** Draws the shadow maps: what moves every time, what stands still only where it is needed. */
+  private castShadows(
+    { renderer, city, people: { drawers } }: Stage,
+    encoder: GPUCommandEncoder,
+    { axes, eye, effects }: CityCamera,
+    { casters }: CityScene,
+    scenery?: Scenery,
+    people?: People,
+  ): void {
+    const inCamera = (v: V3): V3 => alongAxes(axes, v);
+    const view = {
+      axes: [inCamera([1, 0, 0]), inCamera([0, 1, 0]), inCamera([0, 0, 1])],
+      eye,
+      laws: effects,
+    } as const;
+    const shadows = renderer.shadows!;
+    const solid = [...city.drawers, ...(scenery ? [scenery.drawer] : [])];
+    for (const due of shadows.due(view, `${city.ready} ${scenery !== undefined}`)) {
+      const { things, trees } = standingOn(due, this.cells);
+      city.cast(due.part, things);
+      scenery?.cast(due.part, trees);
+      shadows.draw(encoder, due.part, solid);
+    }
+    shadows.look(view);
+    city.cast("moving", casters.cars);
+    people?.cast(casters.people);
+    shadows.draw(encoder, "moving", [...city.drawers, ...(people ? drawers : [])]);
+  }
+
+  private setBulbs(instances: InstanceSet, bulbs: readonly Bulb[]): void {
+    const n = Math.min(bulbs.length, MOST_BULBS);
+    for (let i = 0; i < n; i++) {
+      const { frame, nm, power } = bulbs[i];
+      this.bulbData.set(frame, i * FLOATS_PER_INSTANCE);
+      this.bulbData.set([nm, power, 0, SPECTRAL_LINE], i * FLOATS_PER_INSTANCE + 16);
+    }
+    instances.write(this.bulbData, n);
+  }
+
+  achieved(): string[] {
+    return this.reached.splice(0);
+  }
+
+  diagram(sim: CitySim, d: DiagramContext): void {
+    const fovY = (sim.k.fov * Math.PI) / 180;
+    drawCityMap(d, {
+      eye: sim.eye,
+      ahead: [Math.sin(sim.yaw), -Math.cos(sim.yaw)],
+      fovX: 2 * Math.atan(Math.tan(fovY / 2) * this.aspect),
+      velocity: sim.observer(),
+      cars: this.cars,
+    });
+  }
+
+  dispose(): void {
+    if (!this.stage) return;
+    const { people, scenery, city, sky, materials, pictures, bulbs, renderer } = this.stage;
+    for (const x of [people, scenery, city, sky, materials, pictures]) x.dispose();
+    bulbs.destroy();
+    renderer.dispose();
+    this.stage = undefined;
+  }
+}

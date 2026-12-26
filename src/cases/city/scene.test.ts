@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { IDLE_INPUT } from "../../shell/case-host";
+import { defaultsOf } from "../../shell/knobs";
+import { Cells } from "./cells";
+import { exposureOf } from "./exposure";
+import { CITY_KNOBS, type CityKnobs } from "./knobs";
+import { type Sizes, cameraOf, sceneOf, standingOn } from "./scene";
+import { CitySim } from "./sim";
+
+const SIZES: Sizes = {
+  thing: (kind) =>
+    kind.startsWith("tile") || kind === "markings"
+      ? { radius: 45, top: 0.2 }
+      : { radius: 3, top: kind.startsWith("building") ? 15 : 3 },
+  tree: () => ({ radius: 4, top: 10 }),
+};
+const cells = new Cells();
+
+function look(some: Partial<CityKnobs> = {}, pose?: string, sizes = SIZES) {
+  const sim = new CitySim();
+  sim.update(0, IDLE_INPUT, { ...defaultsOf(CITY_KNOBS), ...some });
+  if (pose) expect(sim.setPose(pose)).toBe(true);
+  const camera = cameraOf(sim, 1.6);
+  return { sim, camera, scene: sceneOf(sim, cells, camera, sizes) };
+}
+const count = (things: ReadonlyMap<string, readonly unknown[]>): number =>
+  [...things.values()].reduce((n, l) => n + l.length, 0);
+
+describe("the picture of the city", () => {
+  it("has houses, trees, people and signals at the start", () => {
+    const { scene } = look();
+    expect([...scene.things.keys()].some((k) => k.startsWith("building"))).toBe(true);
+    expect(scene.trees.length).toBeGreaterThan(0);
+    expect(scene.walkers.length).toBeGreaterThan(0);
+    expect(scene.bulbs.length).toBeGreaterThan(0);
+  });
+
+  it("shows more of the city to a fast observer", () => {
+    // Seen from above, where houses hide little.
+    const tiles = (beta: number): number => {
+      const { things } = look({ beta }, "15_60_53_0_-0.3_1_9").scene;
+      return things.get("tile-houses")!.length;
+    };
+    expect(tiles(0.9)).toBeGreaterThan(1.5 * tiles(0));
+  });
+
+  it("notices when a red light looks green, and only then", () => {
+    expect(look().scene.redLooksGreen).toBe(false);
+    expect(look({ beta: 0.2 }).scene.redLooksGreen).toBe(true);
+    expect(look({ beta: 0.5 }).scene.redLooksGreen).toBe(false);
+  });
+
+  it("leaves out what is not made yet", () => {
+    const { scene } = look({}, undefined, { thing: () => undefined, tree: () => undefined });
+    expect(count(scene.things)).toBe(0);
+    expect(scene.trees).toEqual([]);
+    expect(scene.cars.length).toBeGreaterThan(0);
+  });
+
+  it("casts the shadows of what moves only while shadows are on", () => {
+    expect(look({ shadows: true }).scene.casters.people.length).toBeGreaterThan(0);
+    expect(look({ shadows: false }).scene.casters.people).toEqual([]);
+  });
+
+  it("does not change the simulation", () => {
+    const { sim, camera } = look({ beta: 0.4 });
+    const before = sim.getPose();
+    const [a, b] = [0, 1].map(() => sceneOf(sim, cells, camera, SIZES));
+    expect(a).toEqual(b);
+    expect(sim.getPose()).toBe(before);
+  });
+
+  it("puts small things only on the fine part of the shadow map", () => {
+    const near = standingOn({ part: "near", middle: [30, 53], half: 48 }, cells);
+    const far = standingOn({ part: "far", middle: [30, 53], half: 256 }, cells);
+    expect(near.things.has("lamp")).toBe(true);
+    expect(far.things.has("lamp")).toBe(false);
+    expect(count(far.things)).toBeGreaterThan(0);
+  });
+});
+
+describe("exposure", () => {
+  it("is 1 at rest, darker into the glare, and doubles per stop", () => {
+    const at = (some: Partial<CityKnobs>): number => {
+      const { sim, camera } = look(some);
+      return exposureOf(sim.k, camera.boost, camera.fovY, camera.aspect);
+    };
+    expect(at({})).toBe(1);
+    expect(at({ exposure: 2 })).toBe(4);
+    expect(at({ beta: 0.8 })).toBeLessThan(0.2);
+    expect(at({ beta: 0.8, adapt: false })).toBe(1);
+  });
+});
