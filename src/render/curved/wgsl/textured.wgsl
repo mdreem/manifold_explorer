@@ -72,6 +72,22 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   return out;
 }
 
+fn picture(in: VsOut, texel: vec3f) -> vec3f {
+  let p = to_model(in.p, frame.geom.x);
+  let light = surface_light(p, unit_normal(p, in.n)) + frame.light.w;
+  let other = beyond[in.layer];
+  let sent = mix(in.sent, 1.0, other.z);
+  return arriving_from(texel * in.color * light, other.xy, sent, in.p, in.chi);
+}
+
+// For things whose pictures have no holes. Without `discard` and alpha to coverage the GPU knows
+// what is hidden before it runs this, and shades every pixel once instead of once per layer.
+@fragment
+fn fs_opaque(in: VsOut) -> @location(0) vec4f {
+  let texel = textureSample(materials, materials_sampler, in.uv, in.layer);
+  return vec4f(picture(in, texel.rgb), 1.0);
+}
+
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
   let texel = textureSample(materials, materials_sampler, in.uv, in.layer);
@@ -81,9 +97,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   if (cover < 0.05) {
     discard;
   }
-  let p = to_model(in.p, frame.geom.x);
-  let light = surface_light(p, unit_normal(p, in.n)) + frame.light.w;
-  let other = beyond[in.layer];
-  let sent = mix(in.sent, 1.0, other.z);
-  return vec4f(arriving_from(texel.rgb * in.color * light, other.xy, sent, in.p, in.chi), cover);
+  return vec4f(picture(in, texel.rgb), cover);
 }

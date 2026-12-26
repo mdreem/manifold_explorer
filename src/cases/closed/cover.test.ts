@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { aberrate, lightBoost } from "../../math/boost";
 import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
+import { FLAT } from "../../math/space";
 import { vec4 } from "../../math/vec4";
 import { Cover, sightTest } from "./cover";
 import { type SpaceId, buildQuotient, copies, wrap } from "./quotients";
@@ -84,6 +85,47 @@ describe("cover", () => {
       }
       if (beta > 0) expect(shown).toBeGreaterThan(2);
     }
+  });
+
+  it("a moving observer is spared what is out of the picture", () => {
+    const boost = lightBoost([0.2, 0.1, -1], 0.9);
+    const radius = 0.3;
+    const test = sightTest(FLAT, { ...VIEW, distance: 20, boost }, radius);
+    const [v, h] = [VIEW.fovY / 2, Math.atan(Math.tan(VIEW.fovY / 2) * VIEW.aspect)];
+    const normals = [
+      [Math.cos(h), 0, Math.sin(h)],
+      [-Math.cos(h), 0, Math.sin(h)],
+      [0, Math.cos(v), Math.sin(v)],
+      [0, -Math.cos(v), Math.sin(v)],
+    ];
+    let shown = 0;
+    for (let n = 0; n < 400; n++) {
+      // Places all over the sky, and the edge of the ball as seen from the camera.
+      const [y, a, r] = [1 - (2 * n + 1) / 400, 2.4 * n, 1 + (n % 7)];
+      const s = Math.sqrt(1 - y * y);
+      const c = [r * s * Math.cos(a), r * y, r * s * Math.sin(a)];
+      const across = [Math.sin(a), 0, -Math.cos(a)];
+      const up = [-y * Math.cos(a), s, -y * Math.sin(a)];
+      const [along, out] = [1 - (radius / r) ** 2, radius * Math.sqrt(1 - (radius / r) ** 2)];
+      const edge = Array.from({ length: 720 }, (_, i) => {
+        const [p, q] = [out * Math.cos((i * Math.PI) / 360), out * Math.sin((i * Math.PI) / 360)];
+        const at = [0, 1, 2].map((k) => along * c[k] + p * across[k] + q * up[k]);
+        const seen = aberrate(boost, at as [number, number, number]);
+        const l = Math.hypot(...seen);
+        return seen.map((x) => x / l);
+      });
+      // Outside if the whole disc is beyond one of the planes that bound the view.
+      const depth = Math.min(
+        ...normals
+          .map((m) => Math.min(...edge.map((e) => m[0] * e[0] + m[1] * e[1] + m[2] * e[2])))
+          .map((d) => -d),
+      );
+      if (Math.abs(depth) < 1e-3) continue;
+      expect(test(c[0], c[1], c[2])).toBe(depth > 0);
+      if (depth > 0) shown++;
+    }
+    expect(shown).toBeGreaterThan(100);
+    expect(shown).toBeLessThan(350);
   });
 
   it("counts 3/2 walls per cube side on average", () => {

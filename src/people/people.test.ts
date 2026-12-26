@@ -8,6 +8,7 @@ import {
   SKINNED_VERTEX_BYTES,
   type Viewpoint,
   levelOfDetail,
+  withCoarser,
 } from "../render/curved/skinned";
 import { type PersonInfo, clipTime, eyePosition, parsePerson } from "./people";
 
@@ -96,6 +97,28 @@ describe("people", () => {
         last = [x, y, z];
       }
     }
+  });
+
+  it.each(infos)("$id has a far level of detail that keeps the shape", (info) => {
+    const file = read(info);
+    const { lods, vertices, indices } = withCoarser(file, 0.2);
+    const v = new DataView(vertices.buffer);
+    const spans = lods.map((lod, n) => {
+      const sum = (key: "vertices" | "indices") =>
+        lods.slice(0, n).reduce((total, l) => total + l[key], 0);
+      const used = indices.subarray(sum("indices"), sum("indices") + lod.indices);
+      expect(Math.max(...used)).toBeLessThan(lod.vertices);
+      const heights = Array.from(used, (i) =>
+        v.getFloat32((sum("vertices") + i) * SKINNED_VERTEX_BYTES + 4, true),
+      );
+      return [Math.min(...heights), Math.max(...heights)];
+    });
+    expect(lods[3].indices).toBeLessThan(0.55 * lods[2].indices);
+    // A pixel or so, where it is used.
+    const [low, high] = spans[3];
+    expect(Math.abs(low - spans[2][0])).toBeLessThan(0.1);
+    expect(Math.abs(high - spans[2][1])).toBeLessThan(0.1);
+    expect(vertices.subarray(0, file.vertices.length)).toEqual(file.vertices);
   });
 
   it("chooses detail by apparent size, and drops only what cannot be seen", () => {

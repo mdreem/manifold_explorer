@@ -14,7 +14,7 @@ export const BLOCK = 1.5 * LOT;
 export const KERB = BLOCK + 3.25;
 const HALF = PITCH / 2;
 const CORNER = 4;
-const KERB_HEIGHT = 0.14;
+export const KERB_HEIGHT = 0.14;
 
 /** Middle of a driving lane and of a row of parked cars, measured from the middle of the street. */
 export const LANE = 2;

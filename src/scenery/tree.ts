@@ -279,6 +279,8 @@ export const TREE_DETAIL: readonly TreeDetail[] = [
   { from: 0, minRadius: 0.011, sides: 9, stride: 2 },
   { from: 16, minRadius: 0.02, sides: 5, stride: 3 },
   { from: 36, minRadius: 0.04, sides: 4, stride: 6 },
+  // The same, without the leaf cards that have no size left from here on (see leafShare).
+  { from: 53, minRadius: 0.04, sides: 4, stride: 6 },
 ];
 
 /** A card shrinks away while its rank is between the share drawn and this many times it. */

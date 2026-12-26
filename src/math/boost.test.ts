@@ -7,7 +7,6 @@ import {
   dopplerOf,
   lightBoost,
   lorentzFactor,
-  restCone,
   restCos,
   speedText,
 } from "./boost";
@@ -114,26 +113,6 @@ describe("light seen by a moving observer", () => {
         expect(len).toBeCloseTo(dopplerFactor(beta, cosSeen), 6);
         expect(dopplerOf(b, d)).toBeCloseTo(len, 8);
       }),
-    );
-  });
-
-  it("maps a cone of view to the cone that holds the same things", () => {
-    fc.assert(
-      fc.property(
-        direction,
-        direction,
-        direction,
-        speed,
-        fc.double({ min: 0.1, max: 1.5, noNaN: true }),
-        (n, axis, d, beta, angle) => {
-          const b = lightBoost(n, beta);
-          const seen = aberrate(b, d);
-          const inPicture = dot3(seen, axis) / Math.hypot(...seen) - Math.cos(angle);
-          fc.pre(Math.abs(inPicture) > 1e-6);
-          const cone = restCone(b, { axis, angle });
-          expect(dot3(d, cone.axis) > Math.cos(cone.angle)).toBe(inPicture > 0);
-        },
-      ),
     );
   });
 });

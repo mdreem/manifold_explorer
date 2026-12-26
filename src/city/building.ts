@@ -436,8 +436,8 @@ export function buildingMeshes(s: BuildingStyle): TexturedMeshData[] {
   });
 }
 
-/** Side of the office tower (m) and its storeys, from the ground up. */
-export const TOWER = { side: 27, storeys: 22, storey: 3.8 } as const;
+/** Side of the office tower (m) and its storeys; from `setback` on its walls stand `step` further in. */
+export const TOWER = { side: 27, storeys: 22, storey: 3.8, setback: 17, step: 3 } as const;
 
 /** A glass office tower on a square of its own, stepped back near its top. */
 export function towerMeshes(): TexturedMeshData[] {
@@ -518,8 +518,8 @@ export function towerMeshes(): TexturedMeshData[] {
           true,
         );
     };
-    shaft(TOWER.side, 0, 17);
-    shaft(TOWER.side - 6, 17, TOWER.storeys);
+    shaft(TOWER.side, 0, TOWER.setback);
+    shaft(TOWER.side - 2 * TOWER.step, TOWER.setback, TOWER.storeys);
     d.block([0, TOWER.storeys * TOWER.storey, 0], [9, 3.5, 9], "concrete");
     return d.build();
   });

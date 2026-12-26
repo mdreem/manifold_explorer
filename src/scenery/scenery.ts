@@ -3,6 +3,7 @@ import type { Materials } from "../render/curved/materials";
 import type { CurvedRenderer, PassDrawer } from "../render/curved/renderer";
 import type { Viewpoint } from "../render/curved/skinned";
 import { type TexturedMesh, TexturedPipeline, type Thing } from "../render/curved/textured";
+import type { Bounds } from "../render/curved/textured-mesh";
 import type { Gpu, KnobDef } from "../shell/case";
 import { DEEP_FOOTING, HOUSES, houseMeshes } from "./house";
 import type { MaterialsLoader } from "./materials";
@@ -63,7 +64,7 @@ const TREE_LIMITS = {
   size: 8,
   keep: leafShare,
 };
-const HOUSE_LIMITS = { limits: [28], size: 7 };
+const HOUSE_LIMITS = { limits: [28], size: 7, opaque: true };
 
 /** Lets the browser draw a frame between two pieces of work. */
 const pause = (): Promise<void> => new Promise((done) => setTimeout(done));
@@ -114,6 +115,14 @@ export class Scenery {
       }
     }
     return new Scenery({ tree, house }, pipeline);
+  }
+
+  /** The room a tree or house of scale 1 takes up. */
+  boundsOf(kind: Look["kind"], variant: number): Bounds {
+    const { radius, top } = this.meshes[kind][variant].bounds;
+    // Far off, a tree has fewer leaf cards, which are larger.
+    const grown = kind === "tree" ? 2 : 0;
+    return { radius: radius + grown, top: top + grown };
   }
 
   /** Sets what is drawn this frame, as seen `from` the camera. */
