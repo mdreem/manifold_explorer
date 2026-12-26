@@ -2,7 +2,8 @@
 
 **Why does the city shrink into a small disc ahead when you go fast?**
 
-Here are two pictures from the same place, looking the same way, at 99 % of the speed of light. In the one on the right aberration is switched off.
+These pictures are taken from the same place, looking the same way, at 99 % of the speed of light. On the right aberration is
+switched off.
 
 ![The city at 0.99 c, with and without aberration, and both again without heat glow](images/links.jpg)
 
