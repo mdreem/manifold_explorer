@@ -1,11 +1,11 @@
 import { blackbodyRgb, powerLawRgb } from "../../bh/blackbody";
 import { JET_ALPHA, JET_REACH, JET_ROWS, jetGrid } from "../../bh/jet";
-import { FLOW_ROWS, flowGrid } from "../../bh/flow";
-import { horizon, isco } from "../../bh/kerr";
+import { flowGrid, flowRows } from "../../bh/flow";
+import { horizon, isco, lower, metric } from "../../bh/kerr";
 import { KNOT_COUNT, KNOT_WIDTH } from "../../bh/knots";
 import { discHeat, iscoConstants } from "../../bh/plunge";
 import type { BhKnobs } from "./knobs";
-import { jetsAgainstFlow, jetsOn, spinOf, thinDiscOn } from "./parts";
+import { flowGas, flowOn, jetsAgainstFlow, jetsOn, spinOf, thinDiscOn } from "./parts";
 import type { BhSim } from "./sim";
 
 /** Entries of the table of the disc's temperatures. */
@@ -67,6 +67,18 @@ export function discTemperatures(k: BhKnobs): Float32Array<ArrayBuffer> {
   });
 }
 
+/**
+ * The most energy that light can have for the camera against what it has far away: 1 / p_t, with p_t the
+ * least for any direction. In the ergosphere there is no limit.
+ */
+function bluest(sim: BhSim): number {
+  const [x, y, z] = sim.state.slice(1, 4);
+  const g = metric(spinOf(sim.k), x, y, z);
+  const [e0, ...axes] = sim.cameraFrame().map((e) => lower(g, e)[0]);
+  const least = -e0 - Math.hypot(...axes);
+  return least > 0 ? 1 / least : Infinity;
+}
+
 /** Writes the shader's uniforms (`Uniforms` in src/bh/wgsl/kerr.wgsl) for a picture this large. */
 export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height: number): void {
   const { k, state } = sim;
@@ -89,7 +101,10 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
   d.set([k.bending ? 1 : 0, k.beaming ? 1 : 0], 44);
   const { energy, spin } = iscoConstants(a);
   d.set([isco(a), energy, spin], 60);
-  d.set([k.flowGain, ...flowGrid(a), FLOW_ROWS], 64);
+  const [first, density] = flowGrid(a);
+  const rows = flowOn(k) ? flowRows(flowGas(k), bluest(sim)) : 0;
+  d.set([k.flowGain, first, density, rows], 64);
+  d[59] = Math.exp(-first - rows / density);
   // Glowing gas is followed out to where it has faded.
   const reach = jetsOn(k) ? Number(k.jetReach) : JET_REACH;
   d[58] = 2.25 / reach;

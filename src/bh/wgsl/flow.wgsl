@@ -4,26 +4,20 @@
 // hole is fed slowly, nearly all when it is fed faster.
 var<private> haze: vec3f = vec3f(0.0);
 
-fn synchrotron_rgb(ln_critical: f32) -> vec3f {
+fn hue(ln_critical: f32) -> Hue {
   let n = arrayLength(&synchrotron);
   let at = clamp((ln_critical - HUE_LO) / (HUE_HI - HUE_LO), 0.0, 1.0) * f32(n - 1u);
   let i = min(u32(at), n - 2u);
-  return mix(synchrotron[i].rgb, synchrotron[i + 1u].rgb, at - f32(i));
-}
-
-// Frequencies (Hz) that stand for red, green and blue: 610, 550 and 465 nm.
-const RGB_HZ: vec3f = vec3f(4.915e14, 5.451e14, 6.447e14);
-
-// I(x) / x of electrons with a temperature (thermalSynchrotron in src/bh/flow.ts), x = ν / ν_c.
-fn absorbed(x: vec3f) -> vec3f {
-  let q = pow(x, vec3f(-1.0 / 3.0));
-  return 2.5651 * (1.0 + 1.92 * q + 0.9977 * q * q) * exp(-1.8899 / q) / x;
+  let w = at - f32(i);
+  return Hue(mix(synchrotron[i].light, synchrotron[i + 1u].light, w),
+    mix(synchrotron[i].absorbed, synchrotron[i + 1u].absorbed, w));
 }
 
 // Adds the gas's light on a piece of a ray round q, `span` long in Mino time.
 fn flow_piece(q: JetPoint, span: f32, kt: f32, kphi: f32) {
   let r = 1.0 / q.rho;
   let at = (log(r) - P.flow.y) * P.flow.z;
+  // (P.flow.w ends the table where its gas is dark.)
   if (at < 0.0 || at >= P.flow.w - 1.0) {
     return;
   }
@@ -48,23 +42,29 @@ fn flow_piece(q: JetPoint, span: f32, kt: f32, kphi: f32) {
   let g = 1.0 / max(ut * (kt + gas.y * kphi) + gas.x * q.kr / D, 1e-3);
   let row = mix(flow_gas[i].light, flow_gas[i + 1u].light, w);
   let amount = exp(-0.5 * high * high) * open * sigma * span;
-  // The gas sees the light shifted by 1/g, and its own way through it is longer by as much.
+  // Seen shifted by g the light keeps its shape, with its critical frequency times g. For the gas the
+  // light is shifted by 1/g, and its own way through it is longer by as much.
   let shift = select(1.0, g, P.shift.x > 0.5);
-  let depth = row.y * amount / shift * absorbed(RGB_HZ / (shift * exp(gas.z)));
-  let through = exp(-depth);
-  // What gets out of the piece itself, whose light starts evenly along it.
-  let light = row.x * amount * clear * select(1.0 - 0.5 * depth, (1.0 - through) / depth, depth > vec3f(1e-3));
-  clear *= through;
-  if (P.shift.x < 0.5) {
-    haze += light * synchrotron_rgb(gas.z);
-    return;
+  let seen = hue(gas.z + log(shift));
+  let depth = row.y * amount / shift * seen.absorbed.rgb;
+  // What gets through the piece, and out of the piece itself, whose light starts evenly along it.
+  var through: vec3f;
+  var out: vec3f;
+  if (max(depth.r, max(depth.g, depth.b)) < 0.1) {
+    // As series, exact to 1e-5: most of the gas is as thin as this, and exp is dear.
+    out = 1.0 - depth * (0.5 - depth * (1.0 / 6.0 - depth / 24.0));
+    through = 1.0 - depth * out;
+  } else {
+    through = exp(-depth);
+    out = (1.0 - through) / max(depth, vec3f(1e-3));
   }
-  // Seen shifted by g the light keeps its shape, with its critical frequency times g.
-  let c = synchrotron_rgb(gas.z + log(g));
+  let light = row.x * amount * clear * out;
+  clear *= through;
   if (P.effects.y > 0.5) {
-    haze += light * g * c;
+    haze += light * shift * seen.light.rgb;
   } else {
     let y = vec3f(0.2126, 0.7152, 0.0722);
-    haze += light * c * min(dot(synchrotron_rgb(gas.z), y) / max(dot(c, y), 1e-12), 1e4);
+    let still = dot(hue(gas.z).light.rgb, y);
+    haze += light * seen.light.rgb * min(still / max(dot(seen.light.rgb, y), 1e-12), 1e4);
   }
 }

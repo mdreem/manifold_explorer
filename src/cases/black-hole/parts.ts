@@ -1,5 +1,5 @@
 /** What is there round the centre, as the knobs say: spin, discs, jets, and how bright the gas really is. */
-import { type Flow, TYPICAL_FLOW, flowBrightening, flowShine } from "../../bh/flow";
+import { type Flow, TYPICAL_FLOW, flowBrightening, flowShine, flowTable } from "../../bh/flow";
 import { JET_ALPHA } from "../../bh/jet";
 import type { BhKnobs } from "./knobs";
 
@@ -15,17 +15,29 @@ export const flowOf = (k: BhKnobs): Flow => ({
   height: k.flowHeight / 100,
   feeding: 10 ** k.flowFeeding,
 });
-/** How bright the thick flow really is, worked out anew only when its knobs change. */
-let known: { key: string; shine: { brighter: number; suns: number } } | undefined;
-export function flowBrightness(k: BhKnobs): { brighter: number; suns: number } {
+/** What the thick flow's knobs lead to, worked out anew only when they change. */
+interface Gas {
+  key: string;
+  table: Float32Array<ArrayBuffer>;
+  brighter: number;
+  suns: number;
+}
+let known: Gas | undefined;
+function gas(k: BhKnobs): Gas {
   const key = [spinOf(k), k.flowT, k.flowInfall, k.flowHeight, k.flowFeeding].join("|");
   if (known?.key !== key) {
     const [a, temperature, flow] = [spinOf(k), k.flowT * 1e9, flowOf(k)];
     const { suns } = flowShine(a, temperature, flow);
-    known = { key, shine: { brighter: flowBrightening(a, temperature, flow), suns } };
+    const table = flowTable(a, temperature, flow);
+    known = { key, table, brighter: flowBrightening(a, temperature, flow), suns };
   }
-  return known.shine;
+  return known;
 }
+
+/** Its gas for the shader: the same array until the knobs change. */
+export const flowGas = (k: BhKnobs): Float32Array<ArrayBuffer> => gas(k).table;
+/** How bright it really is: against the typical feeding, and against the Sun's surface. */
+export const flowBrightness = (k: BhKnobs): { brighter: number; suns: number } => gas(k);
 
 /**
  * How much brighter faster feeding makes the jets next to the gas, for which the picture is exposed.

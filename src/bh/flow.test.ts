@@ -5,6 +5,7 @@ import {
   flowDensity,
   flowHeight,
   flowMotion,
+  flowRows,
   flowTable,
   flowVelocity,
   synchrotronTable,
@@ -15,6 +16,21 @@ import { horizon, isco, keplerOmega } from "./kerr";
 const SPINS = [0, 0.3, 0.7, 0.94, 0.998];
 
 describe("the thick, hot flow", () => {
+  it("leaves out only gas that is dark even for a camera that sees it bluer", () => {
+    for (const temperature of [15e9, 45e9, 150e9])
+      for (const blue of [1, 3, Infinity]) {
+        const t = flowTable(0.94, temperature);
+        const rows = flowRows(t, blue);
+        expect(rows).toBeGreaterThan(2);
+        if (blue === Infinity) expect(8 * rows).toBe(t.length);
+        for (let i = rows; i < t.length / 8; i++) {
+          // Red light at 700 nm against the critical frequency, shifted as far as it may be.
+          const x = 4.28e14 / (2 * blue * Math.exp(t[8 * i + 2]));
+          expect(thermalSynchrotron(x)).toBeLessThan(1e-7 * thermalSynchrotron(1));
+        }
+      }
+  });
+
   it("moves slower than light everywhere outside the horizon, at every height, inwards", () => {
     for (const a of SPINS)
       for (let q = Math.log(horizon(a) * 1.0005); q < 5; q += 0.02)

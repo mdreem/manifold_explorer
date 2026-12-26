@@ -223,12 +223,25 @@ function luminance(critical: number): number {
 export const HUES = 512;
 export const HUE_RANGE = [1e10, 1e19] as const;
 
-/** Colours by critical frequency for the shader, as vec4s (rgb, 0). */
+/** Wavelengths (nm) that stand for red, green and blue where the gas absorbs. */
+const RGB_NM = [610, 550, 465] as const;
+
+/**
+ * By critical frequency for the shader (`Hue` in wgsl/kerr.wgsl), as vec4s: the light's colour, and
+ * I(x) / x for red, green and blue, by which `flowAbsorption` has to be multiplied.
+ */
 export function synchrotronTable(): Float32Array<ArrayBuffer> {
   const [lo, hi] = HUE_RANGE.map(Math.log);
-  const out = new Float32Array(HUES * 4);
-  for (let i = 0; i < HUES; i++)
-    out.set(synchrotronRgb(Math.exp(lo + ((hi - lo) * i) / (HUES - 1))), 4 * i);
+  const out = new Float32Array(HUES * 8);
+  for (let i = 0; i < HUES; i++) {
+    const critical = Math.exp(lo + ((hi - lo) * i) / (HUES - 1));
+    out.set(synchrotronRgb(critical), 8 * i);
+    const x = RGB_NM.map((nm) => LIGHT_NM / nm / critical);
+    out.set(
+      x.map((v) => thermalSynchrotron(v) / v),
+      8 * i + 4,
+    );
+  }
   return out;
 }
 
@@ -240,6 +253,21 @@ const FLOW_END = 80;
 export function flowGrid(a: number): [number, number] {
   const first = Math.log(horizon(a) * 1.003);
   return [first, (FLOW_ROWS - 1) / (Math.log(FLOW_END) - first)];
+}
+
+/** No visible light is left from gas with a lower critical frequency (Hz) than this. */
+const DARK = 4e11;
+
+/**
+ * How many rows of `flowTable` a camera needs that sees light with up to `blue` times its energy far
+ * away. The critical frequency falls outwards, and further out the gas is dark. A factor of 2 more
+ * covers the gas's own motion.
+ */
+export function flowRows(table: ArrayLike<number>, blue: number): number {
+  const least = Math.log(DARK / (2 * blue));
+  let rows = FLOW_ROWS;
+  while (rows > 2 && table[8 * (rows - 2) + 2] < least) rows--;
+  return rows;
 }
 
 /**

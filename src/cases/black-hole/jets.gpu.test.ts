@@ -22,7 +22,7 @@ const shown = (x: number) => 1 - Math.exp(-x);
 const mean = (xs: ArrayLike<number>) => Array.from(xs).reduce((t, x) => t + x, 0) / xs.length;
 
 /** The shader with jets, asked for the jets' light alone. */
-const probe = probeShader(["JETS"], "vec3f(glow + 0.0 * seen.c.x)");
+const probe = probeShader(["JETS", "KNOTS"], "vec3f(glow + 0.0 * seen.c.x)");
 const jetsAt = (r: number, angle: number, spin: number) =>
   simAt(r, angle, { jets: true, spin, jetKnots: 1 });
 /** Knots that are close together and long, so that every picture has some, after a while. */

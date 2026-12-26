@@ -1,5 +1,5 @@
 import { blackbodyTable } from "../../bh/blackbody";
-import { FLOW_ROWS, HUES, flowTable, synchrotronTable } from "../../bh/flow";
+import { FLOW_ROWS, HUES, synchrotronTable } from "../../bh/flow";
 import { JET_ROWS, jetTable } from "../../bh/jet";
 import { KNOT_COUNT, knotTable } from "../../bh/knots";
 import { kerrShader } from "../../bh/shaders";
@@ -8,7 +8,7 @@ import type { View } from "../../shell/split-world";
 import { drawBhDiagram } from "./diagram";
 import type { BhKnobs } from "./knobs";
 import { DISC_SAMPLES, UNIFORMS, discRadii, discTemperatures, writeUniforms } from "./scene";
-import { flowOf, flowOn, jetsOn, spinOf, thinDiscOn } from "./parts";
+import { flowGas, flowOn, jetsOn, spinOf, thinDiscOn } from "./parts";
 import type { BhSim } from "./sim";
 
 /** The shader for one kind of centre, ready to draw. */
@@ -25,6 +25,9 @@ interface Stage {
   readonly jets: Program;
   readonly flow: Program;
   readonly flowAndJets: Program;
+  /** With knots in the jets. */
+  readonly knottedJets: Program;
+  readonly flowAndKnottedJets: Program;
   readonly uniforms: GPUBuffer;
   readonly disc: GPUBuffer;
   readonly colours: GPUBuffer;
@@ -47,7 +50,7 @@ export class BhView implements View<BhSim> {
   /** The jets whose plasma is on the graphics card. */
   private jets = "";
   /** The thick flow whose gas is on the graphics card. */
-  private flow = "";
+  private flow?: Float32Array<ArrayBuffer>;
 
   /** A benchmark may try another shader. */
   constructor(private readonly shader = kerrShader) {}
@@ -63,7 +66,7 @@ export class BhView implements View<BhSim> {
     const disc = buffer(DISC_SAMPLES * 4, GPUBufferUsage.STORAGE);
     const wall = buffer(JET_ROWS * 48, GPUBufferUsage.STORAGE);
     const gas = buffer(FLOW_ROWS * 32, GPUBufferUsage.STORAGE);
-    const hues = buffer(HUES * 16, GPUBufferUsage.STORAGE);
+    const hues = buffer(HUES * 32, GPUBufferUsage.STORAGE);
     const knots = buffer(KNOT_COUNT * 16, GPUBufferUsage.STORAGE);
     device.queue.writeBuffer(colours, 0, table);
     device.queue.writeBuffer(hues, 0, synchrotronTable());
@@ -94,20 +97,25 @@ export class BhView implements View<BhSim> {
       });
       return { pipeline, bindings };
     };
-    const [kerr, schwarzschild, jets, flow, flowAndJets] = await Promise.all([
-      program("kerr", {}),
-      program("schwarzschild", { SCHWARZSCHILD: 1 }),
-      program("kerr with jets", { JETS: 1 }),
-      program("kerr with thick flow", { FLOW: 1 }),
-      program("kerr with thick flow and jets", { FLOW: 1, JETS: 1 }),
-    ]);
+    const [kerr, schwarzschild, jets, knottedJets, flow, flowAndJets, flowAndKnottedJets] =
+      await Promise.all([
+        program("kerr", {}),
+        program("schwarzschild", { SCHWARZSCHILD: 1 }),
+        program("kerr with jets", { JETS: 1 }),
+        program("kerr with knots in the jets", { JETS: 1, KNOTS: 1 }),
+        program("kerr with thick flow", { FLOW: 1 }),
+        program("kerr with thick flow and jets", { FLOW: 1, JETS: 1 }),
+        program("kerr with thick flow and knots", { FLOW: 1, JETS: 1, KNOTS: 1 }),
+      ]);
     this.stage = {
       queue: device.queue,
       kerr,
       schwarzschild,
       jets,
+      knottedJets,
       flow,
       flowAndJets,
+      flowAndKnottedJets,
       uniforms,
       disc,
       colours,
@@ -133,11 +141,10 @@ export class BhView implements View<BhSim> {
       queue.writeBuffer(wall, 0, jetTable(spinOf(sim.k), sim.k.jetGamma, Number(sim.k.jetReach)));
     }
     const withFlow = flowOn(sim.k);
-    const { spin, flowT, flowInfall, flowHeight, flowFeeding } = sim.k;
-    const flowKey = [spin, flowT, flowInfall, flowHeight, flowFeeding].join("|");
-    if (withFlow && flowKey !== this.flow) {
-      this.flow = flowKey;
-      queue.writeBuffer(gas, 0, flowTable(spinOf(sim.k), sim.k.flowT * 1e9, flowOf(sim.k)));
+    const table = withFlow ? flowGas(sim.k) : this.flow;
+    if (table && table !== this.flow) {
+      this.flow = table;
+      queue.writeBuffer(gas, 0, table);
     }
     writeUniforms(this.data, sim, target.width, target.height);
     queue.writeBuffer(uniforms, 0, this.data);
@@ -160,8 +167,10 @@ export class BhView implements View<BhSim> {
   }
 
   private program(stage: Stage, k: BhKnobs): Program {
-    if (flowOn(k)) return jetsOn(k) ? stage.flowAndJets : stage.flow;
-    if (jetsOn(k)) return stage.jets;
+    const knots = k.jetKnots > 1;
+    if (flowOn(k) && jetsOn(k)) return knots ? stage.flowAndKnottedJets : stage.flowAndJets;
+    if (flowOn(k)) return stage.flow;
+    if (jetsOn(k)) return knots ? stage.knottedJets : stage.jets;
     return spinOf(k) === 0 ? stage.schwarzschild : stage.kerr;
   }
 
