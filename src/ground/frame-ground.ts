@@ -69,16 +69,13 @@ export class FrameGround implements Ground<FramePose> {
     return { frame, h: h - (this.terrain?.rise(position(frame)) ?? 0) };
   }
 
-  /** Puts a body frame (after a jump, or wrapped) back into a pose. */
-  fromBody(m: Mat4): FramePose {
-    const w = this.surface.wrap(m);
-    return this.settle(multiply(w, m));
+  wrap(m: Mat4): Mat4 {
+    return multiply(this.surface.wrap(m), m);
   }
 
   walk(p: FramePose, forward: number, right: number): void {
     const f = multiply(p.frame, this.surface.slide(forward, right));
-    const s = this.surface.settle(multiply(this.surface.wrap(f), f));
-    p.frame = s.frame;
+    p.frame = this.surface.settle(this.wrap(f)).frame;
   }
 
   turn(p: FramePose, a: number): void {

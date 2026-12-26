@@ -16,7 +16,7 @@ import type { Effects } from "../../render/curved/renderer";
 import type { DuePart } from "../../render/curved/sun-shadows";
 import type { Thing } from "../../render/curved/textured";
 import type { Bounds } from "../../render/curved/textured-mesh";
-import type { Planted } from "../../scenery/scenery";
+import type { Planted } from "../../scenery/look";
 import { type Cell, type Cells, signalAt } from "./cells";
 import type { CityKnobs } from "./knobs";
 import { type CameraAxes, type CitySim, PACE, alongAxes } from "./sim";

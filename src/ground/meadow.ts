@@ -12,36 +12,8 @@ import {
 } from "../render/curved/renderer";
 import { layer } from "../scenery/layers";
 import type { MaterialsLoader } from "../scenery/materials";
-import type { Gpu, KnobDef } from "../shell/case";
+import type { Gpu } from "../shell/case";
 import { type Shadow, ShadowMap, type Terrain } from "./terrain";
-
-export const GROUND_KNOBS: readonly KnobDef[] = [
-  {
-    kind: "select",
-    key: "ground",
-    basic: true,
-    hint: "Meadow: bumpy ground with grass and bare earth. Smooth: the plain surface with a pattern that shows its geometry.",
-    label: "Ground",
-    options: { Meadow: "meadow", Smooth: "smooth" },
-    default: "meadow",
-  },
-  {
-    kind: "number",
-    key: "bumps",
-    basic: true,
-    hint: "Height of the highest bumps in the meadow.",
-    visible: (v) => v.ground !== "smooth",
-    label: "Bumps (m)",
-    min: 0,
-    max: 1,
-    step: 0.05,
-    default: 0.4,
-  },
-];
-
-/** The height of the bumps that the knobs ask for (m), or undefined for the smooth ground. */
-export const bumpsOf = (k: Readonly<Record<string, unknown>>): number | undefined =>
-  k.ground === "smooth" ? undefined : ((k.bumps as number | undefined) ?? 0);
 
 /** Plain green for the meadow until its pictures are there. */
 const PLAIN = [0.29, 0.37, 0.18] as const;

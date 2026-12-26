@@ -12,6 +12,10 @@ export interface Ground<P extends { h: number }> {
   readonly space: Space;
   /** The walker's body frame (columns right, up, back, position): on the ground, lifted by h. */
   bodyFrame(p: P): Mat4;
+  /** The pose of a body frame above or below the ground; its height is the one above the bumps. */
+  settle(m: Mat4): P;
+  /** In a closed space, the same body frame inside the domain; elsewhere the frame itself. */
+  wrap(m: Mat4): Mat4;
   /** Walk along the ground; the heading is carried along by parallel transport. */
   walk(p: P, forward: number, right: number): void;
   /** Turn about the local up; positive turns to the right. */

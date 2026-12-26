@@ -1,5 +1,6 @@
 import type { KnobDef } from "./case";
 import type { InputFrame } from "./input";
+import type { NumberKnob } from "./knobs";
 
 /**
  * Motion shared by every case, so flying and walking feel the same everywhere. The geometry
@@ -103,7 +104,7 @@ interface SpeedRange {
 }
 
 /** The flying-speed knob of a world, at the top of its panel. */
-export function flySpeedKnob(label: string, range: SpeedRange, hint = ""): KnobDef {
+export function flySpeedKnob(label: string, range: SpeedRange, hint = ""): NumberKnob<"speed"> {
   return {
     kind: "number",
     key: "speed",
@@ -115,7 +116,7 @@ export function flySpeedKnob(label: string, range: SpeedRange, hint = ""): KnobD
 }
 
 /** The speed knobs of the walking worlds, the same in all of them. */
-export const WALK_SPEED_KNOBS: readonly KnobDef[] = [
+export const WALK_SPEED_KNOBS = [
   {
     kind: "number",
     key: "walkSpeed",
@@ -138,4 +139,4 @@ export const WALK_SPEED_KNOBS: readonly KnobDef[] = [
     step: 0.5,
     default: 6,
   },
-];
+] as const satisfies readonly KnobDef[];

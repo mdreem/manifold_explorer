@@ -46,7 +46,7 @@ export interface WorldParts<K extends KnobValues, S extends Simulation<K>> {
   readonly knobs: readonly KnobDef[];
   readonly about: About;
   readonly sim: S;
-  readonly view: View<S>;
+  readonly view: View<NoInfer<S>>;
   readonly mapOnStart?: boolean;
 }
 

@@ -139,6 +139,10 @@ export class SphereWall implements Ground<WallPose> {
     return { ...p, h: p.h - this.rise(p) };
   }
 
+  wrap(m: S3.S3Isometry): S3.S3Isometry {
+    return m;
+  }
+
   walk(p: WallPose, forward: number, right: number): void {
     walk(p, forward, right, this.rho);
   }

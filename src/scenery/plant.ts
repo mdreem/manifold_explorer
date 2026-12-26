@@ -1,6 +1,6 @@
 import type { Shadow } from "../ground/terrain";
 import { type Mat4, column } from "../math/mat4";
-import { type Planted, houseLook, treeLook } from "./scenery";
+import { type Planted, houseLook, treeLook } from "./look";
 
 /** Room kept free round the middle of a house (m): half a house, and a bit of garden. */
 const HOUSE_TO_HOUSE = 10;

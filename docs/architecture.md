@@ -13,11 +13,8 @@ Its weak spots:
 1. **Colour in the city.** Five broad bands stand in for a surface's reflectance. The laws around
    them are exact, so this is now the largest error in the picture. Measured reflectance curves per
    material would be the better design, and would fit into the same tables.
-2. **Two walking simulations.** [The world inside the 3-sphere](curved-spaces.md) has its own
-   walker, the other walking worlds share one (`src/cases/ground-walk/`).
-3. **Large case files.** `walk-case.ts` and `world-case.ts` have around 900 lines each and mix
-   knobs, simulation and drawing. The city and the black hole are split already, the other worlds
-   follow: see
+2. **Large case files.** The flying worlds still mix knobs, simulation and drawing in one class.
+   The city, the black hole and the walking worlds are split, the others follow: see
    [Two parts of a world](#two-parts-of-a-world).
 
 ## The parts
@@ -41,8 +38,7 @@ comparison view, so a new world needs no code there. The folder list is in the
 
 What happens in a world is kept apart from how it is drawn, so that tests can run a world without
 a browser or a graphics card. `splitWorld` (`src/shell/split-world.ts`) joins the parts to the one
-`Case` that the shell runs. The city and the black hole are
-built this way, shown here for the city:
+`Case` that the shell runs. Shown here for the city:
 
 | File        | What it does                                                                      | May use                     |
 | ----------- | --------------------------------------------------------------------------------- | --------------------------- |
@@ -59,6 +55,12 @@ is that the same input always gives the same result.
 This is known as _functional core, imperative shell_ (Gary Bernhardt) for the whole, and _humble
 object_ (Gerard Meszaros) for the view: what is hard to test is made so simple that little can go
 wrong in it.
+
+The worlds with a ground also share what happens there: `Walk` (`src/ground/walk.ts`) is you and the
+crowd, walking, jumping and flying. A world gives it a `Ground`, which knows how space bends there,
+and never the other way round. Building a world from such parts instead of deriving it from a common
+base class is _composition over inheritance_; giving the shared part its geometry from outside is the
+_strategy pattern_.
 
 **Rules that are checked** by `npm run lint` (`eslint.config.js`): a world imports no other world,
 nothing outside `src/cases` imports a world, mathematics and physics import nothing that draws, and a
