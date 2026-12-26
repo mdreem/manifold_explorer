@@ -1,9 +1,9 @@
-import { FLY_BOOST, lookAxes, orthonormalAxes } from "../../shell/motion";
+import { FLY_BOOST, lookAxes, parseAxes } from "../../shell/motion";
 import { type About, type ControlSet, FLY_LINES } from "../../shell/controls";
 import { blackbodyRgb, blackbodyTable } from "../../bh/blackbody";
 import {
   type State,
-  circularVelocity,
+  sphericalVelocity,
   dot,
   field,
   horizon,
@@ -35,7 +35,7 @@ import { boostFrame, speedText } from "../../math/boost";
 import { effectKnob } from "../effects";
 import { boostKnobs } from "../observer-boost";
 import { lightSpeedReadout } from "../speed-readout";
-import { substeps } from "../../shell/fixed-step";
+import { substeps } from "../../shell/substeps";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import type { InputFrame } from "../../shell/input";
 
@@ -433,28 +433,17 @@ export class BlackHoleCase implements Case {
     return Math.max(innerHorizon(this.spin()) * 1.05, 0.15);
   }
 
-  /** A circular orbit through the current position, about the axis normal to it and `right`. */
-  private orbitHere(): void {
-    const a = this.spin();
+  /**
+   * An orbit of constant r through the current position, heading to the ship's right. False where
+   * there is none (inside the light orbit).
+   */
+  private orbitHere(): boolean {
     const pos = this.position();
-    // Rotate the problem so the orbit plane is the equator: build the circular velocity there.
-    const n = norm(pos);
-    const axis = norm(cross(n, this.axes[1]));
-    const r = Math.hypot(...pos);
-    const u0 = circularVelocity(a, r, 0);
-    // u0 = (u^t, 0, v, 0) at (r, 0, 0): carry v along the tangent t = axis × n.
-    const t = cross(axis, n);
-    const v = u0[2];
-    const u = Float64Array.of(u0[0], v * t[0], v * t[1], v * t[2]);
-    // Renormalise in the true metric here (exact only in the equatorial plane of a spinning hole).
-    const g = metric(a, ...pos);
-    let s = 0;
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) s += g[4 * i + j] * u[i] * u[j];
-    this.setVelocity(
-      pos,
-      u.map((c) => c / Math.sqrt(-s)),
-    );
+    const u = sphericalVelocity(this.spin(), pos, this.axes[0]);
+    if (!u) return false;
+    this.setVelocity(pos, u);
     this.falling = true;
+    return true;
   }
 
   benchmark(): void {
@@ -525,8 +514,8 @@ export class BlackHoleCase implements Case {
     const xs = decodeNumbers(pose, 18);
     if (!xs) return false;
     // Right follows from up and back.
-    const axes = orthonormalAxes(xs.slice(11, 14) as Vec3, xs.slice(14, 17) as Vec3);
-    if (!axes.flat().every(Number.isFinite)) return false;
+    const axes = parseAxes(xs.slice(11, 14), xs.slice(14, 17));
+    if (!axes) return false;
     // Inside a star, at the inner horizon or (hovering) at the horizon, a pose cannot be flown
     // from; free fall may start inside the horizon.
     const a = this.spin();
@@ -543,8 +532,9 @@ export class BlackHoleCase implements Case {
 
   onButton(key: string): void {
     if (key === "orbit") {
-      this.orbitHere();
-      this.reached.push("orbit");
+      if (this.orbitHere()) this.reached.push("orbit");
+      else
+        this.news.push("No orbit holds its distance this close: even light falls in or escapes.");
     }
   }
 

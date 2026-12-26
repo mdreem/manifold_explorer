@@ -14,6 +14,7 @@ import {
   radius,
   rk4,
   shipTetrad,
+  sphericalVelocity,
   tetrad,
   dot,
   staticVelocity,
@@ -132,6 +133,50 @@ describe("Kerr–Schild geodesics", () => {
       }
       expect(maxDev).toBeLessThan(1e-4);
     }
+  });
+
+  it("sphericalVelocity agrees with the equatorial circular orbit", () => {
+    for (const a of [0, 0.6, 0.9]) {
+      const u = sphericalVelocity(a, [8, 0, 0], [0, 1, 0])!;
+      const ref = circularVelocity(a, 8, 0);
+      for (let i = 0; i < 4; i++) expect(u[i]).toBeCloseTo(ref[i], 7);
+    }
+  });
+
+  it("sphericalVelocity keeps r off the equator, in any direction, with spin", () => {
+    // The start pose of the black-hole world (82° from the axis), and steeper ones; heading along
+    // the equator, over the poles and against the spin.
+    for (const a of [0.6, 0.9, 0.998])
+      for (const incl of [82, 45, 10])
+        for (const heading of [0, 60, 90, 180]) {
+          const th = (incl * Math.PI) / 180;
+          const pos = [8 * Math.sin(th), 0, 8 * Math.cos(th)];
+          const h = (heading * Math.PI) / 180;
+          // East is +y here; north is the direction of decreasing polar angle.
+          const north = [-Math.cos(th), 0, Math.sin(th)];
+          const dir = [Math.sin(h) * north[0], Math.cos(h), Math.sin(h) * north[2]];
+          const u = sphericalVelocity(a, pos, dir)!;
+          expect(u).not.toBeNull();
+          const g = metric(a, pos[0], pos[1], pos[2]);
+          const p = lower(g, u);
+          let s = Float64Array.of(0, pos[0], pos[1], pos[2], p[0], p[1], p[2], p[3]);
+          expect(hamiltonian(a, s)).toBeCloseTo(-0.5, 10);
+          const r0 = radius(a, pos[0], pos[1], pos[2]);
+          let maxDev = 0;
+          for (let i = 0; i < 4000; i++) {
+            s = rk4(a, s, 0.05);
+            maxDev = Math.max(maxDev, Math.abs(radius(a, s[1], s[2], s[3]) - r0));
+          }
+          expect(maxDev).toBeLessThan(1e-3);
+        }
+  });
+
+  it("sphericalVelocity finds no orbit inside the light orbit", () => {
+    expect(sphericalVelocity(0, [2.5, 0, 0], [0, 1, 0])).toBeNull();
+    expect(sphericalVelocity(0, [3.5, 0, 0], [0, 1, 0])).not.toBeNull();
+    // With spin the light orbit is closer in going with the spin than against it.
+    expect(sphericalVelocity(0.9, [2.5, 0, 0], [0, 1, 0])).not.toBeNull();
+    expect(sphericalVelocity(0.9, [2.5, 0, 0], [0, -1, 0])).toBeNull();
   });
 
   it("the tetrad is orthonormal", () => {

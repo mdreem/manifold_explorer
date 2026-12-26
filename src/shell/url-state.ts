@@ -15,8 +15,8 @@ export function decodeKnobs(params: URLSearchParams, defs: readonly KnobDef[]): 
     if (raw === null) continue;
     switch (d.kind) {
       case "number": {
-        const v = Number(raw);
-        if (Number.isFinite(v)) values[d.key] = Math.min(d.max, Math.max(d.min, v));
+        const v = parseNumber(raw);
+        if (v !== undefined) values[d.key] = Math.min(d.max, Math.max(d.min, v));
         break;
       }
       case "boolean":
@@ -31,6 +31,17 @@ export function decodeKnobs(params: URLSearchParams, defs: readonly KnobDef[]): 
     }
   }
   return values;
+}
+
+/**
+ * A decimal number as a link writes it (`String(number)`: 12, -0.5, 1e-7), or undefined. Stricter
+ * than Number(), which reads "" and " " as 0 and takes hexadecimal: an empty `rho=` is a missing
+ * value, not zero.
+ */
+export function parseNumber(raw: string): number | undefined {
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(raw)) return undefined;
+  const v = Number(raw);
+  return Number.isFinite(v) ? v : undefined;
 }
 
 /**
@@ -63,8 +74,8 @@ export function encodeNumbers(xs: ArrayLike<number>): string {
 
 /** The inverse of encodeNumbers; undefined unless there are exactly `n` finite numbers. */
 export function decodeNumbers(s: string, n: number): number[] | undefined {
-  const xs = s.split(/[_,]/).map(Number);
-  return xs.length === n && xs.every(Number.isFinite) ? xs : undefined;
+  const xs = s.split(/[_,]/).map(parseNumber);
+  return xs.length === n && xs.every((x) => x !== undefined) ? xs : undefined;
 }
 
 /**

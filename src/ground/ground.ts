@@ -92,7 +92,9 @@ export function stepCrowd<P extends { h: number }>(
   const personal = p.personal / p.R;
   const contact = 0.6 * personal;
   for (const a of agents) {
-    a.turnRate += (rnd() - 0.5) * 3 * h - a.turnRate * 0.5 * h;
+    // A random kick grows with √h, not h: then the wander is the same however a second is cut
+    // into steps (a Wiener increment; the factor keeps what a step of 1/60 s gave).
+    a.turnRate += (rnd() - 0.5) * 3 * Math.sqrt(h / 60) - a.turnRate * 0.5 * h;
     a.turnRate = Math.max(-1, Math.min(1, a.turnRate));
     let steer = a.turnRate;
     const others = [...agents.map((b) => (b === a ? null : b.pose)), ...avoid];

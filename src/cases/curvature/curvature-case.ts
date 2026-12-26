@@ -11,6 +11,8 @@ import {
   rotationTowards,
   spaceOfCurvature,
   translationTo,
+  FLAT,
+  parseFrame,
 } from "../../math/space";
 import { vec4 } from "../../math/vec4";
 import { MeshBuilder, type MeshData, ball, geodesicTube } from "../../render/curved/mesh-data";
@@ -29,11 +31,14 @@ import type {
   RenderTarget,
   SpeedReadout,
 } from "../../shell/case";
-import { FixedStep } from "../../shell/fixed-step";
+import { substeps } from "../../shell/substeps";
 import type { InputFrame } from "../../shell/input";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { applyLook } from "../s3-flight/flight-step";
 import { MATERIAL_EMISSIVE, MATERIAL_LIT } from "../s3-flight/scenes";
+
+/** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
+const SIM_STEP = 1 / 120;
 
 /** Curvature radius (m) at the ends of the dial, |κ| = 1. */
 const RADIUS_AT_ONE = 4;
@@ -330,7 +335,6 @@ export class CurvatureCase implements Case {
   private pos: [number, number, number] = [0, 0, 0];
   private rot: Mat4 = identity();
   private velocity = [0, 0, 0];
-  private readonly sim = new FixedStep(1 / 120);
   private time = 0;
   private readonly reached: string[] = [];
   private seenEnds = { neg: false, pos: false };
@@ -394,7 +398,7 @@ export class CurvatureCase implements Case {
     let f = applyLook(this.frameIn(s) as S3.S3Isometry, input.look) as Mat4;
     const target = flyTarget(input, k.speed as number);
     const u = s.unit;
-    this.sim.advance(dt, (h) => {
+    substeps(dt, SIM_STEP, (h) => {
       easeVelocity(this.velocity, target, h);
       const [vr, vu, vf] = this.velocity;
       if (vr || vu || vf)
@@ -451,8 +455,8 @@ export class CurvatureCase implements Case {
     rot.set(m.slice(3, 6), 4);
     rot.set(m.slice(6, 9), 8);
     // A rotation: orthonormal columns.
-    const f = spaceOfCurvature(0).space.reorthonormalize(rot);
-    if (!f.every(Number.isFinite)) return false;
+    const f = parseFrame(FLAT, rot);
+    if (!f) return false;
     this.pos = [x, y, z];
     this.rot = f;
     this.velocity = [0, 0, 0];

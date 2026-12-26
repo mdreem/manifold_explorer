@@ -51,7 +51,7 @@ the same thing.
 - **Daylight.** The sun at c is equally far from the whole wall. Its power is scaled by sin² ρ, so
   that the light stays the same when you move the slider.
 - **Crowd.** Walkers wander, keep clear of each other and of you, and push apart when they touch, in
-  fixed steps of 1/60 s.
+  steps of at most 1/60 s that cover each frame exactly.
 
 ## Flat ground in hyperbolic space
 

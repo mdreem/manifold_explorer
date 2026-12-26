@@ -1,6 +1,7 @@
 import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
 import { travelReadout } from "../speed-readout";
 import { flySpeedKnob, flyTarget } from "../../shell/motion";
+import { SPHERICAL, parseFrame } from "../../math/space";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Mat4, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
@@ -14,7 +15,7 @@ import type {
   SpeedReadout,
 } from "../../shell/case";
 import { drawFlightDiagram } from "./diagram";
-import { FixedStep } from "../../shell/fixed-step";
+import { substeps } from "../../shell/substeps";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import type { InputFrame } from "../../shell/input";
 import { sphere, ship } from "../../render/curved/mesh-data";
@@ -36,6 +37,9 @@ import {
   buildScene,
   hsv,
 } from "./scenes";
+
+/** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
+const SIM_STEP = 1 / 120;
 
 const TRAIL_CAPACITY = 4000;
 
@@ -251,7 +255,6 @@ export class S3FlightCase implements Case {
   private flown = 0;
   private wentFar = false;
   private readonly news: string[] = [];
-  private readonly sim = new FixedStep(1 / 120);
   private time = 0;
   private knobs_: KnobValues = {};
   private shipMesh?: GpuMesh;
@@ -347,7 +350,7 @@ export class S3FlightCase implements Case {
     // Rotation straight from this frame's input (mouse deltas are per frame, not per step).
     let f = applyLook(this.ship, input.look);
     const target = flyTarget(input, k.speed as number);
-    this.sim.advance(dt, (h) => {
+    substeps(dt, SIM_STEP, (h) => {
       f = flyStep(f, this.velocity, target, R, h);
       this.flown += Math.hypot(...this.velocity) * h;
     });
@@ -412,9 +415,9 @@ export class S3FlightCase implements Case {
   setPose(pose: string): boolean {
     const xs = decodeNumbers(pose, 16);
     if (!xs) return false;
-    const ship = S3.reorthonormalize(Float64Array.from(xs));
-    if (!ship.every(Number.isFinite)) return false;
-    this.ship = ship;
+    const ship = parseFrame(SPHERICAL, xs);
+    if (!ship) return false;
+    this.ship = ship as S3.S3Isometry;
     this.velocity = [0, 0, 0];
     return true;
   }

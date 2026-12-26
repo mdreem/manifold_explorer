@@ -27,7 +27,7 @@ import { type Mat4, column, determinant, identity, multiply, transformVec } from
 import * as S3 from "../../math/s3";
 import type { Vec4 } from "../../math/vec4";
 import { FLOATS_PER_VERTEX, type MeshData } from "../../render/curved/mesh-data";
-import type { Space } from "../../math/space";
+import { type Space, parseFrame } from "../../math/space";
 import {
   CurvedRenderer,
   type DrawItem,
@@ -44,9 +44,12 @@ import type {
   CaseContext,
   SpeedReadout,
 } from "../../shell/case";
-import { FixedStep } from "../../shell/fixed-step";
+import { substeps } from "../../shell/substeps";
 import type { InputFrame } from "../../shell/input";
 import { legend, title } from "../../render/diagram";
+
+/** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
+const SIM_STEP = 1 / 60;
 
 const EYE_HEIGHT = 1.6;
 /** Simple figures from this far on (m) are drawn with fewer triangles, in cells this large (m). */
@@ -293,7 +296,7 @@ export abstract class GroundWalkCase implements Case {
     let f = applyLook(this.flightFrame as S3.S3Isometry, input.look) as Mat4;
     const target = flyTarget(input, k.flySpeed as number);
     let landed: { frame: Mat4; h: number } | undefined;
-    this.sim.advance(dt, (h) => {
+    substeps(dt, SIM_STEP, (h) => {
       if (landed) return;
       easeVelocity(this.flightVel, target, h);
       const [vr, vu, vf] = this.flightVel;
@@ -333,7 +336,6 @@ export abstract class GroundWalkCase implements Case {
   private key = "";
   private pieces: PieceDraw[] = [];
   private props: PropDraw[] = [];
-  private readonly sim = new FixedStep(1 / 60);
   private readonly rnd = seeded(42);
   private agents: Walker<FramePose>[] = [];
   private player: FramePose = { frame: identity(), h: 0 };
@@ -444,8 +446,8 @@ export abstract class GroundWalkCase implements Case {
     const all = decodeNumbers(pose, 19);
     if (!all || !this.ground || !this.world) return false;
     if (all[0] === 1) {
-      const f = this.world.surface.space.reorthonormalize(Float64Array.from(all.slice(1, 17)));
-      if (!f.every(Number.isFinite)) return false;
+      const f = parseFrame(this.world.surface.space, all.slice(1, 17));
+      if (!f) return false;
       this.flightFrame = f;
       this.flightVel = [0, 0, 0];
       this.flying = true;
@@ -454,8 +456,8 @@ export abstract class GroundWalkCase implements Case {
     }
     this.flying = false;
     const xs = all.slice(1);
-    const frame = this.world.surface.space.reorthonormalize(Float64Array.from(xs.slice(0, 16)));
-    if (!frame.every(Number.isFinite)) return false;
+    const frame = parseFrame(this.world.surface.space, xs.slice(0, 16));
+    if (!frame) return false;
     // Walking poses stand on or above the floor.
     const player = this.ground.fromBody(
       this.ground.bodyFrame({ frame, h: Math.max(0, xs[16]) / this.world.unit }),
@@ -523,7 +525,7 @@ export abstract class GroundWalkCase implements Case {
     const [mr, mu, mf] = input.move;
     if (mu > 0 && this.heightM <= 0 && g > 0) this.vh = JUMP_SPEED;
     if (mu > 0 && g === 0) this.vh = Math.min(this.vh + 4 * dt, 3);
-    this.sim.advance(dt, (h) => {
+    substeps(dt, SIM_STEP, (h) => {
       ground.walk(this.player, (mf * speed * h) / R, (mr * speed * h) / R);
       const before = this.heightM;
       this.heightM += this.vh * h;

@@ -109,7 +109,7 @@ export interface CaseCore {
    */
   controls(): ControlSet;
   init(ctx: CaseContext): void | Promise<void>;
-  /** `dt` is the real frame time in seconds; cases run their own fixed-step simulation. */
+  /** `dt` is the real frame time in seconds; cases advance by it with `substeps`. */
   update(dt: number, input: InputFrame, knobs: KnobValues): void;
   render(encoder: GPUCommandEncoder, target: RenderTarget): void;
   /** A button knob was pressed. */

@@ -41,7 +41,7 @@ import type {
 } from "../../shell/case";
 import { type About, type ControlSet, FLY_LINES } from "../../shell/controls";
 import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
-import { substeps } from "../../shell/fixed-step";
+import { substeps } from "../../shell/substeps";
 import type { InputFrame } from "../../shell/input";
 import { easeVelocity } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
