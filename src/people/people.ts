@@ -1,5 +1,6 @@
 import type { CurvedRenderer, PassDrawer } from "../render/curved/renderer";
 import type { Gpu, KnobDef } from "../shell/case";
+import { type Lease, share } from "../shell/shared";
 import {
   type ClipPose,
   FLOATS_PER_BONE,
@@ -7,6 +8,7 @@ import {
   type LevelOfDetail,
   SKINNED_VERTEX_BYTES,
   type SkinnedData,
+  SkinnedFigure,
   type SkinnedMesh,
   SkinnedPipeline,
   type Viewpoint,
@@ -135,59 +137,64 @@ export function eyePosition(
   return [row(0), row(4), row(8)];
 }
 
+/** A person as they are in every world. */
 interface Person {
   readonly info: PersonInfo;
   readonly data: Omit<SkinnedData, "atlas">;
+  readonly figure: SkinnedFigure;
+}
+
+/** Loads everyone, or no one if this is `cancelled` before they are uploaded. */
+async function loadPersons(
+  gpu: Gpu,
+  cancelled: () => boolean,
+): Promise<readonly Person[] | undefined> {
+  const get = async (name: string): Promise<Response> => {
+    const r = await fetch(FOLDER + name);
+    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+    return r;
+  };
+  const infos = (await (await get("people.json")).json()) as PersonInfo[];
+  const loaded = await Promise.all(
+    infos.map(async (info) => {
+      const [file, image] = await Promise.all([
+        get(`${info.id}.bin`).then((r) => r.arrayBuffer()),
+        get(`${info.id}.webp`).then((r) => r.blob()),
+      ]);
+      const atlas = await createImageBitmap(image, { premultiplyAlpha: "none" });
+      const data = withCoarser(parsePerson(info, file), FAR_CELL);
+      return { info, data, mips: await mipChain(atlas) };
+    }),
+  );
+  const persons = cancelled()
+    ? undefined
+    : loaded.map(({ info, data, mips }) => ({
+        info,
+        data,
+        figure: new SkinnedFigure(gpu, data, mips),
+      }));
+  for (const p of loaded) for (const m of p.mips) m.close();
+  return persons;
+}
+
+interface Actor extends Person {
   readonly mesh: SkinnedMesh;
 }
 
 /**
- * The people on the GPU: the player's avatar, whom nobody in the crowd looks like, and the
+ * The people of one world: the player's avatar, whom nobody in the crowd looks like, and the
  * others, of whom person i of a crowd is always the same one.
  */
 export class People {
-  private constructor(
-    private readonly player: Person,
-    private readonly others: readonly Person[],
-  ) {}
+  private readonly player: Actor;
+  private readonly others: readonly Actor[];
 
-  /** Loads everyone; `cancelled` is asked before anything is uploaded. */
-  static async load(
-    pipeline: SkinnedPipeline,
-    cancelled: () => boolean,
-  ): Promise<People | undefined> {
-    const get = async (name: string): Promise<Response> => {
-      const r = await fetch(FOLDER + name);
-      if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-      return r;
-    };
-    const infos = (await (await get("people.json")).json()) as PersonInfo[];
-    const loaded = await Promise.all(
-      infos.map(async (info) => {
-        const [file, image] = await Promise.all([
-          get(`${info.id}.bin`).then((r) => r.arrayBuffer()),
-          get(`${info.id}.webp`).then((r) => r.blob()),
-        ]);
-        const atlas = await createImageBitmap(image, { premultiplyAlpha: "none" });
-        const data = withCoarser(parsePerson(info, file), FAR_CELL);
-        return { info, data: { ...data, atlas }, mips: await mipChain(atlas) };
-      }),
-    );
-    const people = cancelled()
-      ? []
-      : loaded.map(({ info, data, mips }) => ({
-          info,
-          data,
-          mesh: pipeline.createMesh(data, mips),
-        }));
-    for (const p of loaded) for (const m of p.mips) m.close();
-    if (cancelled()) return undefined;
-    const player = people.find((p) => p.info.player);
+  constructor(pipeline: SkinnedPipeline, persons: readonly Person[]) {
+    const actors = persons.map((p) => ({ ...p, mesh: pipeline.createMesh(p.figure) }));
+    const player = actors.find((p) => p.info.player);
     if (!player) throw new Error("people.json has no avatar for the player");
-    return new People(
-      player,
-      people.filter((p) => p !== player),
-    );
+    this.player = player;
+    this.others = actors.filter((p) => p !== player);
   }
 
   /** Sets who is drawn this frame, as seen `from` the camera. */
@@ -251,15 +258,23 @@ export function easeWalk(walk: number, target: number, h: number): number {
  */
 export class PeopleLoader {
   private readonly pipeline: SkinnedPipeline;
+  private readonly persons: Lease<readonly Person[]>;
   private people?: People;
   private disposed = false;
 
   constructor(gpu: Gpu, renderer: CurvedRenderer) {
     this.pipeline = new SkinnedPipeline(gpu, renderer);
-    People.load(this.pipeline, () => this.disposed).then(
-      (people) => (this.people = people),
-      (e: unknown) => console.error("Could not load the realistic people", e),
+    this.persons = share<readonly Person[]>(
+      gpu.device,
+      "people",
+      (cancelled) => loadPersons(gpu, cancelled),
+      (persons) => persons.forEach((p) => p.figure.dispose()),
     );
+    this.persons.ready
+      .then((persons) => {
+        if (persons && !this.disposed) this.people = new People(this.pipeline, persons);
+      })
+      .catch((e: unknown) => console.error("Could not load the realistic people", e));
   }
 
   /** The people, if the knob asks for them and they have loaded. */
@@ -275,5 +290,6 @@ export class PeopleLoader {
   dispose(): void {
     this.disposed = true;
     this.pipeline.dispose();
+    this.persons.release();
   }
 }

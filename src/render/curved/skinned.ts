@@ -234,57 +234,27 @@ export class SkinnedPipeline implements PassDrawer {
     });
   }
 
-  private buffer(data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags): GPUBuffer {
-    const b = this.gpu.device.createBuffer({
-      size: Math.ceil(data.byteLength / 4) * 4,
-      usage: usage | GPUBufferUsage.COPY_DST,
-    });
-    this.gpu.device.queue.writeBuffer(b, 0, data);
-    this.resources.push(b);
-    return b;
-  }
-
-  /** Uploads a figure. Call `mipChain` on its atlas first (it needs awaiting). */
-  createMesh(data: SkinnedData, mips: readonly ImageBitmap[]): SkinnedMesh {
+  /** Makes a figure to draw; the figure must outlive this pipeline. */
+  createMesh(figure: SkinnedFigure): SkinnedMesh {
     const device = this.gpu.device;
-    const texture = device.createTexture({
-      size: [data.atlas.width, data.atlas.height],
-      mipLevelCount: mips.length,
-      format: "rgba8unorm",
-      usage:
-        GPUTextureUsage.TEXTURE_BINDING |
-        GPUTextureUsage.COPY_DST |
-        GPUTextureUsage.RENDER_ATTACHMENT,
-    });
-    this.resources.push(texture);
-    mips.forEach((source, mipLevel) =>
-      device.queue.copyExternalImageToTexture({ source }, { texture, mipLevel }, [
-        source.width,
-        source.height,
-      ]),
-    );
-    const palette = this.buffer(data.palette, GPUBufferUsage.STORAGE);
-    const clip = this.buffer(
-      new Uint32Array([data.bones, data.walkFrames, data.idleFrames, 0]),
-      GPUBufferUsage.UNIFORM,
-    );
+    const { lods } = figure;
     const meshGroup = device.createBindGroup({
       layout: this.meshLayout,
       entries: [
-        { binding: 0, resource: { buffer: palette } },
-        { binding: 1, resource: { buffer: clip } },
-        { binding: 2, resource: texture.createView() },
+        { binding: 0, resource: { buffer: figure.palette } },
+        { binding: 1, resource: { buffer: figure.clip } },
+        { binding: 2, resource: figure.texture.createView() },
         { binding: 3, resource: this.sampler },
       ],
     });
-    const buffer = () => new FigureBuffer(device, this.figureLayout, data.lods.length);
+    const buffer = () => new FigureBuffer(device, this.figureLayout, lods.length);
     const [instances, casters] = [buffer(), buffer()];
     this.resources.push(instances, casters);
-    const casting = Math.min(CASTING_LEVEL, data.lods.length - 1);
+    const casting = Math.min(CASTING_LEVEL, lods.length - 1);
     const mesh = {
-      vertexBuffer: this.buffer(data.vertices, GPUBufferUsage.VERTEX),
-      indexBuffer: this.buffer(data.indices, GPUBufferUsage.INDEX),
-      lods: data.lods,
+      vertexBuffer: figure.vertexBuffer,
+      indexBuffer: figure.indexBuffer,
+      lods,
       meshGroup,
       figures: instances,
       casters,
@@ -334,6 +304,54 @@ export class SkinnedPipeline implements PassDrawer {
     for (const r of this.resources) r.destroy();
     this.resources.length = 0;
     this.meshes.length = 0;
+  }
+}
+
+/** A figure on the graphics card: what stays the same whichever world draws it. */
+export class SkinnedFigure {
+  readonly lods: readonly LevelOfDetail[];
+  readonly texture: GPUTexture;
+  readonly palette: GPUBuffer;
+  readonly clip: GPUBuffer;
+  readonly vertexBuffer: GPUBuffer;
+  readonly indexBuffer: GPUBuffer;
+
+  /** Call `mipChain` on the atlas first (it needs awaiting). */
+  constructor({ device }: Gpu, data: Omit<SkinnedData, "atlas">, mips: readonly ImageBitmap[]) {
+    this.lods = data.lods;
+    this.texture = device.createTexture({
+      size: [mips[0].width, mips[0].height],
+      mipLevelCount: mips.length,
+      format: "rgba8unorm",
+      usage:
+        GPUTextureUsage.TEXTURE_BINDING |
+        GPUTextureUsage.COPY_DST |
+        GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    mips.forEach((source, mipLevel) =>
+      device.queue.copyExternalImageToTexture({ source }, { texture: this.texture, mipLevel }, [
+        source.width,
+        source.height,
+      ]),
+    );
+    const buffer = (data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags): GPUBuffer => {
+      const size = Math.ceil(data.byteLength / 4) * 4;
+      const b = device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(b, 0, data);
+      return b;
+    };
+    this.palette = buffer(data.palette, GPUBufferUsage.STORAGE);
+    this.clip = buffer(
+      new Uint32Array([data.bones, data.walkFrames, data.idleFrames, 0]),
+      GPUBufferUsage.UNIFORM,
+    );
+    this.vertexBuffer = buffer(data.vertices, GPUBufferUsage.VERTEX);
+    this.indexBuffer = buffer(data.indices, GPUBufferUsage.INDEX);
+  }
+
+  dispose(): void {
+    const { texture, palette, clip, vertexBuffer, indexBuffer } = this;
+    for (const r of [texture, palette, clip, vertexBuffer, indexBuffer]) r.destroy();
   }
 }
 
