@@ -86,7 +86,9 @@ export async function onGpu(sim: BhSim, code: string): Promise<Float32Array> {
           0: await createBuffer(data, "uniform"),
           1: await table(blackbodyTable()),
           2: await table(discTemperatures(sim.k)),
-          3: await table(a > 0 ? jetTable(a, sim.k.jetGamma) : new Float32Array(24)),
+          3: await table(
+            a > 0 ? jetTable(a, sim.k.jetGamma, Number(sim.k.jetReach)) : new Float32Array(24),
+          ),
           4: await table(flowTable(a, sim.k.flowT * 1e9, flowOf(sim.k))),
           5: await table(synchrotronTable()),
           6: await table(knotTable()),

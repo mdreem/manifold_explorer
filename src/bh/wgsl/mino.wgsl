@@ -7,11 +7,10 @@
 const MINO_HA: f32 = 0.3;
 const MINO_HR: f32 = 0.5;
 const MINO_RMIN: f32 = 0.05;
-// With jets: down to here, as they reach far out. A step is looked at in JET_LOOKS parts, and one that
+// With jets a step is looked at in JET_LOOKS parts, and one that
 // comes within JET_NEAR of the wall (as a share of its radius) is cut into JET_PIECES.
-const MINO_RMIN_JETS: f32 = 0.015;
 const JET_LOOKS: i32 = 3;
-const JET_PIECES: i32 = 4;
+const JET_PIECES: i32 = 6;
 const JET_NEAR: f32 = 0.6;
 // Places per step at which the thick flow's light is taken.
 const FLOW_PIECES: i32 = 3;
@@ -197,8 +196,10 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
       || s.rho.x * rh * 1.01 > 1.0) {
       return lit(vec3f(0.0));
     }
-    let h = min(MINO_HA / max(omega, abs(d1.psi)),
-      MINO_HR * max(s.rho.x, select(MINO_RMIN, MINO_RMIN_JETS, GLOWING)) / max(abs(s.rho.y), 1e-12));
+    // Far out a jet is narrow: smaller steps the closer to the axis, down to the jet's width.
+    let turn = select(1.0, min(max(length(s.m.xy), wall_sine(s.rho.x)) / MINO_HA, 1.0), JETS);
+    let h = min(MINO_HA / max(omega / turn, abs(d1.psi)),
+      MINO_HR * max(s.rho.x, select(MINO_RMIN, P.jet_grid.z, GLOWING)) / max(abs(s.rho.y), 1e-12));
     let k2 = mino_deriv(c, mino_add(s, 0.5 * h, d1));
     let k3 = mino_deriv(c, mino_add(s, 0.5 * h, k2));
     let k4 = mino_deriv(c, mino_add(s, h, k3));

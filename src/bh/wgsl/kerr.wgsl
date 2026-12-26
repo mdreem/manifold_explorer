@@ -25,7 +25,7 @@ struct Params {
   effects: vec4f, // 1 with, 0 without: the bending of light, the change in brightness with g
   jet: vec4f,    // colour times brightness of the jets' light; rows in the table `jet_wall`
   jet_law: vec4f,  // half thickness of the sheath, −(slope of the spectrum), the electrons' η
-  jet_grid: vec4f, // table: ln r of the first row, rows per ln r
+  jet_grid: vec4f, // table: ln r of the first row, rows per ln r; 1/r down to which steps get longer
   plunge: vec4f, // the ISCO's radius, energy and angular momentum: the gas inside it keeps those
   flow: vec4f,   // the thick flow: brightness (0: none); then as jet_grid; rows in the table
   // Knots in the jets: what they add, as a multiple of the brightness (0: none), time between two,

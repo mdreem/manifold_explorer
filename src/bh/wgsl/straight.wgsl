@@ -26,8 +26,8 @@ fn straight_glow(x: vec3f, d: vec3f, pt: f32, end: f32, a: f32) {
   var here = passing(x, d, pt, a);
   var q0 = jet_point(x, here.p, a);
   q0.t = -ks_ahead(1.0 / q0.rho, a);
-  for (var i = 0; i < 200 && t < end; i++) {
-    let step = min(0.06 / q0.rho, end - t);
+  for (var i = 0; i < 400 && t < end; i++) {
+    let step = min(min(0.06, 0.3 * wall_sine(q0.rho)) / q0.rho, end - t);
     let x1 = x + (t + step) * d;
     let next = passing(x1, d, pt, a);
     var q1 = jet_point(x1, next.p, a);
@@ -36,7 +36,7 @@ fn straight_glow(x: vec3f, d: vec3f, pt: f32, end: f32, a: f32) {
     q1.t = ray_time - ks_ahead(r, a);
     let sigma = r * r + a * a * q1.c * q1.c;
     glow_piece(q0, q1, step * next.per_length / sigma, pt, x1.x * next.p.z - x1.y * next.p.y);
-    if (r > 500.0 && dot(x1, d) > 0.0) {
+    if (r * P.jet_grid.z > 7.5 && dot(x1, d) > 0.0) {
       return;
     }
     t += step;

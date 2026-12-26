@@ -136,10 +136,10 @@ export class BhView implements View<BhSim> {
       queue.writeBuffer(disc, 0, discTemperatures(sim.k));
     }
     const withJets = jetsOn(sim.k);
-    const jetKey = `${sim.k.spin}|${sim.k.jetGamma}`;
+    const jetKey = [sim.k.spin, sim.k.jetGamma, sim.k.jetReach].join("|");
     if (withJets && jetKey !== this.jets) {
       this.jets = jetKey;
-      queue.writeBuffer(wall, 0, jetTable(spinOf(sim.k), sim.k.jetGamma));
+      queue.writeBuffer(wall, 0, jetTable(spinOf(sim.k), sim.k.jetGamma, Number(sim.k.jetReach)));
     }
     const withFlow = flowOn(sim.k);
     const flowKey = [sim.k.spin, sim.k.flowT, sim.k.flowInfall, sim.k.flowHeight].join("|");

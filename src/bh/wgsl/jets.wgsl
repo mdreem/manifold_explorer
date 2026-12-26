@@ -21,12 +21,24 @@ struct JetPoint {
 
 // y: how far outside the wall, as a share of its radius. x^(−p/2) from square roots, for p = 3/4.
 fn wall_offset(rho: f32, c: f32, s2: f32) -> f32 {
-  let q = inverseSqrt(sqrt(max(rho * P.body.x, 1e-5)));
+  let q = inverseSqrt(sqrt(max(rho * P.body.x, 1e-7)));
   return q * sqrt(q * s2 / (1.0 + abs(c))) - 1.0;
 }
 
+// Roughly the sine of the wall's angle from the axis at 1/r = rho.
+fn wall_sine(rho: f32) -> f32 {
+  let open = min(sqrt(sqrt(pow(max(rho * P.body.x, 0.0), 3.0))), 1.0);
+  return sqrt(open * (2.0 - open));
+}
+
+// The logarithm of cosh x, less |x| to keep digits.
+fn log_cosh(x: f32) -> f32 {
+  return log(0.5 + 0.5 * exp(-2.0 * abs(x)));
+}
+
 // The mean brightness across the sheath on a piece of a ray where y goes evenly from y0 to y1, and
-// how far along (0 to 1) it comes nearest to the wall.
+// how far along (0 to 1) the middle of that light is. Far out a ray may follow the wall for long
+// while the jet's light changes, so that taking it anywhere else would show.
 fn sheath(y0: f32, y1: f32) -> vec2f {
   let width = P.jet_law.x;
   if (min(y0, y1) > 5.0 * width || max(y0, y1) < -5.0 * width) {
@@ -37,7 +49,16 @@ fn sheath(y0: f32, y1: f32) -> vec2f {
     let v = tanh(0.5 * (y0 + y1) / width);
     return vec2f(1.0 - v * v, 0.5);
   }
-  return vec2f(width * (tanh(y1 / width) - tanh(y0 / width)) / dy, clamp(-y0 / dy, 0.0, 1.0));
+  let a = y0 / width;
+  let b = y1 / width;
+  let sum = tanh(b) - tanh(a);
+  var middle = 0.5;
+  if (abs(b - a) > 0.2) {
+    // ∫ y sech² y dy = y tanh y − ln cosh y, whose |y| cancel.
+    let first = b * tanh(b) - abs(b) - log_cosh(b) - (a * tanh(a) - abs(a) - log_cosh(a));
+    middle = clamp((first / sum - a) / (b - a), 0.0, 1.0);
+  }
+  return vec2f(sum / (b - a), middle);
 }
 
 // Light that the middle of the sheath adds at q per Mino time, to a ray with these k_t and k_φ.
