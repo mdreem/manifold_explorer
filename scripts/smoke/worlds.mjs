@@ -24,9 +24,9 @@ async function worldIds() {
 }
 
 /**
- * Runs in the page: makes frames wait until `drawFrames` is called, and reads the picture from the
- * texture that was drawn. Reading the canvas would need a browser that can also show it, which one
- * without a real graphics card often can not.
+ * Runs in the page: makes frames wait until `drawFrames` is called, and has the worlds draw into a
+ * texture of our own instead of the canvas. To show a canvas, a browser has to share textures
+ * between its processes, and without a real graphics card that can crash its graphics process.
  */
 function takeOverFrames() {
   let waiting = [];
@@ -34,19 +34,21 @@ function takeOverFrames() {
   window.requestAnimationFrame = (f) => waiting.push(f);
 
   let device;
+  let format;
   let texture;
   const context = GPUCanvasContext.prototype;
-  const { configure, getCurrentTexture } = context;
-  context.configure = function (c) {
-    device = c.device;
-    const usage = (c.usage ?? GPUTextureUsage.RENDER_ATTACHMENT) | GPUTextureUsage.COPY_SRC;
-    configure.call(this, { ...c, usage });
-  };
+  context.configure = (c) => ({ device, format } = c);
   context.getCurrentTexture = function () {
-    return (texture = getCurrentTexture.call(this));
+    const { width, height } = this.canvas;
+    if (texture?.width !== width || texture.height !== height) {
+      const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC;
+      texture?.destroy();
+      texture = device.createTexture({ size: [width, height], format, usage });
+    }
+    return texture;
   };
 
-  /** Copies the picture; to be called before the browser takes the frame. */
+  /** Copies the picture. */
   const copy = () => {
     const { width, height } = texture;
     const bytesPerRow = 256 * Math.ceil((4 * width) / 256);
@@ -72,33 +74,31 @@ function takeOverFrames() {
   };
 
   window.drawFrames = async (n, seconds) => {
-    let picture;
     for (let i = 0; i < n; i++) {
       now += 1000 * seconds;
-      texture = undefined;
       const due = waiting;
       waiting = [];
       for (const f of due) f(now);
-      if (texture) picture = copy();
       await new Promise((done) => setTimeout(done));
-      if (i < n - 1) picture?.buffer.destroy();
     }
-    return picture ? read(picture) : [];
+    return texture ? read(copy()) : [];
   };
 }
 
 /** Mean difference of two pictures, 0 to 255. */
 const difference = (a, b) => a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0) / a.length;
-const colours = (p) =>
-  new Set(p.map((x, i) => (i % 4 ? 0 : (x << 16) | (p[i + 1] << 8) | p[i + 2])));
+/** How many different colours a picture has. */
+const colours = (p) => {
+  const seen = new Set();
+  for (let i = 0; i < p.length; i += 3) seen.add((p[i] << 16) | (p[i + 1] << 8) | p[i + 2]);
+  return seen.size;
+};
 
 async function check(browser, url, id) {
   const problems = [];
   const warnings = [];
   const page = await browser.newPage({ viewport: SIZE });
   page.on("console", (m) => {
-    // The site has no icon, which browsers look for by themselves.
-    if (m.location().url.endsWith("/favicon.ico")) return;
     if (m.type() === "error") problems.push(`console: ${m.text()}`);
     if (m.type() === "warning") warnings.push(`warning: ${m.text()}`);
   });
@@ -149,9 +149,6 @@ const queue = wanted.length > 0 ? wanted : [...all];
 
 const server = await preview({ preview: { port: 0 }, logLevel: "error" });
 const browser = await chromium.launch({
-  // The whole browser: the smaller one that Playwright takes for headless runs loses its
-  // graphics process as soon as a page draws with WebGPU.
-  channel: "chromium",
   args: [
     "--enable-unsafe-webgpu",
     "--enable-features=Vulkan",
