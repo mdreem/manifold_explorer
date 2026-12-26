@@ -171,11 +171,12 @@ src/ground/         walking on a ground in any space: you and the crowd, the Gro
 src/relativity/     special relativity for the city: spectra of shifted light, motion in the rest
                     frame, adding velocities, and their WGSL
 src/city/           the city: plan of the blocks, buildings, streets, vehicles, traffic, lights
-src/cases/<name>/   one folder per case: its own simulation, camera, scenes and knobs
+src/cases/<name>/   one folder per case: its knobs, its simulation and its view, kept apart
 ```
 
-Each case implements `knobs`, `about`, `controls()`, `init(gpu)`, `update(dt, input, knobs)`,
-`render(encoder, target)` and `dispose()`, and optionally `diagram`, `status`, `speed`, `events` and
+`splitWorld` joins a simulation and a view to a case, see
+[Two parts of a world](docs/architecture.md#two-parts-of-a-world). Each case implements `knobs`,
+`about`, `controls()`, `init(ctx)`, `update(dt, input, knobs)`, `render(encoder, target)` and `dispose()`, and optionally `diagram`, `status`, `speed`, `events` and
 `getPose`/`setPose`. Cases are loaded on first use (one chunk each). Rendering is shared only
 where sharing costs nothing at runtime; interaction (bindings, legend, flight controller) is
 shared everywhere, so every world handles the same way.
