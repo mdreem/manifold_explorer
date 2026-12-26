@@ -13,7 +13,8 @@ const SUNLIGHT = 3.2;
 // Longitude of the middle of the face towards the throat, as a fraction of a turn from the
 // maps' left edge.
 const FACE_LONGITUDE = 0.56;
-// Optical depth of the air straight up, in red, green and blue (Rayleigh scattering).
+// Optical depth of the air straight up, in red, green and blue (Rayleigh scattering):
+// the Earth's, 8 km of 5.8, 13.5 and 33.1 per 1000 km (Bruneton & Neyret 2008).
 const AIR_DEPTH = vec3f(0.046, 0.108, 0.265);
 // The height over which it thins by e. Three times the Earth's, so that a small planet shows it.
 const AIR_SCALE = 0.004;

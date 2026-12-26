@@ -11,6 +11,7 @@ import {
   UNIFORMS,
   discRadii,
   discTemperatures,
+  flowOf,
   flowOn,
   jetsOn,
   thinDiscOn,
@@ -136,10 +137,10 @@ export class BhView implements View<BhSim> {
       queue.writeBuffer(wall, 0, jetTable(spinOf(sim.k), sim.k.jetGamma));
     }
     const withFlow = flowOn(sim.k);
-    const flowKey = `${sim.k.spin}|${sim.k.flowT}`;
+    const flowKey = [sim.k.spin, sim.k.flowT, sim.k.flowInfall, sim.k.flowHeight].join("|");
     if (withFlow && flowKey !== this.flow) {
       this.flow = flowKey;
-      queue.writeBuffer(gas, 0, flowTable(spinOf(sim.k), sim.k.flowT * 1e9));
+      queue.writeBuffer(gas, 0, flowTable(spinOf(sim.k), sim.k.flowT * 1e9, flowOf(sim.k)));
     }
     writeUniforms(this.data, sim, target.width, target.height);
     queue.writeBuffer(uniforms, 0, this.data);

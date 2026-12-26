@@ -8,6 +8,7 @@ import {
   metric,
   observerSpeed,
   rk4,
+  sameVelocity,
   shipTetrad,
   sphericalVelocity,
   staticVelocity,
@@ -138,11 +139,8 @@ export class BhSim implements Simulation<BhKnobs> {
     const a = spinOf(this.k);
     const r = field(a, xs[1], xs[2], xs[3]).r;
     const letGo = xs[17] === 1;
-    const lowest =
-      this.k.body === "star"
-        ? this.k.starRadius * 1.05
-        : Math.max(this.innerLimit(), letGo ? 0 : horizon(a) * 1.05);
-    if (!(r > lowest)) return false;
+    const hovering = this.k.body !== "star" && !letGo;
+    if (!(r > Math.max(this.lowest(), hovering ? horizon(a) * 1.05 : 0))) return false;
     // Links are rounded, and older ones may carry a drifted 4-velocity.
     this._state = unitMomentum(a, Float64Array.from(xs.slice(0, 8)));
     this.axes = axes;
@@ -160,8 +158,8 @@ export class BhSim implements Simulation<BhKnobs> {
     const before = this.k;
     this.k = k;
     if (k.motion !== before.motion) this.letGo = false;
-    // The same momentum means another velocity round another hole.
-    if (k.spin !== before.spin || k.body !== before.body) this.reset();
+    if (k.spin !== before.spin || k.body !== before.body || k.starRadius !== before.starRadius)
+      this.recentre(spinOf(before));
     this._time += dt;
     this.leaveTrail(dt);
     this.axes = lookAxes(this.axes, input.look);
@@ -256,6 +254,47 @@ export class BhSim implements Simulation<BhKnobs> {
     this._state = Float64Array.of(0, ...pos, ...p);
   }
 
+  /**
+   * The centre changed under the ship. It stays where it is and looks where it looked. The old
+   * momentum would mean another velocity here, so a hovering ship is put to rest anew and a falling
+   * one gets the momentum of the velocity that it had.
+   */
+  private recentre(from: number): void {
+    const pos = this.position();
+    if (!this.falling) {
+      const higher = this.lift(pos);
+      if (higher) this.hoverAt(higher);
+      else this.reset();
+    } else if (this.whereabouts().r > this.lowest()) {
+      const u = velocity(from, this._state);
+      this.setVelocity(pos, sameVelocity(from, spinOf(this.k), pos, u));
+    } else {
+      this.news.push("The ship can't be where it was round this centre. Back to the start.");
+      this.reset();
+    }
+  }
+
+  /** The ship can be further out than this: what is below is the star or the inner horizon. */
+  private lowest(): number {
+    return this.k.body === "star" ? this.k.starRadius * 1.05 : this.innerLimit();
+  }
+
+  /** The place itself if a ship can hover there, else the next one straight above it. */
+  private lift(pos: Vec3): Vec3 | undefined {
+    for (let s = 1; s < 100; s *= 1.01) {
+      const higher = pos.map((x) => x * s) as Vec3;
+      if (this.canHover(higher)) return higher;
+    }
+  }
+
+  /** A static observer exists only outside the ergosphere (f < 1); this keeps a margin. */
+  private canHover(pos: Vec3): boolean {
+    const a = spinOf(this.k);
+    const surface = this.k.body === "star" ? this.k.starRadius : horizon(a);
+    const { f, r } = field(a, ...pos);
+    return f < 0.92 && r > surface * 1.05;
+  }
+
   private hoverAt(pos: Vec3): void {
     this.setVelocity(pos, staticVelocity(spinOf(this.k), ...pos));
   }
@@ -338,14 +377,9 @@ export class BhSim implements Simulation<BhKnobs> {
     const here = this.position();
     const way = inAxes(this.axes, input.move);
     const to = here.map((x, i) => x + speed * dt * way[i]) as Vec3;
-    // A static observer exists only outside the ergosphere (f < 1); keep a margin, and past it
-    // let go.
-    const a = spinOf(this.k);
-    const star = this.k.body === "star";
-    const surface = star ? this.k.starRadius : horizon(a);
-    const there = field(a, ...to);
-    if (there.f < 0.92 && there.r > surface * 1.05) this.hoverAt(to);
-    else if (!star) {
+    if (this.canHover(to)) this.hoverAt(to);
+    // Past the margin the rocket lets go. A star just stops the ship.
+    else if (this.k.body !== "star") {
       this.hoverAt(here);
       this.letGo = true;
       this.news.push(

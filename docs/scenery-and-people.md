@@ -62,4 +62,4 @@ of walking stays exact.
 ## Sources
 
 [Runions et al. 2007](sources.md#runions2007), [Shinozaki et al. 1964](sources.md#shinozaki1964),
-[Cook et al. 2007](sources.md#cook2007), and the [assets](sources.md#assets).
+[Cook et al. 2007](sources.md#cook2007), [Müller et al. 2006](sources.md#muller2006) (houses), and the [assets](sources.md#assets).

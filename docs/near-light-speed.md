@@ -123,5 +123,7 @@ ray tracers start from the moving frame.
 [Penrose 1959](sources.md#penrose1959) and [Terrell 1959](sources.md#terrell1959) (looks turned),
 [Weiskopf 2001](sources.md#weiskopf2001) (the factor D⁵, why ordinary shadow methods fail),
 [ASTM G173-03](sources.md#sunlight), [Wyman et al. 2013](sources.md#wyman2013) (colour),
-[Downs et al. 2001](sources.md#downs2001) (occlusion horizon). The reflectances have **no** single source:
+[Downs et al. 2001](sources.md#downs2001) (occlusion horizon), [Williams 1978](sources.md#williams1978) and
+[Reeves et al. 1987](sources.md#reeves1987) (shadow maps), [Wonka et al. 2003](sources.md#wonka2003) (buildings),
+[Teschner et al. 2003](sources.md#teschner2003) (seeds of the city's places). The reflectances have **no** single source:
 see [Estimated numbers](sources.md#estimated-numbers).

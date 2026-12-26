@@ -1,7 +1,7 @@
 // Ray marching in Nil or Sol (src/thurston/geometry.ts). Each pixel's ray follows the geodesic
 // flow with RK4 in coordinates (position) and frame components (direction), steps by a
 // fraction of the scene's distance bound, and is teleported back into the fundamental box by a
-// lattice translation when it leaves, which changes only its position.
+// lattice translation when it leaves, which changes only its position (Coulon et al. 2020).
 
 struct Params {
   pos: vec4f,    // camera position x, y, z; geometry (0 Nil, 1 Sol)
@@ -21,6 +21,7 @@ struct Params {
 @group(0) @binding(1) var<storage, read> blackbody: array<vec4f>;
 
 #include "render/light"
+#include "render/hash"
 
 struct VsOut {
   @builtin(position) clip: vec4f,
@@ -129,12 +130,6 @@ fn normal(p: vec3f) -> vec3f {
     n = vec3f(exp(-p.z) * g.x, exp(p.z) * g.y, g.z);
   }
   return normalize(n);
-}
-
-fn hash3(p: vec3f) -> vec3f {
-  var q = fract(p * vec3f(0.1031, 0.1030, 0.0973));
-  q += dot(q, q.yxz + 33.33);
-  return fract((q.xxy + q.yxx) * q.zyx);
 }
 
 fn shade(c: vec3f) -> vec4f {

@@ -13,7 +13,7 @@ import { circularVelocity, field, horizon, isco, rk4, type State } from "../../b
 import { discHeat, plungeVelocity } from "../../bh/plunge";
 import { hasGpu } from "../../testing/gpu";
 import { cameraRays, generalTracer, onGpu, probeShader, simAt } from "./gpu-probe";
-import { discRadii } from "./scene";
+import { discRadii, flowOf } from "./scene";
 import { type BhSim, spinOf } from "./sim";
 
 /** As on the screen, where 1 is white. */
@@ -87,9 +87,10 @@ function flowByHand(sim: BhSim): number[][] {
   const rp = horizon(a);
   const hot = sim.k.flowT * 1e9;
   // The table's scale, from one of its rows.
-  const table = flowTable(a, hot);
+  const flow = flowOf(sim.k);
+  const table = flowTable(a, hot, flow);
   const r0 = 1.003 * rp * Math.pow(80 / (1.003 * rp), 100 / 255);
-  const scale = table[8 * 100 + 4] / (flowDensity(a, r0) * r0 ** 1.68);
+  const scale = table[8 * 100 + 4] / (flowDensity(a, r0, flow) * r0 ** 1.68);
   return cameraRays(sim).map((ray) => {
     const sum = [0, 0, 0];
     follow(a, ray, 0.02, (s, _next, h) => {
@@ -99,16 +100,18 @@ function flowByHand(sim: BhSim): number[][] {
       const c = z / r;
       const wall = Math.sqrt((r / rp) ** JET_P * (1 - Math.abs(c))) - 1;
       const w = Math.min(Math.max(wall / 0.3, 0), 1);
-      const width = flowHeight(r) * Math.sqrt(Math.PI / 2);
-      const [ut, ur, up] = flowVelocity(a, r, c);
+      const width = flowHeight(r, flow) * Math.sqrt(Math.PI / 2);
+      const [ut, ur, up] = flowVelocity(a, r, c, flow);
       const lz = x * py - y * px;
       const kr =
         l[0] * px + l[1] * py + l[2] * pz + (2 * r * pt + a * lz) / (r * r - 2 * r + a * a);
       const g = 1 / (pt * ut + kr * ur + lz * up);
-      const n = scale * flowDensity(a, r) * r ** 1.68 * Math.exp(-0.5 * (c / width) ** 2);
+      const n = scale * flowDensity(a, r, flow) * r ** 1.68 * Math.exp(-0.5 * (c / width) ** 2);
       const light = n * w * w * (3 - 2 * w) * g * h * sim.k.flowGain;
       if (light > 0)
-        synchrotronRgb(g * criticalFrequency(a, r, hot)).forEach((v, i) => (sum[i] += v * light));
+        synchrotronRgb(g * criticalFrequency(a, r, hot, flow)).forEach(
+          (v, i) => (sum[i] += v * light),
+        );
       return false;
     });
     return sum;
@@ -141,18 +144,21 @@ describe.runIf(hasGpu)("black hole: gas in the shader, against a brute-force tra
       expect(worst).toBeLessThan(name === "from inside the horizon" ? 0.022 : 0.02);
     });
 
-  for (const [name, r, degrees, spin, code] of [
+  for (const [name, r, degrees, spin, code, knobs] of [
     ["from the side", 30, 80, 0.94, thick],
     ["from above", 30, 20, 0.94, thick],
     ["without spin", 30, 60, 0, thick],
     ["from within", 8, 85, 0.5, thick],
     ["by the general tracer", 10, 60, 0.94, generalTracer(thick)],
     ["from inside the horizon", 1.5, 60, 0.5, thick],
+    ["thin and falling fast", 30, 80, 0.94, thick, { flowHeight: 10, flowInfall: 50 }],
+    ["as thick as it gets", 30, 80, 0.94, thick, { flowHeight: 50, flowInfall: 5 }],
   ] as const)
     it(`the thick flow, ${name}`, async () => {
       const sim = simAt(r, (degrees * Math.PI) / 180, {
         spin,
         discKind: "thick",
+        ...knobs,
         fov: r < 2 ? 110 : 40,
       });
       const exact = flowByHand(sim);

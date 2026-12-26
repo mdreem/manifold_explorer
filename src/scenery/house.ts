@@ -11,7 +11,7 @@ import {
 } from "../render/curved/textured-mesh";
 
 /**
- * Houses built by a small shape grammar: rules that replace a shape by more detailed ones.
+ * Houses built by a small shape grammar (after Müller et al. 2006): rules that replace a shape by more detailed ones.
  *   house  → main block, perhaps a wing, a porch, chimneys
  *   block  → plinth, four walls, gabled roof
  *   wall   → bays of equal width; bay → door, window or blank

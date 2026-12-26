@@ -49,4 +49,5 @@ You see all of the other universe in a ball that hangs in this one.
 
 [James et al. 2015a](sources.md#james2015a) (both shapes, no gravity), [Ellis 1973](sources.md#ellis1973),
 [James et al. 2015b](sources.md#james2015b) (stars), [Schüler 2012](sources.md#schuler2012) (sunlight through
-the air), [NASA maps](sources.md#planet-maps).
+the air), [Bruneton and Neyret 2008](sources.md#bruneton2008) (how much the air scatters),
+[Igehy 1999](sources.md#igehy1999) (ray differentials), [NASA maps](sources.md#planet-maps).

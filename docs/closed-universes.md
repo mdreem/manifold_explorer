@@ -29,7 +29,7 @@ side of anything.
   camera is in the whole space, not on which copy counts as the first. A walk over the group's
   _Cayley graph_ finds the copies in sight. Everything fades out by the view distance. The dimming
   for each wall that light has crossed is a smooth function of distance, exp(−c·d), with c from the
-  average number of walls that a line crosses per metre (Cauchy's formula, S/4V).
+  average number of walls per metre, counted on the straight ways to the copies near by.
 - **Hyperbolic spaces fill up fast.** The number of copies grows roughly like e^(2d), so the
   view distance is a knob. Matrices are multiplied in 64 bits on the CPU, since their entries grow
   like cosh d.

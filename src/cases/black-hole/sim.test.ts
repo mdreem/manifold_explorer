@@ -145,7 +145,7 @@ describe("black hole: a star", () => {
 });
 
 describe("black hole: a knob that the panel changes", () => {
-  it("sends the ship to the start for another spin, and ends an orbit for another motion", () => {
+  it("leaves the ship where it is for another spin, and ends an orbit for another motion", () => {
     const world = blackHoleCase();
     // One object, changed in place, as the shell does it.
     const values = { ...defaultsOf(BH_KNOBS) } as KnobValues;
@@ -154,10 +154,11 @@ describe("black hole: a knob that the panel changes", () => {
     world.update(0, IDLE_INPUT, values);
     const start = pose();
     world.update(1, { ...IDLE_INPUT, move: [0, 0, 1] }, values);
-    expect(pose()).not.toBe(start);
+    const moved = pose();
+    expect(moved).not.toBe(start);
     values.spin = 0.5;
     world.update(0, IDLE_INPUT, values);
-    expect(placeIn(pose())).toEqual(placeIn(start));
+    expect(placeIn(pose())).toEqual(placeIn(moved));
     world.onButton!("orbit");
     expect(world.status!()).toMatch(/free fall/);
     values.motion = "fall";
@@ -165,5 +166,72 @@ describe("black hole: a knob that the panel changes", () => {
     values.motion = "hover";
     world.update(0, IDLE_INPUT, values);
     expect(world.status!()).toMatch(/hovering/);
+  });
+});
+
+describe("black hole: another centre under the ship", () => {
+  /** Drags the spin slider there and back in small steps, with no time passing. */
+  const drag = (c: BhSim, k: BhKnobs, to: number): void => {
+    const from = k.spin;
+    for (let i = 1; i <= 400; i++) {
+      const s = i <= 200 ? i / 200 : (400 - i) / 200;
+      c.update(0, input([0, 0, 0]), { ...k, spin: from + s * (to - from) });
+    }
+  };
+  /** A ship at x (M), in the equator's plane, at rest. */
+  const place = (c: BhSim, a: number, pos: [number, number, number], falls: boolean): void => {
+    const p = lower(metric(a, ...pos), staticVelocity(a, ...pos));
+    const pose = [0, ...pos, ...p, 0, 1, 0, 0, 0, 1, 1, 0, 0, falls ? 1 : 0].join("_");
+    expect(c.setPose(pose)).toBe(true);
+  };
+
+  it("keeps place, view and speed of a falling ship, and a dragged slider does not drift", () => {
+    const { c, k } = falling({ timeScale: 10 });
+    c.update(0, input([0, 0, 0]), k);
+    c.onButton("orbit");
+    for (let i = 0; i < 200; i++) c.update(1 / 60, input([0, 0, 1]), k);
+    const before = Array.from(c.state);
+    const looks = c.forward;
+    c.update(0, input([0, 0, 0]), { ...k, spin: 0.998 });
+    expect(Array.from(c.state).slice(1, 4)).toEqual(before.slice(1, 4));
+    expect(c.forward).toEqual(looks);
+    expect(hamiltonian(0.998, c.state)).toBeCloseTo(-0.5, 9);
+    c.update(0, input([0, 0, 0]), k);
+    drag(c, k, 0.998);
+    before.forEach((x, i) => i > 0 && expect(c.state[i]).toBeCloseTo(x, 9));
+  });
+
+  it("does so inside the horizon too", () => {
+    const { c, k } = falling({ spin: 0.5 });
+    c.update(0, input([0, 0, 0]), k);
+    c.setPose("0_-1.5_0_0.4_-1_1.2_0_0_0_1_0_0_0_1_1_0_0_1");
+    const before = Array.from(c.state);
+    drag(c, k, 0.8);
+    before.forEach((x, i) => i > 0 && expect(c.state[i]).toBeCloseTo(x, 9));
+  });
+
+  it("lifts a hovering ship only as far as it must", () => {
+    const { c, k } = falling({ motion: "hover", spin: 0.998 });
+    c.update(0, input([0, 0, 0]), k);
+    // On the axis of a fast hole a ship can hover at 1.6 M. Without spin that is inside the horizon.
+    place(c, 0.998, [0, 0, 1.6], false);
+    c.update(0, input([0, 0, 0]), { ...k, spin: 0 });
+    expect(c.falling).toBe(false);
+    expect(at(c)[0]).toBe(0);
+    expect(at(c)[2]).toBeGreaterThan(2.1);
+    expect(at(c)[2]).toBeLessThan(2.25);
+    // A star of 6 M reaches further out still.
+    c.update(0, input([0, 0, 0]), { ...k, body: "star", starRadius: 6 });
+    expect(at(c)[2]).toBeGreaterThan(6.3);
+    expect(at(c)[2]).toBeLessThan(6.4);
+  });
+
+  it("starts anew where a falling ship cannot be", () => {
+    const { c, k } = falling();
+    c.update(0, input([0, 0, 0]), k);
+    place(c, 0, [4, 0, 0], true);
+    c.update(0, input([0, 0, 0]), { ...k, body: "star", starRadius: 6 });
+    expect(radius(0, ...at(c))).toBeCloseTo(30, 6);
+    expect(c.events()[0]).toMatch(/Back to the start/);
   });
 });

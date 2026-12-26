@@ -1,6 +1,7 @@
 /**
  * Kerr spacetime in Kerr–Schild Cartesian coordinates (t, x, y, z), in units of the mass
- * (M = 1, G = c = 1), after gr_raytracer's geometry/spacetimes/kerr.rs:
+ * (M = 1, G = c = 1), after gr_raytracer's geometry/spacetimes/kerr.rs
+ * (compared with Visser 2007, arXiv:0706.0622):
  *
  *   g_μν = η_μν + f·l_μ·l_ν,   f = 2r³ / (r⁴ + a²z²),
  *   l_μ = (1, (rx + ay)/(r² + a²), (ry − ax)/(r² + a²), z/r),
@@ -325,6 +326,43 @@ export function staticVelocity(a: number, x: number, y: number, z: number): Floa
 }
 
 /**
+ * The 4-velocity of the observer at rest in the Kerr–Schild time slices, n^μ = −α g^μν ∂_ν t with
+ * α = (1 + f)^(−½). Unlike the static one it exists everywhere, inside the horizon too.
+ */
+export function sliceVelocity(a: number, x: number, y: number, z: number): Float64Array {
+  const { f, l } = field(a, x, y, z);
+  const w = Math.sqrt(1 + f);
+  return Float64Array.of(w, (-f * l[0]) / w, (-f * l[1]) / w, (-f * l[2]) / w);
+}
+
+/** The coordinate axes as hints for a tetrad. */
+const COORDINATES = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+] as const;
+
+/**
+ * The 4-velocity that has, at the same place round a hole of spin `to`, the speed and heading that
+ * u has at spin `from`, both as measured by the observer at rest in the time slices. Its components
+ * in that observer's frame stay the same, so going through many spins ends where one jump would.
+ */
+export function sameVelocity(
+  from: number,
+  to: number,
+  pos: ArrayLike<number>,
+  u: ArrayLike<number>,
+): Float64Array {
+  const at = [0, pos[0], pos[1], pos[2]];
+  const frame = (a: number) => tetrad(a, at, sliceVelocity(a, pos[0], pos[1], pos[2]), COORDINATES);
+  const g = metric(from, pos[0], pos[1], pos[2]);
+  const parts = frame(from).map((e, i) => (i === 0 ? -1 : 1) * dot(g, u, e));
+  const out = new Float64Array(4);
+  frame(to).forEach((e, i) => e.forEach((c, m) => (out[m] += parts[i] * c)));
+  return out;
+}
+
+/**
  * Orthonormal tetrad for the observer u: e₀ = u, then the three spatial hints (coordinate
  * vectors, right, up, back) Gram–Schmidt'ed against u and each other with the metric.
  */
@@ -365,10 +403,7 @@ export function shipTetrad(
   hints: readonly ArrayLike<number>[],
 ): Float64Array[] {
   const g = metric(a, pos[1], pos[2], pos[3]);
-  const { f, l } = field(a, pos[1], pos[2], pos[3]);
-  // n^μ = −α g^μν ∂_ν t with α = (1 + f)^(−½).
-  const w = Math.sqrt(1 + f);
-  const n = Float64Array.of(w, (-f * l[0]) / w, (-f * l[1]) / w, (-f * l[2]) / w);
+  const n = sliceVelocity(a, pos[1], pos[2], pos[3]);
   const gamma = -dot(g, u, n);
   const [, ...axes] = tetrad(a, pos, n, hints);
   return [

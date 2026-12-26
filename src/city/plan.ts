@@ -59,7 +59,7 @@ const WHITE: V3 = [1, 1, 1];
 const pick = <T>(xs: readonly T[], r: number): T =>
   xs[Math.min(xs.length - 1, Math.floor(r * xs.length))];
 
-/** A seed for block (i, j) that does not repeat in rows. */
+/** A seed for block (i, j) that does not repeat in rows (primes of Teschner et al. 2003). */
 const seedOf = (i: number, j: number): number =>
   (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 0x5bd1e995) >>> 0;
 

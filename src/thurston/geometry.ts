@@ -1,5 +1,6 @@
 /**
- * Two of Thurston's eight geometries, Nil and Sol, as Lie groups with left-invariant metrics.
+ * Two of Thurston's eight geometries, Nil and Sol, as Lie groups with left-invariant metrics
+ * (Scott 1983).
  * Neither is isotropic, so the projective trick of the curved renderer does not apply: geodesics
  * are not straight lines in any model, and the view is ray-marched instead (see wgsl/).
  *

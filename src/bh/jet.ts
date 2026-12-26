@@ -1,5 +1,5 @@
 /**
- * The jets of a spinning black hole, after Blandford & Znajek: the hole turns the magnetic field
+ * The jets of a spinning black hole, after Blandford & Znajek 1977: the hole turns the magnetic field
  * lines that thread it, and they fling plasma out along the spin axis. Units of the mass (M = 1).
  *
  * The light comes from the jet's wall, the field line that leaves the horizon at the equator, so
@@ -8,7 +8,7 @@
  *
  * - Shape: field lines are ψ = r^p (1 − cos θ) = const, p = 0.75, within about 10 % of the full
  *   force-free solution (Tchekhovskoy et al. 2008) and as wide as simulated jets.
- * - Rotation: the field is regular on the horizon (Znajek's condition) only for one rate Ω_F.
+ * - Rotation: the field is regular on the horizon (Znajek's condition, Znajek 1977) only for one rate Ω_F.
  * - Speed: E × B drift plus a slide along the line, like a bead on a turning wire. The energy in the
  *   turning frame, −u·(∂_t + Ω_F ∂_φ), is conserved, from rest at the stagnation surface: below it
  *   the plasma falls in, above it flows out. A ceiling stands for the plasma's own weight.
