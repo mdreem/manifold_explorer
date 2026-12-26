@@ -21,11 +21,20 @@ export type ShadowPart = (typeof PARTS)[number]["name"];
 export type StillPart = Exclude<ShadowPart, "moving">;
 export const SHADOW_PARTS = PARTS.map((p) => p.name);
 
+/** How things in motion are seen (`Laws` in relativity/wgsl/motion.wgsl). */
+export interface MotionLaws {
+  /** Light takes its time, so that things are seen where they were; else where they are now. */
+  readonly delay: boolean;
+  /** What moves is shorter than at rest. */
+  readonly contraction: boolean;
+}
+
 /** The camera in the world, whose axes are x east, y up and z south. */
 export interface ShadowView {
   /** East, up and south in camera axes. */
   readonly axes: readonly [V3, V3, V3];
   readonly eye: V3;
+  readonly laws: MotionLaws;
 }
 
 /** A part of the map that has to be drawn again: what stands around `middle` belongs on it. */
@@ -36,7 +45,7 @@ export interface DuePart {
   readonly half: number;
 }
 
-const FLOATS_PER_CASTER = 24;
+const FLOATS_PER_CASTER = 28;
 
 /**
  * Shadow maps of the sun for a flat world with level ground. Three layers of one depth texture:
@@ -128,7 +137,7 @@ export class SunShadows {
   }
 
   /** Tells the shaders of the picture where the maps are. Call after `due`. */
-  look({ axes, eye }: ShadowView): void {
+  look({ axes, eye, laws }: ShadowView): void {
     const data = new Float32Array(28);
     data.set(this.map(axes, eye[1]));
     PARTS.forEach(({ side, lift }, i) => {
@@ -139,10 +148,10 @@ export class SunShadows {
     // What moves is given in camera coordinates.
     const [x, z] = this.middles[2] ?? [0, 0];
     const sun = [0, 1, 2].map((i) => axes.reduce((s, a, j) => s + a[i] * this.sun[j], 0));
-    this.setCaster(2, this.map(axes, eye[1]), sun, [x - eye[0], z - eye[2]]);
+    this.setCaster(2, this.map(axes, eye[1]), sun, [x - eye[0], z - eye[2]], laws);
     // What stands still is given from the middle of its map, along the axes of the world.
     const plain = this.map([[1, 0, 0], [0, 1, 0], [0, 0, 1]], 0); // prettier-ignore
-    for (const layer of [0, 1]) this.setCaster(layer, plain, this.sun, [0, 0]);
+    for (const layer of [0, 1]) this.setCaster(layer, plain, this.sun, [0, 0], laws);
   }
 
   private map([east, up, south]: ShadowView["axes"], height: number): number[] {
@@ -154,8 +163,13 @@ export class SunShadows {
     map: readonly number[],
     sun: readonly number[],
     middle: readonly [number, number],
+    { delay, contraction }: MotionLaws,
   ): void {
-    const data = Float32Array.of(...map, ...sun, 0, ...middle, 2 / PARTS[layer].side, 0);
+    const place = [...middle, 2 / PARTS[layer].side, 0];
+    const data = Float32Array.of(
+      ...[...map, ...sun, 0, ...place],
+      ...[Number(delay), Number(contraction), 0, 0],
+    );
     this.device.queue.writeBuffer(this.casters[layer].buffer, 0, data);
   }
 

@@ -43,8 +43,8 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   // Only flat space has moving things, so `model` is a rotation and a place.
   if (SPECTRAL && speed > 0.0) {
     let turn = mat3x3f(thing.model[0].xyz, thing.model[1].xyz, thing.model[2].xyz);
-    let ship = aboard(thing.model[3].xyz, thing.motion.xyz);
-    var at = Point(turn * pos, vec3f(0.0));
+    let ship = aboard(thing.model[3].xyz, thing.motion.xyz, laws());
+    var at = Point(as_built(ship, turn * pos), vec3f(0.0));
     var tau = sets_out(ship, at.x);
     if (v.normal.w > 0.5) {
       let wheel = wheel_seen(ship, pos, v.root, thing.size.w, turn);

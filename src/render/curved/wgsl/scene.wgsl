@@ -13,6 +13,8 @@ struct Frame {
   shift: vec4f,      // x: 1 to shift the colours of light by that motion; for the spectral model
                      // y: 1 with the change in brightness, z: exposure, w: 1 with any shift
   screen: vec4f,     // the picture's corner and size in pixels
+  effects: vec4f,    // 1 with, 0 without: aberration, the delay of light, the contraction of what
+                     // moves, the glow of warm things; only for the spectral model
 };
 
 struct PassInfo {
@@ -67,9 +69,14 @@ fn curvature() -> f32 {
 // curved, so between the corners of a triangle this is only as good as the mesh is fine.
 fn project_seen(q: vec4f, chi: f32) -> vec4f {
   let v = q.xyz;
-  let u = frame.boost.xyz;
+  let u = select(frame.boost.xyz, vec3f(0.0), SPECTRAL && frame.effects.x < 0.5);
   let seen = v + u * (dot(u, v) / (frame.boost.w + 1.0) + length(v));
   return project(vec4f(seen, q.w), frame.proj.x, frame.proj.y, chi * frame.geom.y);
+}
+
+// How things in motion are to be seen.
+fn laws() -> Laws {
+  return Laws(frame.effects.y > 0.5, frame.effects.z > 0.5);
 }
 
 // The normal, projected onto the tangent space at p (in E³ it already lies there).
@@ -222,7 +229,7 @@ fn arriving_from(rgb: vec3f, beyond: vec3f, p: vec4f, chi: f32) -> vec3f {
     let more = mix(HAZE_BEYOND * dot(fog, LUMINANCE), beyond.xy * dot(surface, LUMINANCE), seen);
     let d = select(1.0, shift_from(p), frame.shift.w > 0.5);
     // Haze is as warm as what it hides, so it takes nothing away from the light of warmth.
-    let warm = heat_light(beyond.z, d, frame.shift.y);
+    let warm = own_glow(beyond.z, d);
     var shown = shifted_light(light, more, 0.0, d, frame.shift.y);
     if (SHADOWS) {
       shown *= mix(vec3f(1.0), skylight_colour(d), from_sky * seen);
@@ -262,7 +269,7 @@ fn arriving_moving(
     sky *= skylight_colour(d * got);
   }
   light += sky;
-  light += heat_light(beyond.z, d, beaming);
+  light += own_glow(beyond.z, d);
   let fog = to_linear(frame.fog.rgb);
   let air = shifted_light(fog, HAZE_BEYOND * dot(fog, LUMINANCE), 0.0, still, beaming);
   return to_screen(frame.shift.z * mix(air, light, clearness(chi)));
@@ -279,10 +286,25 @@ fn look_at_pixel(position: vec4f) {
     -1.0));
 }
 
+// Doppler factor of light that is seen to come from the direction `seen`, from things at rest.
+// Without aberration that is the direction it has for someone at rest.
+fn shift_seen(seen: vec3f) -> f32 {
+  let along = dot(frame.boost.xyz, seen);
+  return select(1.0 / (frame.boost.w - along), frame.boost.w + along, frame.effects.x < 0.5);
+}
+
+// The light that a thing gives off by its own warmth.
+fn own_glow(warmth: f32, d: f32) -> vec3f {
+  if (frame.effects.w < 0.5) {
+    return vec3f(0.0);
+  }
+  return heat_light(warmth, d, frame.shift.y);
+}
+
 // Doppler factor of light from a point at rest.
 fn shift_from(p: vec4f) -> f32 {
   if (SPECTRAL) {
-    return 1.0 / (frame.boost.w - dot(frame.boost.xyz, looking));
+    return shift_seen(looking);
   }
   let d = pass_info.sign * p.xyz / max(length(p.xyz), 1e-9);
   return frame.boost.w + dot(frame.boost.xyz, d);
@@ -292,8 +314,7 @@ fn shift_from(p: vec4f) -> f32 {
 const HAZE_BEYOND = vec2f(0.8, 1.1);
 
 fn spectral_picture(rgb: vec3f, more: vec2f, blue: f32, d: f32, warmth: f32) -> vec3f {
-  let light = shifted_light(rgb, more, blue, d, frame.shift.y) +
-    heat_light(warmth, d, frame.shift.y);
+  let light = shifted_light(rgb, more, blue, d, frame.shift.y) + own_glow(warmth, d);
   return to_screen(frame.shift.z * light);
 }
 

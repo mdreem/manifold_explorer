@@ -30,8 +30,9 @@ fn fs(in: SkyOut) -> @location(0) vec4f {
   // Aberration backwards: where this light comes from in the city.
   let u = frame.boost.xyz;
   let g = frame.boost.w;
-  let n = normalize(seen + u * (dot(u, seen) / (g + 1.0) - 1.0));
-  let d = select(1.0, 1.0 / (g - dot(u, seen)), frame.shift.w > 0.5);
+  let bent = normalize(seen + u * (dot(u, seen) / (g + 1.0) - 1.0));
+  let n = select(seen, bent, frame.effects.x > 0.5);
+  let d = select(1.0, shift_seen(seen), frame.shift.w > 0.5);
 
   let height = max(dot(n, sky.up.xyz), 0.0);
   let haze = exp(-4.5 * height);
