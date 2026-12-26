@@ -149,6 +149,18 @@ export const BH_KNOBS = [
   },
   {
     kind: "number",
+    key: "flowFeeding",
+    hint: "Mass that falls in, as a power of ten of the Eddington rate, at which light would blow the gas away. −6 is a millionth. From about −5 on the gas is opaque near the hole. The picture is exposed for the gas; the line at the bottom says how bright it really is. The electrons' temperature is left to you: gas that is fed faster than about −6.5 really cools and gets thinner.",
+    visible: thick,
+    folder: "Disc",
+    label: "Feeding (10^x Eddington)",
+    min: -7,
+    max: -4,
+    step: 0.05,
+    default: -6,
+  },
+  {
+    kind: "number",
     key: "flowT",
     hint: "Temperature of the electrons at 5 M. Hotter ones shine at higher frequencies: bluer, and visible further out.",
     visible: thick,

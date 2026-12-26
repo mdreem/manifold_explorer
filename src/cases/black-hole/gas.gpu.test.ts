@@ -1,20 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { blackbodyRgb } from "../../bh/blackbody";
 import {
+  ELECTRON,
+  FLOW_RADIUS,
   criticalFrequency,
   flowDensity,
   flowHeight,
   flowTable,
   flowVelocity,
+  flowMotion,
   synchrotronRgb,
+  thermalSynchrotron,
 } from "../../bh/flow";
 import { JET_P } from "../../bh/jet";
 import { circularVelocity, field, horizon, isco, rk4, type State } from "../../bh/kerr";
 import { discHeat, plungeVelocity } from "../../bh/plunge";
 import { hasGpu } from "../../testing/gpu";
 import { cameraRays, generalTracer, onGpu, probeShader, simAt } from "./gpu-probe";
-import { discRadii, flowOf } from "./scene";
-import { type BhSim, spinOf } from "./sim";
+import { flowOf, spinOf } from "./parts";
+import { discRadii } from "./scene";
+import type { BhSim } from "./sim";
 
 /** As on the screen, where 1 is white. */
 const shown = (x: number) => 1 - Math.exp(-x);
@@ -81,8 +86,38 @@ function discByHand(sim: BhSim): number[][] {
   });
 }
 
-/** The thick flow, by hand: the sum of what every tiny step adds, without the shader's tables. */
-function flowByHand(sim: BhSim): number[][] {
+/**
+ * How much the thick flow absorbs per M at the wavelengths (cm), by Kirchhoff's law with Planck's full
+ * formula, at a density n against that at 5 M and for light that the gas sees with 1/g of the energy.
+ */
+function absorption(sim: BhSim, r: number, n: number, g: number, waves: readonly number[]) {
+  const a = spinOf(sim.k);
+  const flow = flowOf(sim.k);
+  const [c, planck, boltzmann, charge, proton] = [
+    2.998e10, 6.626e-27, 1.3807e-16, 4.8032e-10, 1.6726e-24,
+  ];
+  const mass = 1.477e6; // G M / c² of 10 Suns, cm
+  const width = flowHeight(FLOW_RADIUS, flow) * Math.sqrt(Math.PI / 2);
+  const area = (2 * Math.PI) ** 1.5 * width * (FLOW_RADIUS * mass) ** 2;
+  const falling = flow.feeding * 1.4e19;
+  const electrons = (n * falling) / (area * -flowMotion(a, FLOW_RADIUS, flow).ur * c * proton);
+  const t = sim.k.flowT * 1e9 * (r / FLOW_RADIUS) ** -0.84;
+  const theta = t / ELECTRON;
+  return waves.map((wave) => {
+    const nu = c / wave / g;
+    const light =
+      ((electrons * charge ** 2 * nu) / (2 * Math.sqrt(3) * c * theta ** 2)) *
+      thermalSynchrotron(nu / criticalFrequency(a, r, sim.k.flowT * 1e9, flow));
+    const black = (2 * planck * nu ** 3) / c ** 2 / Math.expm1((planck * nu) / (boltzmann * t));
+    return (light / black) * mass;
+  });
+}
+
+/**
+ * The thick flow, by hand: the sum of what every tiny step adds and lets through, without the shader's
+ * tables. Light and, last, the share of the sky's light that gets through it all.
+ */
+function flowByHand(sim: BhSim): { light: number[][]; through: number[][] } {
   const a = spinOf(sim.k);
   const rp = horizon(a);
   const hot = sim.k.flowT * 1e9;
@@ -91,9 +126,13 @@ function flowByHand(sim: BhSim): number[][] {
   const table = flowTable(a, hot, flow);
   const r0 = 1.003 * rp * Math.pow(80 / (1.003 * rp), 100 / 255);
   const scale = table[8 * 100 + 4] / (flowDensity(a, r0, flow) * r0 ** 1.68);
-  return cameraRays(sim).map((ray) => {
+  const through: number[][] = [];
+  const light = cameraRays(sim).map((ray) => {
     const sum = [0, 0, 0];
-    follow(a, ray, 0.02, (s, _next, h) => {
+    const clear = [1, 1, 1];
+    let last = 0;
+    follow(a, ray, sim.k.flowFeeding > -6 ? 0.01 : 0.02, (s, next, h) => {
+      last = Math.hypot(next[1], next[2], next[3]);
       const [, x, y, z, pt, px, py, pz] = s;
       const { r, l } = field(a, x, y, z);
       if (r < rp * 1.004 || r > 79) return false;
@@ -106,16 +145,20 @@ function flowByHand(sim: BhSim): number[][] {
       const kr =
         l[0] * px + l[1] * py + l[2] * pz + (2 * r * pt + a * lz) / (r * r - 2 * r + a * a);
       const g = 1 / (pt * ut + kr * ur + lz * up);
-      const n = scale * flowDensity(a, r, flow) * r ** 1.68 * Math.exp(-0.5 * (c / width) ** 2);
-      const light = n * w * w * (3 - 2 * w) * g * h * sim.k.flowGain;
-      if (light > 0)
-        synchrotronRgb(g * criticalFrequency(a, r, hot, flow)).forEach(
-          (v, i) => (sum[i] += v * light),
-        );
+      const n = flowDensity(a, r, flow) * Math.exp(-0.5 * (c / width) ** 2) * w * w * (3 - 2 * w);
+      if (n === 0) return false;
+      const light = scale * n * r ** 1.68 * g * h * sim.k.flowGain;
+      const depths = absorption(sim, r, n, g, [610e-7, 550e-7, 465e-7]).map((d) => (d * h) / g);
+      synchrotronRgb(g * criticalFrequency(a, r, hot, flow)).forEach((v, i) => {
+        sum[i] += v * light * clear[i] * Math.exp(-0.5 * depths[i]);
+        clear[i] *= Math.exp(-depths[i]);
+      });
       return false;
     });
+    through.push(last > 79 ? clear : [0, 0, 0]);
     return sum;
   });
+  return { light, through };
 }
 
 const thin = probeShader([], "seen.c * select(1.0, 0.0, any(seen.d != vec3f(0.0)))");
@@ -124,6 +167,7 @@ const binet = probeShader(
   "seen.c * select(1.0, 0.0, any(seen.d != vec3f(0.0)))",
 );
 const thick = probeShader(["FLOW"], "haze * P.flow.x + 0.0 * seen.c.x");
+const HAZE = "vec4f(haze * P.flow.x";
 
 describe.runIf(hasGpu)("black hole: gas in the shader, against a brute-force trace", () => {
   for (const [name, r, degrees, spin, code] of [
@@ -153,6 +197,12 @@ describe.runIf(hasGpu)("black hole: gas in the shader, against a brute-force tra
     ["from inside the horizon", 1.5, 60, 0.5, thick],
     ["thin and falling fast", 30, 80, 0.94, thick, { flowHeight: 10, flowInfall: 50 }],
     ["as thick as it gets", 30, 80, 0.94, thick, { flowHeight: 50, flowInfall: 5 }],
+    ["fed ten times less", 30, 80, 0.94, thick, { flowFeeding: -7 }],
+    ["fed ten times as fast", 30, 80, 0.94, thick, { flowFeeding: -5 }],
+    ["fed ten times as fast, from above", 30, 20, 0.94, thick, { flowFeeding: -5 }],
+    ["fed as fast as it gets", 30, 80, 0.94, thick, { flowFeeding: -4 }],
+    ["fed as fast as it gets, from within", 8, 85, 0.5, thick, { flowFeeding: -4 }],
+    ["fed fast, by the general tracer", 10, 60, 0.94, generalTracer(thick), { flowFeeding: -5 }],
   ] as const)
     it(`the thick flow, ${name}`, async () => {
       const sim = simAt(r, (degrees * Math.PI) / 180, {
@@ -162,9 +212,18 @@ describe.runIf(hasGpu)("black hole: gas in the shader, against a brute-force tra
         fov: r < 2 ? 110 : 40,
       });
       const exact = flowByHand(sim);
-      expect(Math.max(...exact.flat())).toBeGreaterThan(0.1);
-      const { mean, worst } = compare(await onGpu(sim, code), exact);
-      expect(mean).toBeLessThan(r < 2 ? 0.008 : 0.004);
+      const limit = r < 2 ? 0.008 : 0.004;
+      expect(Math.max(...exact.light.flat())).toBeGreaterThan(0.1);
+      const { mean, worst } = compare(await onGpu(sim, code), exact.light);
+      expect(mean).toBeLessThan(limit);
       expect(worst).toBeLessThan(0.03);
+      // What it lets through of the sky's light. (From inside, the shader gives up on a ray of the 144.)
+      if (r < 2) return;
+      const shares = await onGpu(
+        sim,
+        code.replace(HAZE, "vec4f(clear * select(0.0, 1.0, any(seen.d != vec3f(0.0)))"),
+      );
+      const off = exact.through.flatMap((c, i) => c.map((x, n) => Math.abs(x - shares[4 * i + n])));
+      expect(Math.max(...off)).toBeLessThan(0.03);
     });
 });

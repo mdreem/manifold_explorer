@@ -4,7 +4,9 @@
 // with a brightness across it of sech²(y / thickness), y = (distance from the axis) / (the wall's) − 1
 // to first order. Where y runs evenly along a piece of the ray, that has an exact integral, a
 // difference of tanh. So no piece can step over the wall, and grazing rays stay finite.
-var<private> glow: f32 = 0.0;
+var<private> glow: vec3f = vec3f(0.0);
+// The share of the light from further on that gets through what the ray has passed (flow.wgsl).
+var<private> clear: vec3f = vec3f(1.0);
 // The thick flow fades in from the wall outwards over this share of the wall's radius.
 const FUNNEL_EDGE: f32 = 0.3;
 
@@ -108,7 +110,7 @@ fn jet_piece(q0: JetPoint, q1: JetPoint, span: f32, kt: f32, kphi: f32) {
     // The angle may jump by 2π between the two.
     let turn = q1.phi - q0.phi;
     q.phi = q0.phi + on.y * (turn - 2.0 * PI_F * round(turn / (2.0 * PI_F)));
-    glow += on.x * span * jet_light(q, kt, kphi);
+    glow += on.x * span * jet_light(q, kt, kphi) * clear;
   }
 }
 

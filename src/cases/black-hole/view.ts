@@ -7,18 +7,9 @@ import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case
 import type { View } from "../../shell/split-world";
 import { drawBhDiagram } from "./diagram";
 import type { BhKnobs } from "./knobs";
-import {
-  DISC_SAMPLES,
-  UNIFORMS,
-  discRadii,
-  discTemperatures,
-  flowOf,
-  flowOn,
-  jetsOn,
-  thinDiscOn,
-  writeUniforms,
-} from "./scene";
-import { type BhSim, spinOf } from "./sim";
+import { DISC_SAMPLES, UNIFORMS, discRadii, discTemperatures, writeUniforms } from "./scene";
+import { flowOf, flowOn, jetsOn, spinOf, thinDiscOn } from "./parts";
+import type { BhSim } from "./sim";
 
 /** The shader for one kind of centre, ready to draw. */
 interface Program {
@@ -142,7 +133,8 @@ export class BhView implements View<BhSim> {
       queue.writeBuffer(wall, 0, jetTable(spinOf(sim.k), sim.k.jetGamma, Number(sim.k.jetReach)));
     }
     const withFlow = flowOn(sim.k);
-    const flowKey = [sim.k.spin, sim.k.flowT, sim.k.flowInfall, sim.k.flowHeight].join("|");
+    const { spin, flowT, flowInfall, flowHeight, flowFeeding } = sim.k;
+    const flowKey = [spin, flowT, flowInfall, flowHeight, flowFeeding].join("|");
     if (withFlow && flowKey !== this.flow) {
       this.flow = flowKey;
       queue.writeBuffer(gas, 0, flowTable(spinOf(sim.k), sim.k.flowT * 1e9, flowOf(sim.k)));

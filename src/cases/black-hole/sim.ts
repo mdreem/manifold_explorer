@@ -35,6 +35,7 @@ import { substeps } from "../../shell/substeps";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { lightSpeedReadout } from "../speed-readout";
 import { BH_KNOBS, type BhKnobs } from "./knobs";
+import { flowBrightness, flowOn, spinOf } from "./parts";
 
 /** Longest ship integration step, in seconds of real time. */
 const SIM_STEP = 1 / 120;
@@ -49,8 +50,9 @@ const SLOW = 0.15;
 /** The trail on the map: a point every so many seconds, and how many. */
 const TRAIL = { every: 0.1, most: 400 } as const;
 
-/** The spin of the centre (M). A star has none. */
-export const spinOf = (k: BhKnobs): number => (k.body === "star" ? 0 : k.spin);
+/** Two digits of a number that may be tiny or huge. */
+const roundText = (x: number): string =>
+  Number(x.toPrecision(2)).toLocaleString("en", { maximumSignificantDigits: 2 });
 
 /** The ship: its worldline, where it looks and what becomes of it. */
 export class BhSim implements Simulation<BhKnobs> {
@@ -170,7 +172,10 @@ export class BhSim implements Simulation<BhKnobs> {
   status(): string {
     const { r, inside } = this.whereabouts();
     const how = this.falling ? "free fall" : "hovering";
-    return `r = ${r.toFixed(2)} M · ${how}${inside ? " · inside the horizon" : ""}`;
+    const where = `r = ${r.toFixed(2)} M · ${how}${inside ? " · inside the horizon" : ""}`;
+    if (!flowOn(this.k)) return where;
+    // The picture is exposed for the gas, so only this says how bright it is.
+    return `${where} · gas ${roundText(flowBrightness(this.k).suns)} × as bright as the Sun's surface`;
   }
 
   speed(): SpeedReadout {
