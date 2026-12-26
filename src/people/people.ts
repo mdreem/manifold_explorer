@@ -12,6 +12,7 @@ import {
   type Viewpoint,
   boneMatrix,
   mipChain,
+  withCoarser,
 } from "../render/curved/skinned";
 
 /** Realistic people from Microsoft Rocketbox, converted by scripts/people/build_people.py. */
@@ -34,6 +35,9 @@ export interface PersonInfo {
 
 /** Frames per second of the standing clip (every other frame of a 30 fps recording). */
 const IDLE_FPS = 15;
+
+/** Cell (m) of the level of detail made here for crowds in the distance: some two pixels there. */
+const FAR_CELL = 0.2;
 
 const FOLDER = `${import.meta.env.BASE_URL}people/`;
 
@@ -73,6 +77,8 @@ export function clipTime(info: PersonInfo, distance: number): number {
 export type Place = Pick<Figure, "frame" | "brightness" | "velocity">;
 
 export interface WalkingPerson {
+  /** Which of the crowd's people this is; by default its place in the list. */
+  readonly who?: number;
   readonly places: readonly Place[];
   /** Metres walked so far. */
   readonly distance: number;
@@ -145,7 +151,8 @@ export class People {
           get(`${info.id}.webp`).then((r) => r.blob()),
         ]);
         const atlas = await createImageBitmap(image, { premultiplyAlpha: "none" });
-        return { info, data: { ...parsePerson(info, file), atlas }, mips: await mipChain(atlas) };
+        const data = withCoarser(parsePerson(info, file), FAR_CELL);
+        return { info, data: { ...data, atlas }, mips: await mipChain(atlas) };
       }),
     );
     const people = cancelled()
@@ -178,7 +185,7 @@ export class People {
     );
     const figures: Figure[][] = this.others.map(() => []);
     crowd.forEach((p, i) => {
-      const kind = i % this.others.length;
+      const kind = (p.who ?? i) % this.others.length;
       const walkTime = clipTime(this.others[kind].info, p.distance);
       for (const place of p.places)
         figures[kind].push({ ...place, walkTime, idleTime: 0, walk: 1 });

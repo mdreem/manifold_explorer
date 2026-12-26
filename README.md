@@ -384,6 +384,13 @@ rest to it would record:
   linear, so a table over D holds it, and at rest it gives back the painted colours exactly
   (`src/relativity/spectrum.ts`). Sunlight is a 5778 K black body cut off by ozone below about
   312 nm, the sky is that times λ⁻⁴.
+- **What is left out:** a fast observer has most of the city in the picture, but nearly all of
+  it is behind the nearest houses. Whether a house hides something is the same for every
+  observer at that place, since a boost turns light rays and never makes one pass through a wall.
+  So this is worked out in the city at rest, with an occlusion horizon
+  (`src/city/horizon.ts`): for every compass direction, the slope up to which houses block the
+  view. What is out of the picture goes too: aberration maps circles on the sky to circles, so a
+  ball round each thing can be tested exactly (`sightTest` in `src/cases/closed/cover.ts`).
 
 How far to trust the colours: positions, brightness of a grey wall, and traffic lights
 (single wavelengths) follow from physics. Paint is sound for small shifts. Beyond D ≈ 1.5 you

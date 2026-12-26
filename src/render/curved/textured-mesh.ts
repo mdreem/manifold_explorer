@@ -10,6 +10,24 @@ export interface TexturedMeshData {
   readonly indices: Uint32Array<ArrayBuffer>;
 }
 
+/** An upright cylinder round everything in a mesh, from the ground (or below) up. */
+export interface Bounds {
+  readonly radius: number;
+  readonly top: number;
+}
+
+export function boundsOf({ vertices }: TexturedMeshData): Bounds {
+  const at = new DataView(vertices.buffer, vertices.byteOffset, vertices.byteLength);
+  let radius = 0;
+  let top = 0;
+  for (let i = 0; i < vertices.byteLength; i += TEXTURED_VERTEX_BYTES) {
+    const [x, y, z] = [0, 4, 8].map((o) => at.getFloat32(i + o, true));
+    radius = Math.max(radius, Math.hypot(x, z));
+    top = Math.max(top, y);
+  }
+  return { radius, top };
+}
+
 export type P3 = readonly [number, number, number];
 
 export const add = (a: P3, b: P3, s = 1): P3 => [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];

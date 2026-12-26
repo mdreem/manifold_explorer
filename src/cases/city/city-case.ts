@@ -3,7 +3,8 @@ import { CITY_BANDS, CITY_LAYERS } from "../../city/layers";
 import { type Block, PAINTS, type Placed, planBlock } from "../../city/plan";
 import { scaled } from "../../city/draft";
 import { SIGNAL } from "../../city/furniture";
-import { PITCH } from "../../city/street";
+import { type Box, boxRound, solidsOf, unhidden } from "../../city/horizon";
+import { KERB_HEIGHT, PITCH } from "../../city/street";
 import { type Car, type LightState, carsInSight, lightState, walkersOf } from "../../city/traffic";
 import { EYE, keepOut } from "../../city/walk";
 import { type Mat4, identity } from "../../math/mat4";
@@ -23,6 +24,7 @@ import {
   type InstanceSet,
 } from "../../render/curved/renderer";
 import type { Thing } from "../../render/curved/textured";
+import type { Bounds } from "../../render/curved/textured-mesh";
 import { MaterialsLoader } from "../../scenery/materials";
 import { type Planted, SceneryLoader } from "../../scenery/scenery";
 import type {
@@ -66,6 +68,28 @@ const START = { at: [PITCH / 2, EYE, 53], yaw: 0, pitch: 0.06 } as const;
 const SPECTRAL_LINE = 3;
 /** The sky at the horizon. */
 const HAZE = [0.78, 0.84, 0.9] as const;
+/** No tree is higher (m), and nothing stands higher on a roof. */
+const TREE_TOP = 20;
+const ON_THE_ROOF = 6;
+const PERSON: Bounds = { radius: 0.9, top: 2.1 };
+const NONE: readonly Box[] = [];
+
+/** A block with what it takes up and what it hides. */
+interface Cell {
+  readonly i: number;
+  readonly j: number;
+  readonly block: Block;
+  readonly box: Box;
+  readonly solids: readonly Box[];
+}
+
+/** Something in the picture, and how to have it drawn if nothing hides it. */
+interface Found {
+  readonly box: Box;
+  readonly solids: readonly Box[];
+  readonly draw?: () => void;
+}
+
 const STANDING = { distance: 0, walk: 0, time: 0 } as const;
 
 /** A ball in flat space, made from one on the 3-sphere so small that it is flat. */
@@ -292,7 +316,7 @@ export class CityCase implements Case {
   /** Metres the cars have driven and an average person has walked. */
   private driven = 9;
   private walked = 0;
-  private readonly blocks = new Map<string, Block>();
+  private readonly cells = new Map<string, Cell>();
   private cars: readonly Car[] = [];
   private readonly reached: string[] = [];
   private aspect = 1.6;
@@ -435,14 +459,18 @@ export class CityCase implements Case {
     return this.reached.splice(0);
   }
 
-  private block(i: number, j: number): Block {
+  private cell(i: number, j: number): Cell {
     const key = `${i},${j}`;
-    let b = this.blocks.get(key);
-    if (!b) {
-      if (this.blocks.size > 2000) this.blocks.clear();
-      this.blocks.set(key, (b = planBlock(i, j, TREE_KINDS)));
+    let cell = this.cells.get(key);
+    if (!cell) {
+      if (this.cells.size > 2000) this.cells.clear();
+      const block = planBlock(i, j, TREE_KINDS);
+      const solids = solidsOf(block);
+      const top = Math.max(TREE_TOP, ...solids.map((b) => b.top + ON_THE_ROOF));
+      const box = boxRound(...block.centre, PITCH / 2, top);
+      this.cells.set(key, (cell = { i, j, block, box, solids }));
     }
-    return b;
+    return cell;
   }
 
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {
@@ -473,120 +501,154 @@ export class CityCase implements Case {
     };
 
     const sight = { fovY, aspect: this.aspect, distance: reach, boost };
-    const inSight = (radius: number): ((x: V3) => boolean) => {
-      const test = sightTest(FLAT, sight, radius);
-      return (x) => test(...x);
+    /** Whether something with these bounds, standing at height y, is in the picture. */
+    const inPicture = ({ radius, top }: Bounds): ((at: V3) => boolean) => {
+      const test = sightTest(FLAT, sight, Math.hypot(radius, top / 2));
+      return ([x, y, z]) => test(...inCamera([x - eye[0], y + top / 2 - eye[1], z - eye[2]]));
     };
-    const near = { huge: inSight(92), large: inSight(46), tall: inSight(38), small: inSight(8) };
 
+    // Everything that is in the picture; what buildings hide is taken out before it is drawn.
+    const found: Found[] = [];
+    const find = (at: V3, { radius, top }: Bounds, draw: () => void): void => {
+      found.push({ box: boxRound(at[0], at[2], radius, at[1] + top), draw, solids: NONE });
+    };
     const things: CityThings = new Map();
     const put = (kind: string, thing: Thing): void => {
       const list = things.get(kind);
       if (list) list.push(thing);
       else things.set(kind, [thing]);
     };
-    const placeOf = (frame: Mat4): V3 => [frame[12], frame[13], frame[14]];
-    const still = (
-      kind: string,
-      p: Placed,
-      size: keyof typeof near,
-      y = 0.14,
-      nearer = 0,
-    ): void => {
-      const frame = frameAt([p.at[0], y, p.at[1]], p.turn);
-      if (near[size](placeOf(frame)))
-        put(kind, { frame, tint: p.tint, scale: p.scale ?? 1, nearer });
+    const tests = new Map<string, { bounds: Bounds; seen: (at: V3) => boolean } | undefined>();
+    const kindOf = (kind: string) => {
+      if (!tests.has(kind)) {
+        const bounds = this.city!.bounds(kind);
+        tests.set(kind, bounds && { bounds, seen: inPicture(bounds) });
+      }
+      return tests.get(kind);
+    };
+    const still = (kind: string, p: Placed, y = KERB_HEIGHT, nearer = 0): void => {
+      const known = kindOf(kind);
+      const at: V3 = [p.at[0], y, p.at[1]];
+      if (!known?.seen(at)) return;
+      find(at, known.bounds, () =>
+        put(kind, { frame: frameAt(at, p.turn), tint: p.tint, scale: p.scale ?? 1, nearer }),
+      );
     };
     /** As `still`, for small things, which shrink away far off. */
-    const small = (kind: string, p: Placed, y = 0.14): void => {
-      const frame = frameAt([p.at[0], y, p.at[1]], p.turn);
-      const x = placeOf(frame);
-      if (!near.small(x)) return;
-      const d = Math.hypot(...x);
-      const apparent = d * dopplerOf(boost, x);
-      const scale = Math.min(1, (SMALL - apparent) / (0.15 * SMALL));
-      if (scale > 0) put(kind, { frame, tint: p.tint, scale: scale * (p.scale ?? 1) });
+    const small = (kind: string, p: Placed, y = KERB_HEIGHT, also?: () => void): void => {
+      const known = kindOf(kind);
+      const at: V3 = [p.at[0], y, p.at[1]];
+      if (!known?.seen(at)) return;
+      const x = inCamera([at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]);
+      const apparent = Math.hypot(...x) * dopplerOf(boost, x);
+      const scale = Math.min(1, (SMALL - apparent) / (0.15 * SMALL)) * (p.scale ?? 1);
+      if (scale <= 0) return;
+      find(at, known.bounds, () => {
+        put(kind, { frame: frameAt(at, p.turn), tint: p.tint, scale });
+        also?.();
+      });
     };
 
+    const scenery = this.scenery?.get("realistic");
     const planted: Planted[] = [];
+    const plant = (t: Block["trees"][number]): void => {
+      if (!scenery) return;
+      const scale = t.scale ?? 1;
+      const { radius, top } = scenery.boundsOf("tree", t.variant);
+      const bounds = { radius: radius * scale, top: top * scale };
+      const at: V3 = [t.at[0], KERB_HEIGHT, t.at[1]];
+      if (!inPicture(bounds)(at)) return;
+      find(at, bounds, () =>
+        planted.push({
+          frame: frameAt(at, t.turn),
+          look: { kind: "tree", variant: t.variant, tint: t.tint, scale },
+        }),
+      );
+    };
+
     const walkers: WalkingPerson[] = [];
+    const personSeen = inPicture(PERSON);
     const signals: { at: V3; turn: number; state: LightState }[] = [];
     const n = Math.ceil(reach / PITCH);
     const [i0, j0] = [Math.round(eye[0] / PITCH), Math.round(eye[2] / PITCH)];
+    const near: Cell[] = [];
     for (let i = i0 - n; i <= i0 + n; i++)
       for (let j = j0 - n; j <= j0 + n; j++) {
-        const [dx, dz] = [i * PITCH - eye[0], j * PITCH - eye[2]];
-        const away = Math.hypot(dx, dz);
-        if (away > reach + 45) continue;
-        const b = this.block(i, j);
-        const tile: Placed = { at: b.centre, turn: 0, tint: [1, 1, 1] };
-        still(`tile-${b.kind}`, tile, "large", 0);
-        if (away < 200) still("markings", tile, "large", 0, 0.03);
-        for (const h of b.buildings) still(`building-${h.style}`, h, "tall");
-        if (b.tower) still("office", b.tower, "huge");
-        if (b.fountain) still("fountain", b.fountain, "small");
-        for (const p of b.lamps) small("lamp", p);
-        for (const p of b.benches) small("bench", p);
-        for (const p of b.bins) small("bin", p);
-        for (const p of b.parked) small(`vehicle-${p.style}`, p, 0);
-        for (const t of b.trees) {
-          const frame = frameAt([t.at[0], 0.14, t.at[1]], t.turn);
-          if (!near.small(placeOf(frame))) continue;
-          const look = {
-            kind: "tree",
-            variant: t.variant,
-            tint: t.tint,
-            scale: t.scale ?? 1,
-          } as const;
-          planted.push({ frame, look });
-        }
-        if (away < 170)
-          for (const w of walkersOf([i, j], k.crowd as number, eye, this.walked, PACE / c))
+        const cell = this.cell(i, j);
+        const [x, z] = cell.block.centre;
+        if (Math.hypot(x - eye[0], z - eye[2]) <= reach + 45) near.push(cell);
+      }
+    // First whole blocks, then what stands on those that can be seen.
+    for (const { i, j, block: b, solids } of unhidden(eye, near)) {
+      for (const solid of solids) found.push({ box: solid, solids: [solid] });
+      const away = Math.hypot(b.centre[0] - eye[0], b.centre[1] - eye[2]);
+      const tile: Placed = { at: b.centre, turn: 0, tint: [1, 1, 1] };
+      still(`tile-${b.kind}`, tile, 0);
+      if (away < 200) still("markings", tile, 0, 0.03);
+      for (const h of b.buildings) still(`building-${h.style}`, h);
+      if (b.tower) still("office", b.tower);
+      if (b.fountain) still("fountain", b.fountain);
+      for (const p of b.lamps) small("lamp", p);
+      for (const p of b.benches) small("bench", p);
+      for (const p of b.bins) small("bin", p);
+      for (const p of b.parked) small(`vehicle-${p.style}`, p, 0);
+      for (const t of b.trees) plant(t);
+      if (away < 170)
+        walkersOf([i, j], k.crowd as number, eye, this.walked, PACE / c).forEach((w, who) => {
+          if (!personSeen(w.seen)) return;
+          find(w.seen, PERSON, () =>
             walkers.push({
+              // The same person whoever else is in sight.
+              who: Math.abs(31 * i + 17 * j + who),
               places: [{ frame: frameAt(w.seen, w.turn), velocity: inCamera(w.velocity) }],
               distance: w.distance,
-            });
-        // The crossing at this block's south-east corner.
-        for (let q = 0; q < 4; q++) {
-          const [co, si] = [Math.cos((q * Math.PI) / 2), Math.sin((q * Math.PI) / 2)];
-          const [x, z] = [7, 9.8];
-          const at: V3 = [
-            (i + 0.5) * PITCH + co * x + si * z,
-            0.14,
-            (j + 0.5) * PITCH - si * x + co * z,
-          ];
+            }),
+          );
+        });
+      // The signals on this block's corners, each across the crossing from the cars it is for.
+      for (let q = 0; q < 4; q++) {
+        const [co, si] = [Math.cos((q * Math.PI) / 2), Math.sin((q * Math.PI) / 2)];
+        const [x, z] = [7, 9.8];
+        const [ox, oz] = [co * x + si * z, -si * x + co * z];
+        const at: V3 = [
+          (i - 0.5 * Math.sign(ox)) * PITCH + ox,
+          KERB_HEIGHT,
+          (j - 0.5 * Math.sign(oz)) * PITCH + oz,
+        ];
+        small("signal", { at: [at[0], at[2]], turn: q, tint: [1, 1, 1] }, KERB_HEIGHT, () => {
           const ago = Math.hypot(...at.map((p, a) => p - eye[a]));
           // Each lamp shows what it showed when its light set out.
           const driven = this.driven - (k.traffic as number) * ago;
           signals.push({ at, turn: q, state: lightState(q % 2 ? "x" : "z", driven) });
-        }
+        });
       }
-    for (const s of signals)
-      small("signal", { at: [s.at[0], s.at[2]], turn: s.turn, tint: [1, 1, 1] });
-    this.setBulbs(signals, frameAt, boost);
-
-    this.cars = carsInSight(
-      eye,
-      this.driven,
-      k.traffic as number,
-      k.density as number,
-      Math.min(reach, 260),
-    );
-    const squeeze = Math.sqrt(1 - (k.traffic as number) ** 2);
-    for (const car of this.cars) {
-      const frame = frameAt(car.seen, car.turn, squeeze);
-      if (!near.small(placeOf(frame))) continue;
-      put(`vehicle-${car.style}`, {
-        frame,
-        tint: PAINTS[car.paint],
-        scale: 1,
-        velocity: inCamera(car.velocity),
-      });
     }
+
+    const traffic = k.traffic as number;
+    this.cars = carsInSight(eye, this.driven, traffic, k.density as number, Math.min(reach, 260));
+    const squeeze = Math.sqrt(1 - traffic ** 2);
+    // A car that comes towards you is seen that much longer than it is.
+    const stretch = Math.max(1, squeeze / (1 - traffic));
+    for (const car of this.cars) {
+      const kind = `vehicle-${car.style}`;
+      const whole = this.city.bounds(kind);
+      if (!whole) continue;
+      const bounds = { radius: whole.radius * stretch, top: whole.top };
+      if (!inPicture(bounds)(car.seen)) continue;
+      find(car.seen, bounds, () =>
+        put(kind, {
+          frame: frameAt(car.seen, car.turn, squeeze),
+          tint: PAINTS[car.paint],
+          scale: 1,
+          velocity: inCamera(car.velocity),
+        }),
+      );
+    }
+    for (const f of unhidden(eye, found)) f.draw?.();
+    this.setBulbs(signals, frameAt, boost);
 
     const from = { view: identity(), unit: 1, curvature: 0, boost } as const;
     this.city.set(things, from);
-    const scenery = this.scenery?.get("realistic");
     scenery?.set(from, planted);
     const people = this.people?.get("realistic");
     people?.set(from, { places: [], motion: STANDING }, walkers);
@@ -620,11 +682,12 @@ export class CityCase implements Case {
       },
       this.bulb && this.bulbs ? [{ mesh: this.bulb, instances: this.bulbs }] : [],
       undefined,
+      // The houses first, which hide most of the rest, and the sky where nothing else is.
       [
-        this.sky!,
         ...this.city.drawers,
         ...(scenery ? [scenery.drawer] : []),
         ...(people ? this.people!.drawers : []),
+        this.sky!,
       ],
     );
   }

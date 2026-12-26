@@ -1,5 +1,5 @@
 import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
-import { type LightBoost, restCone } from "../../math/boost";
+import type { LightBoost } from "../../math/boost";
 import type { Space } from "../../math/space";
 import { vec4 } from "../../math/vec4";
 import { type Copy, type Quotient, copies } from "./quotients";
@@ -25,6 +25,13 @@ function sizeAt(space: Space, d: number): number {
  * Whether a ball of this radius around a point given in camera coordinates may be in sight, in E³
  * or H³. The planes bounding the view pass through the camera, so in both models they are
  * n · xyz = 0, and n · xyz is the distance d from the plane in E³ and sinh d in H³.
+ *
+ * A moving observer sees the ball elsewhere and in another size, but still as a round disc, since
+ * aberration maps circles on the sky to circles. The disc round the unit vector n with half-angle
+ * α, sin α = side / |v|, is the 4-vector (cos α, n), perpendicular to the light along its edge, and
+ * it transforms like that light. Multiplied by |v| this gives v' = v + u (u·v / (γ + 1) + √(v² −
+ * side²)), and the disc lies outside a plane with the unit normal m when m · v' > side: the test
+ * at rest, for a point that has been moved.
  */
 export function sightTest(
   space: Space,
@@ -36,25 +43,25 @@ export function sightTest(
   const [ch, sh, cv, sv] = [Math.cos(h), Math.sin(h), Math.cos(v), Math.sin(v)];
   const far = (sizeAt(space, sight.distance + radius) + 1e-9) ** 2;
   const side = sizeAt(space, radius) + 1e-9;
-  if (sight.boost) {
-    // For a moving observer the planes become cones. The cone round the whole picture stays a
-    // cone, a wider or narrower one, and the ball's half-angle is asin(side / |xyz|).
-    const corner = Math.atan(Math.hypot(Math.tan(v) * sight.aspect, Math.tan(v)));
-    const { axis, angle } = restCone(sight.boost, { axis: [0, 0, -1], angle: corner });
-    return (x, y, z) => {
-      const r = Math.hypot(x, y, z);
-      if (r * r > far) return false;
-      if (r <= side) return true;
-      const off = Math.acos(
-        Math.max(-1, Math.min(1, (x * axis[0] + y * axis[1] + z * axis[2]) / r)),
-      );
-      return off <= angle + Math.asin(side / r);
-    };
-  }
-  return (x, y, z) =>
-    x * x + y * y + z * z <= far &&
-    Math.abs(x) * ch + z * sh <= side &&
-    Math.abs(y) * cv + z * sv <= side;
+  const inFrame = (x: number, y: number, z: number): boolean =>
+    Math.abs(x) * ch + z * sh <= side && Math.abs(y) * cv + z * sv <= side;
+  if (!sight.boost) return (x, y, z) => x * x + y * y + z * z <= far && inFrame(x, y, z);
+  const {
+    u: [ux, uy, uz],
+    gamma,
+  } = sight.boost;
+  return (x, y, z) => {
+    const rr = x * x + y * y + z * z;
+    if (rr > far) return false;
+    // The camera is inside the ball.
+    if (rr <= side * side) return true;
+    const along = ux * x + uy * y + uz * z;
+    const edge = Math.sqrt(rr - side * side);
+    // Seen so large that it covers more than half of the sky.
+    if (gamma * edge + along <= 0) return true;
+    const s = along / (gamma + 1) + edge;
+    return inFrame(x + s * ux, y + s * uy, z + s * uz);
+  };
 }
 
 interface Cell {

@@ -67,7 +67,7 @@ export interface Viewpoint {
  * would look as small in flat space, so that a person near the antipode, who looks large, is
  * drawn in full.
  */
-export const LOD_METRES = [10, 30] as const;
+export const LOD_METRES = [10, 30, 110] as const;
 
 /**
  * How far away something `size` metres large that stands at `frame` would look as small in flat
@@ -302,6 +302,67 @@ export async function mipChain(atlas: ImageBitmap, levels = MIP_LEVELS): Promise
     }),
   );
   return [atlas, ...(await Promise.all(rest))];
+}
+
+/**
+ * The figure with a further, much simpler level of detail, made from its last one: of all vertices
+ * in one cell of a grid (`cell` metres) that hang on the same bone, the one furthest out stands for
+ * the rest, so that nobody gets thinner, and the triangles that this flattens go.
+ */
+export function withCoarser<T extends Omit<SkinnedData, "atlas">>(data: T, cell: number): T {
+  const total = (key: keyof LevelOfDetail): number => data.lods.reduce((n, l) => n + l[key], 0);
+  const last = data.lods[data.lods.length - 1];
+  const [allVertices, allIndices] = [total("vertices"), total("indices")];
+  const start = (allVertices - last.vertices) * SKINNED_VERTEX_BYTES;
+  const v = new DataView(data.vertices.buffer, data.vertices.byteOffset + start);
+  const placeOf = (i: number): number[] =>
+    [0, 4, 8].map((o) => v.getFloat32(i * SKINNED_VERTEX_BYTES + o, true));
+  const boneOf = (i: number): number => v.getUint8(i * SKINNED_VERTEX_BYTES + 20);
+  const middles = new Map<number, number[]>();
+  for (let i = 0; i < last.vertices; i++) {
+    const m = middles.get(boneOf(i)) ?? [0, 0, 0, 0];
+    middles.set(boneOf(i), [...placeOf(i).map((x, a) => m[a] + x), m[3] + 1]);
+  }
+  const cells = new Map<string, number>();
+  const kept: number[] = [];
+  const reach: number[] = [];
+  const cellOf = Array.from({ length: last.vertices }, (_, i) => {
+    const place = placeOf(i);
+    const [x, y, z, n] = middles.get(boneOf(i))!;
+    const out = Math.hypot(place[0] - x / n, place[1] - y / n, place[2] - z / n);
+    const key = [...place.map((p) => Math.round(p / cell)), boneOf(i)].join();
+    const c = cells.get(key) ?? kept.length;
+    cells.set(key, c);
+    if (c === kept.length || out > reach[c]) {
+      kept[c] = i;
+      reach[c] = out;
+    }
+    return c;
+  });
+  const indices: number[] = [];
+  for (let t = allIndices - last.indices; t < allIndices; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => cellOf[data.indices[t + k]]);
+    if (a !== b && b !== c && c !== a) indices.push(a, b, c);
+  }
+  const vertices = new Uint8Array((allVertices + kept.length) * SKINNED_VERTEX_BYTES);
+  vertices.set(data.vertices.subarray(0, allVertices * SKINNED_VERTEX_BYTES));
+  kept.forEach((i, n) => {
+    const from = start + i * SKINNED_VERTEX_BYTES;
+    vertices.set(
+      data.vertices.subarray(from, from + SKINNED_VERTEX_BYTES),
+      (allVertices + n) * SKINNED_VERTEX_BYTES,
+    );
+  });
+  // An even number, because GPU buffers are written in whole 32-bit words.
+  const all = new Uint16Array(Math.ceil((allIndices + indices.length) / 2) * 2);
+  all.set(data.indices.subarray(0, allIndices));
+  all.set(indices, allIndices);
+  return {
+    ...data,
+    vertices,
+    indices: all,
+    lods: [...data.lods, { vertices: kept.length, indices: indices.length }],
+  };
 }
 
 /** A growable storage buffer of figures, sorted by level of detail. */

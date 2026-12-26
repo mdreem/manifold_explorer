@@ -220,7 +220,11 @@ export class CurvedRenderer {
       vertex: { module: sky, entryPoint: "vs_sky" },
       fragment: { module: sky, entryPoint: "fs_sky", targets: [{ format: gpu.format }] },
       primitive: { topology: "triangle-list" },
-      depthStencil: { format: gpu.depthFormat, depthWriteEnabled: false, depthCompare: "always" },
+      depthStencil: {
+        format: gpu.depthFormat,
+        depthWriteEnabled: false,
+        depthCompare: "less-equal",
+      },
       multisample: { count: gpu.sampleCount },
     });
     const lut = blackbodyTable();
@@ -346,11 +350,6 @@ export class CurvedRenderer {
       pass.setViewport(vx, vy, vw, vh, 0, 1);
       pass.setScissorRect(vx, vy, vw, vh);
     }
-    if (doppler && !light) {
-      pass.setBindGroup(0, this.frameBindGroups[0]);
-      pass.setPipeline(this.skyPipeline);
-      pass.draw(3);
-    }
     // Only S³ has a second, antipodal image of every point.
     const passes = frame.antipodal && (frame.curvature ?? 1) === 1 ? 2 : 1;
     for (let k = 0; k < passes; k++) {
@@ -364,6 +363,12 @@ export class CurvedRenderer {
         pass.drawIndexed(item.mesh.indexCount, item.instances.count);
       }
       for (const d of drawers) d.draw(pass);
+    }
+    // Last, at the far plane, so that it is only shaded where nothing covers it.
+    if (doppler && !light) {
+      pass.setBindGroup(0, this.frameBindGroups[0]);
+      pass.setPipeline(this.skyPipeline);
+      pass.draw(3);
     }
     pass.end();
   }

@@ -136,6 +136,12 @@ function meshRadius({ vertices: v }: MeshData, space: Space): number {
   return r;
 }
 
+/** Where a thing is in one copy of the world, in camera coordinates. */
+interface Placement {
+  readonly frame: Mat4;
+  readonly brightness: number;
+}
+
 function inRange({ range }: Prop, m: Mat4): boolean {
   if (!range) return true;
   const d = Math.hypot(m[12], m[13], m[14]);
@@ -652,6 +658,9 @@ export abstract class GroundWalkCase implements Case {
     return body;
   }
 
+  /** For `render`: only the last column is in use. */
+  private readonly foot = identity();
+
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {
     const r = this.renderer;
     const w = this.world;
@@ -666,11 +675,27 @@ export abstract class GroundWalkCase implements Case {
     const boost = boostOf(k);
     const sight = { view, fovY, aspect: target.width / target.height, boost };
     const placed = w.copies(sight);
-    // Where the world ends at some distance, leave out each thing that is out of sight.
+    // Leave out each thing that is out of sight.
     const seenWithin = (radius: number): ((m: Mat4) => boolean) => {
-      if (w.endDistance === undefined) return () => true;
-      const test = sightTest(space, { ...sight, distance: w.endDistance }, radius);
+      const test = sightTest(space, { ...sight, distance: w.endDistance ?? Infinity }, radius);
       return (m) => test(m[12], m[13], m[14]);
+    };
+    /**
+     * The places in camera coordinates of a thing in all copies in which it is in sight. Most are
+     * not, so this looks at where the thing stands before it works out the whole matrix.
+     */
+    const placesOf = (frame: Mat4, seen: (m: Mat4) => boolean): Placement[] => {
+      const out: Placement[] = [];
+      for (const { m: v, brightness } of placed) {
+        for (let row = 0; row < 3; row++)
+          this.foot[12 + row] =
+            v[row] * frame[12] +
+            v[4 + row] * frame[13] +
+            v[8 + row] * frame[14] +
+            v[12 + row] * frame[15];
+        if (seen(this.foot)) out.push({ frame: multiply(v, frame), brightness });
+      }
+      return out;
     };
     const viewCopies = placed.map((c) => c.m);
     const dims = placed.map((c) => c.brightness);
@@ -681,11 +706,7 @@ export abstract class GroundWalkCase implements Case {
       const seen = seenWithin(9 / R);
       scenery.set(
         from,
-        viewCopies.flatMap((v, c) =>
-          w.planted
-            .map((p) => ({ look: p.look, frame: multiply(v, p.frame), brightness: dims[c] }))
-            .filter((p) => seen(p.frame)),
-        ),
+        w.planted.flatMap(({ look, frame }) => placesOf(frame, seen).map((p) => ({ look, ...p }))),
       );
     }
     const props = this.props.filter((p) => !(scenery && p.prop.simple));
@@ -693,18 +714,16 @@ export abstract class GroundWalkCase implements Case {
       let i = 0;
       p.data = withRoom(p.data, viewCopies.length * p.prop.models.length);
       const seen = seenWithin(p.radius);
-      for (let c = 0; c < viewCopies.length; c++)
-        p.prop.models.forEach((m, j) => {
-          const placedModel = multiply(viewCopies[c], m);
-          if (!seen(placedModel) || !inRange(p.prop, placedModel)) return;
+      p.prop.models.forEach((model, j) => {
+        const col = p.prop.colours[j];
+        for (const { frame, brightness } of placesOf(model, seen)) {
+          if (!inRange(p.prop, frame)) continue;
           const off = i++ * FLOATS_PER_INSTANCE;
-          p.data.set(placedModel, off);
-          const col = p.prop.colours[j];
-          p.data.set(
-            [col[0] * dims[c], col[1] * dims[c], col[2] * dims[c], p.prop.material],
-            off + 16,
-          );
-        });
+          p.data.set(frame, off);
+          for (let a = 0; a < 3; a++) p.data[off + 16 + a] = col[a] * brightness;
+          p.data[off + 19] = p.prop.material;
+        }
+      });
       p.instances.write(p.data, i);
     }
 
@@ -718,10 +737,7 @@ export abstract class GroundWalkCase implements Case {
     const people = this.people?.get(k.people);
     const personSeen = seenWithin(2.5 / R);
     // Everyone, once per copy of the domain, already in camera coordinates.
-    const places = (frame: Mat4) =>
-      viewCopies
-        .map((v, c) => ({ frame: multiply(v, frame), brightness: dims[c] }))
-        .filter((p) => personSeen(p.frame));
+    const places = (frame: Mat4): Placement[] => placesOf(frame, personSeen);
     people?.set(
       from,
       { places: places(you), motion: this.playerMotion() },

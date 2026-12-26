@@ -39,6 +39,7 @@ describe.each(all)("%s", (_, s) => {
     expect(triangles[0]).toBeLessThan(9000);
     expect(triangles[1]).toBeLessThan(0.65 * triangles[0]);
     expect(triangles[2]).toBeLessThan(0.5 * triangles[1]);
+    expect(triangles[3]).toBeLessThan(0.8 * triangles[2]);
   });
 
   it("only indexes vertices it has, and is the same every time", () => {
@@ -76,7 +77,7 @@ it("keeps the same leaf cards in every level of detail", () => {
     return out;
   };
   const levels = treeMeshes(SPECIES.oak, 3).map(cards);
-  for (const [near, far] of [levels.slice(0, 2), levels.slice(1, 3)]) {
+  for (const [near, far] of levels.slice(1).map((far, i) => [levels[i], far])) {
     expect(far.size).toBeGreaterThan(50);
     for (const c of far) expect(near.has(c)).toBe(true);
   }

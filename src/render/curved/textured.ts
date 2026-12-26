@@ -1,4 +1,9 @@
-import { TEXTURED_VERTEX_BYTES, type TexturedMeshData } from "./textured-mesh";
+import {
+  type Bounds,
+  TEXTURED_VERTEX_BYTES,
+  type TexturedMeshData,
+  boundsOf,
+} from "./textured-mesh";
 import type { Mat4 } from "../../math/mat4";
 import type { Gpu } from "../../shell/case";
 import type { Materials } from "./materials";
@@ -38,10 +43,14 @@ export interface Detail {
   readonly size: number;
   /** Share of the prunable cards to draw at an apparent distance (m); all by default. */
   keep?(metres: number): number;
+  /** Its pictures have no holes, which makes it much cheaper to draw. */
+  readonly opaque?: boolean;
 }
 
 /** One kind of thing on the GPU, with its instances of this frame. */
 export interface TexturedMesh {
+  /** The room it takes up at scale 1, in full detail. */
+  readonly bounds: Bounds;
   setThings(things: readonly Thing[], from: Viewpoint): void;
 }
 
@@ -56,6 +65,7 @@ interface GpuTexturedMesh extends TexturedMesh {
   /** Things per level of detail; they are stored in that order. */
   readonly counts: number[];
   readonly bindGroup: GPUBindGroup;
+  readonly opaque: boolean;
 }
 
 /**
@@ -64,7 +74,8 @@ interface GpuTexturedMesh extends TexturedMesh {
  * materials it has.
  */
 export class TexturedPipeline implements PassDrawer {
-  private readonly pipeline: GPURenderPipeline;
+  private readonly solid: GPURenderPipeline;
+  private readonly cutOut: GPURenderPipeline;
   private readonly thingLayout: GPUBindGroupLayout;
   private readonly meshes: (GpuTexturedMesh & { destroy(): void })[] = [];
 
@@ -80,32 +91,39 @@ export class TexturedPipeline implements PassDrawer {
         { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } },
       ],
     });
-    this.pipeline = device.createRenderPipeline({
-      label: "textured",
-      layout: device.createPipelineLayout({
-        bindGroupLayouts: [renderer.frameLayout, materials.layout, this.thingLayout],
-      }),
-      vertex: {
-        module,
-        entryPoint: "vs",
-        buffers: [
-          {
-            arrayStride: TEXTURED_VERTEX_BYTES,
-            attributes: [
-              { shaderLocation: 0, offset: 0, format: "float32x3" },
-              { shaderLocation: 1, offset: 12, format: "snorm8x4" },
-              { shaderLocation: 2, offset: 16, format: "float32x2" },
-              { shaderLocation: 3, offset: 24, format: "uint8x4" },
-              { shaderLocation: 4, offset: 28, format: "float32x3" },
-            ],
-          },
-        ],
-      },
-      fragment: { module, entryPoint: "fs", targets: [{ format: gpu.format }] },
-      primitive: { topology: "triangle-list", cullMode: "none" },
-      depthStencil: { format: gpu.depthFormat, depthWriteEnabled: true, depthCompare: "less" },
-      multisample: { count: gpu.sampleCount, alphaToCoverageEnabled: gpu.sampleCount > 1 },
+    const layout = device.createPipelineLayout({
+      bindGroupLayouts: [renderer.frameLayout, materials.layout, this.thingLayout],
     });
+    const pipeline = (label: string, entryPoint: string, holes: boolean): GPURenderPipeline =>
+      device.createRenderPipeline({
+        label,
+        layout,
+        vertex: {
+          module,
+          entryPoint: "vs",
+          buffers: [
+            {
+              arrayStride: TEXTURED_VERTEX_BYTES,
+              attributes: [
+                { shaderLocation: 0, offset: 0, format: "float32x3" },
+                { shaderLocation: 1, offset: 12, format: "snorm8x4" },
+                { shaderLocation: 2, offset: 16, format: "float32x2" },
+                { shaderLocation: 3, offset: 24, format: "uint8x4" },
+                { shaderLocation: 4, offset: 28, format: "float32x3" },
+              ],
+            },
+          ],
+        },
+        fragment: { module, entryPoint, targets: [{ format: gpu.format }] },
+        primitive: { topology: "triangle-list", cullMode: "none" },
+        depthStencil: { format: gpu.depthFormat, depthWriteEnabled: true, depthCompare: "less" },
+        multisample: {
+          count: gpu.sampleCount,
+          alphaToCoverageEnabled: holes && gpu.sampleCount > 1,
+        },
+      });
+    this.solid = pipeline("textured, solid", "fs_opaque", false);
+    this.cutOut = pipeline("textured", "fs", true);
   }
 
   private buffer(data: Uint8Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, usage: number) {
@@ -143,6 +161,8 @@ export class TexturedPipeline implements PassDrawer {
     const mesh = {
       levels,
       counts,
+      opaque: detail.opaque ?? false,
+      bounds: boundsOf(meshes[0]),
       get bindGroup() {
         return bindGroup;
       },
@@ -184,20 +204,24 @@ export class TexturedPipeline implements PassDrawer {
   }
 
   draw(pass: GPURenderPassEncoder): void {
-    pass.setPipeline(this.pipeline);
     pass.setBindGroup(1, this.materials.bindGroup);
-    for (const m of this.meshes) {
-      if (m.counts.every((n) => n === 0)) continue;
-      pass.setBindGroup(2, m.bindGroup);
-      let first = 0;
-      m.levels.forEach((l, i) => {
-        if (m.counts[i] > 0) {
-          pass.setVertexBuffer(0, l.vertices);
-          pass.setIndexBuffer(l.indices, "uint32");
-          pass.drawIndexed(l.indexCount, m.counts[i], 0, 0, first);
-        }
-        first += m.counts[i];
-      });
+    // The solid things first: what they hide of the others is then never shaded.
+    for (const opaque of [true, false]) {
+      const meshes = this.meshes.filter((m) => m.opaque === opaque && m.counts.some((n) => n > 0));
+      if (meshes.length === 0) continue;
+      pass.setPipeline(opaque ? this.solid : this.cutOut);
+      for (const m of meshes) {
+        pass.setBindGroup(2, m.bindGroup);
+        let first = 0;
+        m.levels.forEach((l, i) => {
+          if (m.counts[i] > 0) {
+            pass.setVertexBuffer(0, l.vertices);
+            pass.setIndexBuffer(l.indices, "uint32");
+            pass.drawIndexed(l.indexCount, m.counts[i], 0, 0, first);
+          }
+          first += m.counts[i];
+        });
+      }
     }
   }
 

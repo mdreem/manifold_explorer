@@ -1,7 +1,7 @@
 import type { Materials } from "../render/curved/materials";
 import type { CurvedRenderer, PassDrawer } from "../render/curved/renderer";
 import type { Viewpoint } from "../render/curved/skinned";
-import type { TexturedMeshData } from "../render/curved/textured-mesh";
+import type { Bounds, TexturedMeshData } from "../render/curved/textured-mesh";
 import {
   type Detail,
   type TexturedMesh,
@@ -70,7 +70,7 @@ export class CityDrawer {
     const pipeline = new TexturedPipeline(gpu, renderer, materials);
     this.pipeline = pipeline;
     for (const [name, kind] of Object.entries(KINDS)) {
-      this.meshes.set(name, pipeline.createMesh(kind.make(), kind));
+      this.meshes.set(name, pipeline.createMesh(kind.make(), { ...kind, opaque: true }));
       await new Promise((done) => setTimeout(done));
       if (this.disposed) {
         pipeline.dispose();
@@ -81,6 +81,11 @@ export class CityDrawer {
 
   set(things: CityThings, from: Viewpoint): void {
     for (const [name, mesh] of this.meshes) mesh.setThings(things.get(name) ?? [], from);
+  }
+
+  /** The room a kind of thing takes up, once it is made. */
+  bounds(kind: string): Bounds | undefined {
+    return this.meshes.get(kind)?.bounds;
   }
 
   get drawers(): readonly PassDrawer[] {

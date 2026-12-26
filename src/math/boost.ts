@@ -107,27 +107,3 @@ export function aberrate({ u, gamma }: LightBoost, v: Vec3): [number, number, nu
 export function dopplerOf({ u, gamma }: LightBoost, v: Vec3): number {
   return gamma + (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...v) || 1);
 }
-
-/** A cone of directions with its apex at the camera: the unit axis and the half-angle. */
-export interface Cone {
-  readonly axis: Vec3;
-  readonly angle: number;
-}
-
-/**
- * The directions in the frame at rest of everything the moving observer sees within `angle` of
- * the unit vector `axis`. Aberration is a conformal map of the sky (a Möbius transformation), so
- * circles stay circles and the answer is again a cone: the circle is the 4-vector (cos θ, axis),
- * perpendicular to the light along its edge, and it transforms back like any other.
- */
-export function restCone({ u, gamma }: LightBoost, { axis, angle }: Cone): Cone {
-  const c = Math.cos(angle);
-  const ua = u[0] * axis[0] + u[1] * axis[1] + u[2] * axis[2];
-  const s = ua / (gamma + 1) - c;
-  const x: Vec3 = [axis[0] + s * u[0], axis[1] + s * u[1], axis[2] + s * u[2]];
-  const len = Math.hypot(...x);
-  return {
-    axis: [x[0] / len, x[1] / len, x[2] / len],
-    angle: Math.acos(Math.max(-1, Math.min(1, (gamma * c - ua) / len))),
-  };
-}
