@@ -1,7 +1,6 @@
 import { type Avatar, Gait } from "../character/gait";
 import { type Mat4, multiply } from "../math/mat4";
 import { seeded } from "../math/random";
-import type * as S3 from "../math/s3";
 import { type ControlSet, FLY_LINES, WALK } from "../shell/controls";
 import { applyLook } from "../shell/flight-step";
 import type { InputFrame } from "../shell/input";
@@ -188,7 +187,7 @@ export class Walk<P extends { h: number }> {
     const { velocity } = flight;
     const target = flyTarget(input, k.flySpeed);
     // Rotations about the origin are the same matrices in all spaces.
-    let f: Mat4 = applyLook(flight.frame as S3.S3Isometry, input.look);
+    let f = applyLook(flight.frame, input.look);
     let landed = false;
     substeps(dt, SIM_STEP, (h) => {
       if (landed) return;

@@ -15,7 +15,7 @@ export const cases: readonly CaseEntry[] = [
       { id: "antipode", text: "Reach your antipode, as far from the start as S³ allows." },
       { id: "home", text: "Come back to the start without turning round." },
     ],
-    create: async () => new (await import("./s3-flight/flight-case")).S3FlightCase(),
+    create: async () => (await import("./s3-flight/flight-case")).s3Flight(),
   },
   {
     id: "s3-world",
@@ -50,7 +50,7 @@ export const cases: readonly CaseEntry[] = [
       { id: "sweep", text: "Turn the dial all the way from H³ to S³ (or back)." },
       { id: "compare", text: "Switch to side by side and see all three spaces at once." },
     ],
-    create: async () => new (await import("./curvature/curvature-case")).CurvatureCase(),
+    create: async () => (await import("./curvature/curvature-case")).curvatureDial(),
   },
   {
     id: "closed",
@@ -62,7 +62,7 @@ export const cases: readonly CaseEntry[] = [
       { id: "wall", text: "Fly through a wall and come back in through the glued one." },
       { id: "five", text: "Cross five walls in one trip." },
     ],
-    create: async () => new (await import("./closed/closed-case")).ClosedCase(),
+    create: async () => (await import("./closed/closed-case")).closedUniverses(),
   },
   {
     id: "torus-floor",
@@ -114,7 +114,7 @@ export const cases: readonly CaseEntry[] = [
       { id: "through", text: "Fly through the throat into the other universe." },
       { id: "back", text: "Come back home through the throat." },
     ],
-    create: async () => new (await import("./wormhole/wormhole-case")).WormholeCase(),
+    create: async () => (await import("./wormhole/wormhole-case")).wormhole(),
   },
   {
     id: "thurston",
@@ -127,7 +127,7 @@ export const cases: readonly CaseEntry[] = [
       { id: "cell", text: "Fly out of the cell and come back in through a glued face." },
       { id: "sol", text: "Switch to Sol and fly through three cells." },
     ],
-    create: async () => new (await import("./thurston/thurston-case")).ThurstonCase(),
+    create: async () => (await import("./thurston/thurston-case")).twistedSpaces(),
   },
   {
     id: "test",

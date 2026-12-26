@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { column } from "../math/mat4";
+import { type Mat4, column } from "../math/mat4";
 import * as S3 from "../math/s3";
+import { SPHERICAL } from "../math/space";
 import { type Vec4, dot, normalize, sub, vec4 } from "../math/vec4";
 import { applyLook, flyStep } from "../shell/flight-step";
 import { type WallPose, turn, walk, wallFrame } from "../ground/sphere-wall";
@@ -20,9 +21,9 @@ describe("flight controls", () => {
   const start = S3.lookAt(S3.ORIGIN, S3.point(vec4(0.2, 0.1, -1, 1)), vec4(0, 1, 0, 0));
   const fly = (move: [number, number, number]): S3.S3Isometry => {
     const v = [0, 0, 0];
-    let f = start;
-    for (let i = 0; i < 60; i++) f = flyStep(f, v, move, 10, 1 / 60);
-    return f;
+    let f: Mat4 = start;
+    for (let i = 0; i < 60; i++) f = flyStep(SPHERICAL, 10, f, v, move, 1 / 60);
+    return f as S3.S3Isometry;
   };
 
   it("W moves forward, D right, Space up", () => {

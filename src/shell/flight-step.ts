@@ -1,33 +1,37 @@
+import { type Mat4, multiply } from "../math/mat4";
 import * as S3 from "../math/s3";
+import type { Space } from "../math/space";
 import type { InputFrame } from "./input";
 import { easeVelocity } from "./motion";
 
-/** Rotation from this frame's look input: yaw, pitch, roll in the frame's own axes. */
-export function applyLook(f: S3.S3Isometry, look: InputFrame["look"]): S3.S3Isometry {
+/**
+ * Rotation from this frame's look input: yaw, pitch, roll in the frame's own axes. Rotations about
+ * the origin are the same matrices in S³, E³ and H³, so this serves all three.
+ */
+export function applyLook<F extends Mat4>(frame: F, look: InputFrame["look"]): F {
   const [yaw, pitch, roll] = look;
-  if (yaw) f = S3.compose(f, S3.axisRotation(2, 0, -yaw));
-  if (pitch) f = S3.compose(f, S3.axisRotation(2, 1, -pitch));
-  if (roll) f = S3.compose(f, S3.axisRotation(1, 0, roll));
-  return f;
+  let f: Mat4 = frame;
+  if (yaw) f = multiply(f, S3.axisRotation(2, 0, -yaw));
+  if (pitch) f = multiply(f, S3.axisRotation(2, 1, -pitch));
+  if (roll) f = multiply(f, S3.axisRotation(1, 0, roll));
+  return f as F;
 }
 
 /**
- * One fixed step of free flight: the velocity (right, up, forward in m/s, in the frame's own
- * axes) eases towards `target`, then the frame slides along that tangent. Lengths are
- * divided by R, because the math works on the unit sphere.
+ * One step of free flight: the velocity (right, up, forward in m/s, in the frame's own axes)
+ * eases towards `target`, then the frame slides along that geodesic of `space`, whose unit of
+ * length is `unit` metres. A frame at rest is returned as it is.
  */
 export function flyStep(
-  f: S3.S3Isometry,
+  space: Space,
+  unit: number,
+  frame: Mat4,
   velocity: number[],
   target: readonly number[],
-  R: number,
   h: number,
-): S3.S3Isometry {
+): Mat4 {
   easeVelocity(velocity, target, h);
   const [vr, vu, vf] = velocity;
-  if (!vr && !vu && !vf) return f;
-  return S3.compose(
-    f,
-    S3.translation(S3.tangentAtOrigin((vr * h) / R, (vu * h) / R, (-vf * h) / R)),
-  );
+  if (!vr && !vu && !vf) return frame;
+  return multiply(frame, space.translation((vr * h) / unit, (vu * h) / unit, (-vf * h) / unit));
 }
