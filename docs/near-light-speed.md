@@ -59,6 +59,24 @@ a house hides something does not depend on speed, because a boost only turns lig
 _occlusion horizon_ is worked out for the city at rest and holds for every speed
 (`src/city/horizon.ts`).
 
+### Switching the effects off
+
+The "Effects" folder has a checkbox for each part of the physics (`src/cases/effects.ts`), all on at the start.
+Taking one part away shows what it does. What is left is then **not** a possible world: the parts belong
+together.
+
+| Checkbox (name in links)           | Without it                                                                                                                                                              |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colour shift (`doppler`)           | Things keep the colours and the brightness that they have at rest.                                                                                                      |
+| Brightness change (`beaming`)      | Colours shift, brightness stays.                                                                                                                                        |
+| Aberration (`aberration`)          | Things appear in the directions in which somebody at rest sees them, in the colours of your speed.                                                                      |
+| Light delay (`delay`)              | Cars and people appear where they are now, by the city's clocks. Nobody could see that.                                                                                 |
+| Length contraction (`contraction`) | Cars and people keep their length: they are made longer on board by what contraction then takes away. Each wheel is drawn at one moment, as its rim would outrun light. |
+| Heat glow (`heat`)                 | Things send out no light by their own warmth.                                                                                                                           |
+| Shadows (`shadows`)                | The sun reaches everything.                                                                                                                                             |
+
+With fast cars and no light delay you see contraction alone, the picture that most textbooks draw.
+
 ## Exact and estimated
 
 | What                                    |                   | Note                                                                                                           |

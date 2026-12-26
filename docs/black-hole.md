@@ -57,6 +57,20 @@ Its path is worked out on the CPU in 64 bits with the same equations, hovering o
 thrusters. The camera is the ship's own frame of three axes and a clock (a _tetrad_), so aberration
 from its motion comes out by itself.
 
+### Switching the effects off
+
+The "Effects" folder has a checkbox for each part of the physics, all on at the start.
+
+| Checkbox (name in links)                | Without it                                                                                                                                                            |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Light bending (`bending`)               | Rays are straight lines in Kerr–Schild coordinates: a flat ring round a black ball of the horizon's size. Light still gains and loses energy, so colours still shift. |
+| Doppler + gravitational shift (`shift`) | Every source shows its own colours and brightness.                                                                                                                    |
+| Brightness change (`beaming`)           | Colours shift, brightness stays. For the stars this is worked out as if all had 6500 K (**approximation**).                                                           |
+| Limb darkening (`discLimb`)             | The disc sends out the same light in all directions.                                                                                                                  |
+
+"Straight" depends on the coordinates, so the picture without bending is an illustration and not a
+measurement. The difference between the two is still a fair impression of what gravity does.
+
 ## Exact and estimated
 
 | What                                    |                   | Note                                                                                                                  |
