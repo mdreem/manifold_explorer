@@ -209,6 +209,9 @@ Its path is worked out on the CPU in 64 bits with the same equations, hovering o
 thrusters. The camera is the ship's own frame of three axes and a clock (a _tetrad_), so aberration
 from its motion comes out by itself.
 
+The thrusters give a constant proper acceleration a. In flat space that would mean β = tanh(aτ/c) after the
+ship's own time τ: ever closer to 1, and never there.
+
 **Another hole under the ship.** When you change the spin or the centre, the ship keeps its place and looks where
 it looked. A hovering ship hovers on. A falling one keeps its speed and heading as measured by an observer at rest in the
 Kerr–Schild time slices, who exists everywhere, and gets the momentum that belongs to them round the new hole

@@ -1,6 +1,7 @@
 # Wormhole
 
-**What.** A throat between two universes, each with its own sky. You can fly through and look back. On
+**What.** A throat between two universes, each with its own sky: cool and blue on
+one side, warm with a red nebula on the other. You can fly through and look back. On
 the other side waits a planet.
 
 **Why.** A wormhole is a simple example of a space that is not just curved but connected in a new way.
