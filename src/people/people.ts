@@ -73,6 +73,24 @@ export function clipTime(info: PersonInfo, distance: number): number {
   return ((cycles - Math.floor(cycles)) * info.frames) % info.frames;
 }
 
+/**
+ * The place in the clip of someone who has walked `distance` metres, and its pace if they walk at
+ * `velocity` (units of c). For the feet to stay planted, the street has to pass by at walking speed
+ * for the walker too, and to them it is shortened by γ.
+ */
+export function gait(
+  info: PersonInfo,
+  distance: number,
+  velocity: readonly [number, number, number] = [0, 0, 0],
+): { walkTime: number; idleTime: number; pace: number } {
+  const beta = Math.hypot(...velocity);
+  return {
+    walkTime: clipTime(info, distance * Math.sqrt(1 - beta * beta)),
+    idleTime: 0,
+    pace: (beta * info.frames) / info.stride,
+  };
+}
+
 /** Where someone is seen: once, or once per copy of a closed space. */
 export type Place = Pick<Figure, "frame" | "brightness" | "velocity">;
 
@@ -186,9 +204,9 @@ export class People {
     const figures: Figure[][] = this.others.map(() => []);
     crowd.forEach((p, i) => {
       const kind = (p.who ?? i) % this.others.length;
-      const walkTime = clipTime(this.others[kind].info, p.distance);
+      const info = this.others[kind].info;
       for (const place of p.places)
-        figures[kind].push({ ...place, walkTime, idleTime: 0, walk: 1 });
+        figures[kind].push({ ...place, ...gait(info, p.distance, place.velocity), walk: 1 });
     });
     this.others.forEach((p, kind) => p.mesh.setFigures(figures[kind], from));
   }

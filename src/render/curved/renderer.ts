@@ -4,7 +4,7 @@ import type { Gpu, RenderTarget } from "../../shell/case";
 import { FLOATS_PER_VERTEX, type MeshData } from "./mesh-data";
 import type { ObserverBoost } from "../../math/boost";
 import { blackbodyTable } from "../../bh/blackbody";
-import { shiftSampler, shiftTexture } from "../../relativity/shift-texture";
+import { movingTexture, shiftSampler, shiftTexture } from "../../relativity/shift-texture";
 import { curvedShader, skyShader } from "./shaders";
 
 /** Floats per instance: model matrix (16) + colour/material (4). */
@@ -160,6 +160,7 @@ export class CurvedRenderer {
   private readonly skyPipeline: GPURenderPipeline;
   private readonly blackbody: GPUBuffer;
   private readonly shifts: GPUTexture;
+  private readonly movingShifts: GPUTexture;
   private readonly frameBuffer: GPUBuffer;
   private readonly passBuffers: GPUBuffer[];
   private readonly frameBindGroups: GPUBindGroup[];
@@ -168,14 +169,17 @@ export class CurvedRenderer {
   readonly frameLayout: GPUBindGroupLayout;
   /** For every pipeline of a `PassDrawer` whose shader includes curved/scene. */
   readonly constants: Record<string, number>;
-  private readonly frameData = new Float32Array(16 + 4 * 8);
+  private readonly frameData = new Float32Array(16 + 4 * 9);
   private readonly meshes = new Set<GpuMesh>();
 
   constructor(
     private readonly gpu: Gpu,
     { spectral = false, curvature }: RendererOptions = {},
   ) {
-    this.constants = curvature === undefined ? {} : { CURVATURE: curvature };
+    this.constants = {
+      SPECTRAL: spectral ? 1 : 0,
+      ...(curvature === undefined ? {} : { CURVATURE: curvature }),
+    };
     const device = gpu.device;
     const module = device.createShaderModule({ label: "curved", code: curvedShader });
     this.frameLayout = device.createBindGroupLayout({
@@ -193,6 +197,7 @@ export class CurvedRenderer {
           texture: {},
         },
         { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+        { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: {} },
       ],
     });
     this.instanceLayout = device.createBindGroupLayout({
@@ -252,6 +257,7 @@ export class CurvedRenderer {
     });
     device.queue.writeBuffer(this.blackbody, 0, lut);
     this.shifts = shiftTexture(device, spectral);
+    this.movingShifts = movingTexture(device, spectral);
     const sampler = shiftSampler(device);
     this.frameBuffer = device.createBuffer({
       size: this.frameData.byteLength,
@@ -277,6 +283,7 @@ export class CurvedRenderer {
           { binding: 2, resource: { buffer: this.blackbody } },
           { binding: 4, resource: this.shifts.createView() },
           { binding: 5, resource: sampler },
+          { binding: 6, resource: this.movingShifts.createView() },
         ],
       }),
     );
@@ -336,8 +343,9 @@ export class CurvedRenderer {
     const { u, gamma, doppler } = frame.boost ?? { u: [0, 0, 0], gamma: 1, doppler: false };
     const light = frame.light;
     f.set([...u, gamma], 40);
-    if (light) f.set([2, light.beaming ? 1 : 0, light.exposure, doppler ? 1 : 0], 44);
+    if (light) f.set([0, light.beaming ? 1 : 0, light.exposure, doppler ? 1 : 0], 44);
     else f.set([doppler ? 1 : 0, 0, 0, 0], 44);
+    f.set([vx, vy, vw, vh], 48);
     this.gpu.device.queue.writeBuffer(this.frameBuffer, 0, f);
 
     const [r, g, b] = frame.fogColor;
@@ -393,6 +401,7 @@ export class CurvedRenderer {
     this.frameBuffer.destroy();
     this.blackbody.destroy();
     this.shifts.destroy();
+    this.movingShifts.destroy();
     for (const b of this.passBuffers) b.destroy();
   }
 }

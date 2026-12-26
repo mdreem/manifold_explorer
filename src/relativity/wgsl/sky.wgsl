@@ -10,6 +10,9 @@ struct Sky {
 
 @group(1) @binding(0) var<uniform> sky: Sky;
 
+// Temperature over WARM at which the clear sky overhead shines in the infrared: about 255 K.
+const SKY_WARMTH = 0.86;
+
 struct SkyOut {
   @builtin(position) clip: vec4f,
   @location(0) ndc: vec2f,
@@ -38,5 +41,8 @@ fn fs(in: SkyOut) -> @location(0) vec4f {
   let fog = to_linear(frame.fog.rgb) * mix(0.1, 1.0, haze);
   let white = vec3f(glow + disc);
   let more = HAZE_BEYOND * dot(fog, LUMINANCE) + vec2f(glow + disc);
-  return vec4f(spectral_picture(fog + white, more, 0.2 * (1.0 - haze), d), 1.0);
+  // The air's own warmth: near the horizon there is enough of it to be black, overhead it is
+  // thinner and colder.
+  let warmth = mix(SKY_WARMTH, 1.0, haze);
+  return vec4f(spectral_picture(fog + white, more, 0.2 * (1.0 - haze), d, warmth), 1.0);
 }

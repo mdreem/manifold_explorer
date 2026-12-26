@@ -1,22 +1,104 @@
-// Things that move evenly at the velocity v (units of c, camera axes). An observer sees every
-// point of them where it was when its light set out; see src/relativity/worldline.ts.
+// Things that move evenly at the velocity v (units of c, camera axes), and may move in themselves:
+// swing their legs, turn their wheels. An observer sees every point of them where it was when its
+// light set out; see src/relativity/worldline.ts.
+//
+// All of it is worked out on board, in the frame in which the thing as a whole is at rest: there it
+// has its own full length, and its clock τ (metres of light travel, 0 when the light that shows the
+// thing's origin set out) runs its machinery. Going back to the city's frame then contracts it,
+// and shows its front and its back at different times.
 
-// Where the point p is seen, on a thing that is drawn as it was when the light left its origin o:
-// the light of points further away left earlier, when the thing had not come as far.
-fn retarded(p: vec3f, o: vec3f, v: vec3f) -> vec3f {
-  let vv = dot(v, v);
-  if (vv == 0.0) {
-    return p;
-  }
-  let since = length(o);
-  let now = p + v * since;
-  let a = 1.0 - vv;
-  let b = dot(now, v);
-  let ago = (sqrt(b * b + a * dot(now, now)) - b) / a;
-  return now - v * ago;
+struct Aboard {
+  v: vec3f,
+  gamma: f32,
+  // Where the camera is when it takes the picture, seen from the thing's origin.
+  camera: vec3f,
+};
+
+// The camera's place for a thing whose origin was at o when the light that shows it set out. That
+// light needed as long as it is far, on board too, so the time of the picture is |camera|.
+fn aboard(o: vec3f, v: vec3f) -> Aboard {
+  let g = 1.0 / sqrt(1.0 - dot(v, v));
+  return Aboard(v, g, -o - v * (g * g / (g + 1.0) * dot(v, o) + g * length(o)));
 }
 
-// Doppler factor of light sent from p to a camera at rest at the origin.
-fn sent_shift(p: vec3f, v: vec3f) -> f32 {
-  return sqrt(1.0 - dot(v, v)) / (1.0 + dot(v, p) / max(length(p), 1e-6));
+// A direction or place seen on board, at the time τ there, in the city's frame.
+fn ashore(a: Aboard, x: vec3f, tau: f32) -> vec3f {
+  return x + a.v * (a.gamma * a.gamma / (a.gamma + 1.0) * dot(a.v, x) + a.gamma * tau);
+}
+
+// When the light of a point x on board has to set out to be in the picture. Written so that far
+// things do not lose their small differences to rounding.
+fn sets_out(a: Aboard, x: vec3f) -> f32 {
+  return (2.0 * dot(a.camera, x) - dot(x, x)) / (length(a.camera) + length(a.camera - x));
+}
+
+// The same for a point that is at x at the time tau and moves at w: one step of Newton's method,
+// which finds the time exactly if it moves evenly.
+fn sets_out_moving(a: Aboard, x: vec3f, w: vec3f, tau: f32) -> f32 {
+  let n = normalize(a.camera - x);
+  return tau - (tau - sets_out(a, x)) / (1.0 - dot(n, w));
+}
+
+// Doppler factor of the light that leaves the point x on board, which moves there at w, for a
+// camera at rest in the city.
+fn sent_shift(a: Aboard, x: vec3f, w: vec3f) -> f32 {
+  let n = normalize(a.camera - x);
+  return a.gamma * (1.0 + dot(a.v, n)) * sqrt(1.0 - dot(w, w)) / (1.0 - dot(w, n));
+}
+
+// Light from far away in the direction `source`, for someone who moves at v: the direction it comes
+// from for them, and the factor by which its frequency is higher.
+fn received(source: vec3f, v: vec3f) -> vec4f {
+  let g = 1.0 / sqrt(1.0 - dot(v, v));
+  let along = dot(v, source);
+  let shift = g * (1.0 + along);
+  return vec4f((source + v * (g * g / (g + 1.0) * along + g)) / shift, shift);
+}
+
+// How much an even light from all sides is shifted when it falls on a surface with normal n that
+// moves at v: that of the light from two thirds of the way to the normal, the average over what
+// the surface sees, weighted as it shines there.
+fn received_around(n: vec3f, v: vec3f) -> f32 {
+  return sqrt(1.0 - dot(v, v)) / (1.0 - 0.6667 * dot(v, n));
+}
+
+// A point of a thing, in its own frame (metres), and how it moves there (units of c).
+struct Point {
+  x: vec3f,
+  w: vec3f,
+};
+
+// Wheels roll without slipping: seen from on board, the road runs past at the thing's own speed,
+// and so does the rim. The radius of a wheel is the height of its middle. Driving towards −z, its
+// top moves that way.
+fn on_wheel(x: vec3f, middle: vec3f, angle: f32, speed: f32) -> Point {
+  let r = x - middle;
+  let c = cos(angle);
+  let s = sin(angle);
+  let turned = vec3f(r.x, c * r.y + s * r.z, c * r.z - s * r.y);
+  let rate = speed / middle.y;
+  return Point(middle + turned, rate * vec3f(0.0, turned.z, -turned.y));
+}
+
+// The same at the time when the light sets out that is in the picture, for a wheel that had turned
+// by `angle` at the time 0; `turn` takes the thing's axes to those on board. The time and the angle
+// depend on each other: Newton's method doubles the number of right digits in every round.
+struct WheelSeen {
+  at: Point,
+  tau: f32,
+  angle: f32,
+};
+
+fn wheel_seen(a: Aboard, x: vec3f, middle: vec3f, angle: f32, turn: mat3x3f) -> WheelSeen {
+  let speed = length(a.v);
+  var s = WheelSeen(Point(turn * x, vec3f(0.0)), 0.0, angle);
+  s.tau = sets_out(a, s.at.x);
+  for (var i = 0; i < 4; i++) {
+    let on = on_wheel(x, middle, angle + speed * s.tau / middle.y, speed);
+    s.tau = sets_out_moving(a, turn * on.x, turn * on.w, s.tau);
+  }
+  s.angle = angle + speed * s.tau / middle.y;
+  let last = on_wheel(x, middle, s.angle, speed);
+  s.at = Point(turn * last.x, turn * last.w);
+  return s;
 }

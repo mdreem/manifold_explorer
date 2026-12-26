@@ -47,6 +47,7 @@ fn grid_lines(uv: vec2f) -> f32 {
 
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
+  look_at_pixel(in.clip);
   let p = to_model(in.p, curvature());
   let n = unit_normal(p, in.n);
   let material = in.color.a;

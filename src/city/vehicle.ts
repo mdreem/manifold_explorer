@@ -140,7 +140,7 @@ export function vehicleMeshes(v: VehicleStyle): TexturedMeshData[] {
       for (const side of [-1, 1]) {
         const x = side * (Math.max(...v.stations.map((p) => p.half)) + 0.012);
         disc(d, [x - side * 0.004, v.wheel, z], v.wheel * 1.17, side, sides, "iron", 0.35);
-        disc(d, [x + side * 0.02, v.wheel, z], v.wheel, side, sides, "wheel");
+        disc(d, [x + side * 0.02, v.wheel, z], v.wheel, side, sides, "wheel", 1, true);
         tread(d, [x + side * 0.02, v.wheel, z], v.wheel, side, sides);
       }
     lights(d, v);
@@ -238,25 +238,28 @@ function disc(
   sides: number,
   name: CityLayer,
   shade = 1,
+  turns = false,
 ): void {
   const n: P3 = [side, 0, 0];
   const at = { layer: cityLayer(name), shade };
-  const middle = d.b.vertex([x, y, z], n, 0.5, 0.5, at);
+  const on = turns ? { wheel: true as const, root: [x, y, z] as P3 } : undefined;
+  const middle = d.b.vertex([x, y, z], n, 0.5, 0.5, at, on);
   const rim = Array.from({ length: sides + 1 }, (_, i) => {
     const a = (2 * Math.PI * i) / sides;
     const [c, s] = [Math.cos(a), Math.sin(a)];
-    return d.b.vertex([x, y + r * s, z + r * c], n, 0.5 + 0.49 * c, 0.5 - 0.49 * s, at);
+    return d.b.vertex([x, y + r * s, z + r * c], n, 0.5 + 0.49 * c, 0.5 - 0.49 * s, at, on);
   });
   for (let i = 0; i < sides; i++) d.b.triangle(middle, rim[i], rim[i + 1]);
 }
 
 function tread(d: Draft, [x, y, z]: P3, r: number, side: number, sides: number): void {
   const at = { layer: cityLayer("iron"), shade: 0.6 };
+  const on = { wheel: true as const, root: [x, y, z] as P3 };
   const ring = (dx: number): number[] =>
     Array.from({ length: sides + 1 }, (_, i) => {
       const a = (2 * Math.PI * i) / sides;
       const n: P3 = [0, Math.sin(a), Math.cos(a)];
-      return d.b.vertex([x - side * dx, y + r * n[1], z + r * n[2]], n, 0, 0, at);
+      return d.b.vertex([x - side * dx, y + r * n[1], z + r * n[2]], n, 0, 0, at, on);
     });
   const [outer, inner] = [ring(0), ring(0.24)];
   for (let i = 0; i < sides; i++) {
