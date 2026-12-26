@@ -17,7 +17,7 @@ const noOtherWorld = {
 const noDrawing = {
   // What only makes data for the graphics card (meshes, instances, colours) is no drawing yet.
   regex:
-    "(/render/(?!(curved/(mesh-data|instances|textured-mesh)|colour)$)|/(view|diagram|drawer)$|/shell/(gpu|compositor|app|hud)$)",
+    "(/render/(?!(curved/(mesh-data|instances|textured-mesh)|colour)$)|/(view|diagram|drawer)$|/people/people$|/scenery/(scenery|materials)$|/ground/meadow$|/shell/(gpu|compositor|app|hud)$)",
   allowTypeImports: true,
   message: "A simulation knows nothing about drawing; only types may come from there.",
 };
@@ -59,8 +59,14 @@ export default tseslint.config(
     rules: imports(noOtherWorld),
   },
   {
-    // What happens in a world, and what is in its picture, depends on nothing but the input.
-    files: ["src/cases/*/{sim,scene}.ts"],
+    // Everything in a world but its view and its map: what happens there, and what is in the
+    // picture, depends on nothing but the input. The test pattern has no parts.
+    files: ["src/cases/*/**/*.ts"],
+    ignores: [
+      "**/*.test.ts",
+      "src/cases/*/{view,diagram,*-case}.ts",
+      "src/cases/s3-flight/export.ts",
+    ],
     rules: {
       ...imports(noOtherWorld, noDrawing),
       "no-restricted-globals": [

@@ -8,14 +8,9 @@ renderer. It suits this app because the worlds have little in common where it ma
 with straight light rays can be drawn by rasterizing triangles, a black hole can not. One general
 engine for all of them would be as slow as the slowest.
 
-Its weak spots:
-
-1. **Colour in the city.** Five broad bands stand in for a surface's reflectance. The laws around
-   them are exact, so this is now the largest error in the picture. Measured reflectance curves per
-   material would be the better design, and would fit into the same tables.
-2. **Large case files.** The flying worlds still mix knobs, simulation and drawing in one class.
-   The city, the black hole and the walking worlds are split, the others follow: see
-   [Two parts of a world](#two-parts-of-a-world).
+Its weak spot is the **colour in the city**. Five broad bands stand in for a surface's reflectance.
+The laws around them are exact, so this is now the largest error in the picture. Measured reflectance
+curves per material would be the better design, and would fit into the same tables.
 
 ## The parts
 
@@ -38,7 +33,7 @@ comparison view, so a new world needs no code there. The folder list is in the
 
 What happens in a world is kept apart from how it is drawn, so that tests can run a world without
 a browser or a graphics card. `splitWorld` (`src/shell/split-world.ts`) joins the parts to the one
-`Case` that the shell runs. Shown here for the city:
+`Case` that the shell runs. Every world is built this way. Shown here for the city:
 
 | File        | What it does                                                                      | May use                     |
 | ----------- | --------------------------------------------------------------------------------- | --------------------------- |
@@ -47,6 +42,13 @@ a browser or a graphics card. `splitWorld` (`src/shell/split-world.ts`) joins th
 | `scene.ts`  | Works out from the simulation what is in the picture. Only where that takes work. | The same                    |
 | `view.ts`   | `CityView`: hands the scene to the graphics card. Reads the simulation only.      | Everything                  |
 | `*-case.ts` | The text about the world, and the two parts joined.                               | —                           |
+
+A world may have more files of either kind, such as `cell.ts` for the glued cell of a closed universe
+or `in-sight.ts` for the copies that the camera sees.
+
+A simulation tells the view that something large has changed by giving out another object: the view
+builds its meshes again when `sim.scene` is no longer the one it knows. Comparing two references is
+enough, because such an object never changes after it was made (_immutable data_).
 
 The simulation is an object that keeps its own state, and not a function from an old state to a new
 one: whole crowds would have to be copied at every step for nothing. What makes it testable
@@ -63,9 +65,10 @@ base class is _composition over inheritance_; giving the shared part its geometr
 _strategy pattern_.
 
 **Rules that are checked** by `npm run lint` (`eslint.config.js`): a world imports no other world,
-nothing outside `src/cases` imports a world, mathematics and physics import nothing that draws, and a
-simulation or scene takes only types and plain data (meshes, colours) from the drawing code. Such
-checks are called _architecture fitness functions_.
+nothing outside `src/cases` imports a world, mathematics and physics import nothing that draws, and
+everything in a world but its view and map uses no page, clock or chance, and takes only types and
+plain data (meshes, colours) from the drawing code. Such checks are called
+_architecture fitness functions_.
 
 ## Decisions, and why
 
