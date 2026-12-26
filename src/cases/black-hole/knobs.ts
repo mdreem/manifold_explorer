@@ -5,6 +5,8 @@ import { boostKnobs } from "../observer-boost";
 
 const thin: NonNullable<KnobDef["visible"]> = (v) =>
   v.disc === true && (v.discKind !== "thick" || v.body === "star");
+const jetted: NonNullable<KnobDef["visible"]> = (v) => v.jets === true && v.body !== "star";
+const knotted: NonNullable<KnobDef["visible"]> = (v) => jetted(v) && Number(v.jetKnots) > 1;
 const thick: NonNullable<KnobDef["visible"]> = (v) => v.disc === true && !thin(v);
 
 export const BH_KNOBS = [
@@ -207,7 +209,7 @@ export const BH_KNOBS = [
     kind: "number",
     key: "jetGain",
     hint: "How bright the jets are next to the disc. In nature a thin disc like this one mostly comes without strong jets.",
-    visible: (v) => v.jets === true && v.body !== "star",
+    visible: jetted,
     folder: "Jets",
     open: true,
     label: "Jet brightness",
@@ -220,7 +222,7 @@ export const BH_KNOBS = [
     kind: "number",
     key: "jetGamma",
     hint: "The highest Lorentz factor that the plasma gets to far out. Near the hole it is slow in any case.",
-    visible: (v) => v.jets === true && v.body !== "star",
+    visible: jetted,
     folder: "Jets",
     label: "Top speed (Lorentz factor)",
     min: 1.5,
@@ -232,11 +234,47 @@ export const BH_KNOBS = [
     kind: "select",
     key: "jetElectrons",
     hint: "Which way the glowing electrons fly. Along the field they light up the jets' edges more, as seen in the galaxy M87.",
-    visible: (v) => v.jets === true && v.body !== "star",
+    visible: jetted,
     folder: "Jets",
     label: "Electrons move",
     options: { "In all directions": "all", "Along the field": "along" },
     default: "all",
+  },
+  {
+    kind: "number",
+    key: "jetKnots",
+    hint: "Bright knots that move out with the plasma, as seen in the galaxy M87: how many times brighter than the jet around them. Models of M87 use 20 to 160. At 1 there are none.",
+    visible: jetted,
+    folder: "Jets",
+    label: "Knots (× brighter)",
+    min: 1,
+    max: 160,
+    step: 1,
+    default: 20,
+  },
+  {
+    kind: "number",
+    key: "jetKnotEvery",
+    hint: "Mean time between two knots in the same jet, in units of M. Nobody knows what sets it, so this is a free choice.",
+    visible: knotted,
+    folder: "Jets",
+    label: "Time between knots (M)",
+    min: 20,
+    max: 200,
+    step: 5,
+    default: 60,
+  },
+  {
+    kind: "number",
+    key: "jetKnotLength",
+    hint: "How long it takes a knot to pass, in units of M. Far out, where the plasma is almost as fast as light, that is also its length. A free choice as well.",
+    visible: knotted,
+    folder: "Jets",
+    label: "Length of knots (M)",
+    min: 2,
+    max: 40,
+    step: 1,
+    default: 8,
   },
   {
     kind: "select",
@@ -260,7 +298,7 @@ export const BH_KNOBS = [
     kind: "number",
     key: "timeScale",
     hint: "How fast your clock runs: units of M of proper time per real second.",
-    visible: (v) => v.motion === "fall",
+    visible: (v) => v.motion === "fall" || knotted(v),
     label: "Proper time (M per second)",
     min: 0.5,
     max: 40,

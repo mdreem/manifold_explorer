@@ -6,17 +6,18 @@
 struct Passing {
   p: vec4f,
   per_length: f32,
+  time: f32, // time (Kerr–Schild) per length, negative: into the past
 };
 fn passing(x: vec3f, d: vec3f, pt: f32, a: f32) -> Passing {
   let fl = kerr_field(x, a);
   let q = dot(fl.l, d);
   let s = 1.0 - fl.f;
   if (s <= 0.0 && q < 0.0) {
-    return Passing(vec4f(pt, 0.0, 0.0, 0.0), 0.0);
+    return Passing(vec4f(pt, 0.0, 0.0, 0.0), 0.0, 0.0);
   }
   let kt = (fl.f * q - sqrt(fl.f * fl.f * q * q + s * (dot(d, d) + fl.f * q * q))) / s;
   let at = lower(vec4f(kt, d), fl);
-  return Passing(at * (pt / at.x), at.x / pt);
+  return Passing(at * (pt / at.x), at.x / pt, kt);
 }
 
 // The light of jets and flow along a straight line from x, up to the length `end`.
@@ -24,12 +25,15 @@ fn straight_glow(x: vec3f, d: vec3f, pt: f32, end: f32, a: f32) {
   var t = 0.0;
   var here = passing(x, d, pt, a);
   var q0 = jet_point(x, here.p, a);
+  q0.t = -ks_ahead(1.0 / q0.rho, a);
   for (var i = 0; i < 200 && t < end; i++) {
     let step = min(0.06 / q0.rho, end - t);
     let x1 = x + (t + step) * d;
     let next = passing(x1, d, pt, a);
-    let q1 = jet_point(x1, next.p, a);
+    var q1 = jet_point(x1, next.p, a);
     let r = 1.0 / q1.rho;
+    ray_time += 0.5 * step * (here.time + next.time);
+    q1.t = ray_time - ks_ahead(r, a);
     let sigma = r * r + a * a * q1.c * q1.c;
     glow_piece(q0, q1, step * next.per_length / sigma, pt, x1.x * next.p.z - x1.y * next.p.y);
     if (r > 500.0 && dot(x1, d) > 0.0) {
@@ -37,6 +41,7 @@ fn straight_glow(x: vec3f, d: vec3f, pt: f32, end: f32, a: f32) {
     }
     t += step;
     q0 = q1;
+    here = next;
   }
 }
 

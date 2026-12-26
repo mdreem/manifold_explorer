@@ -2,6 +2,7 @@
 import { blackbodyTable } from "../../bh/blackbody";
 import { flowTable, synchrotronTable } from "../../bh/flow";
 import { jetTable } from "../../bh/jet";
+import { knotTable } from "../../bh/knots";
 import { type State, field, horizon, lower, metric } from "../../bh/kerr";
 import { kerrShader } from "../../bh/shaders";
 import { IDLE_INPUT } from "../../shell/case-host";
@@ -32,6 +33,7 @@ fn probe(@builtin(global_invocation_id) id: vec3u) {
     let k = -P.e0 + dir.x * P.e1 + dir.y * P.e2 + dir.z * P.e3;
     glow = 0.0;
     haze = vec3f(0.0);
+    ray_time = 0.0;
     let seen = trace(P.pos.xyz, lower(k, kerr_field(P.pos.xyz, P.pos.w)));
     result[id.x * ${RAYS}u + i] = vec4f(${light}, 1.0);
   }
@@ -87,6 +89,7 @@ export async function onGpu(sim: BhSim, code: string): Promise<Float32Array> {
           3: await table(a > 0 ? jetTable(a, sim.k.jetGamma) : new Float32Array(24)),
           4: await table(flowTable(a, sim.k.flowT * 1e9, flowOf(sim.k))),
           5: await table(synchrotronTable()),
+          6: await table(knotTable()),
           9: out,
         },
       },

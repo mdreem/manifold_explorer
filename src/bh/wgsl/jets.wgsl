@@ -15,6 +15,8 @@ struct JetPoint {
   s2: f32,  // sin² θ, on its own as 1 − c² loses digits near the axis
   kr: f32,  // Δ k_r of the backwards ray
   vz: f32,  // −sin θ k_θ
+  t: f32,   // time against the camera's (Boyer–Lindquist), for the knots
+  phi: f32, // azimuth, likewise
 };
 
 // y: how far outside the wall, as a share of its radius. x^(−p/2) from square roots, for p = 3/4.
@@ -49,7 +51,11 @@ fn jet_light(q: JetPoint, kt: f32, kphi: f32) -> f32 {
   let w = at - f32(i);
   let u = mix(jet_wall[i].u, jet_wall[i + 1u].u, w);
   let b = mix(jet_wall[i].b, jet_wall[i + 1u].b, w);
-  let light = mix(jet_wall[i].light.x, jet_wall[i + 1u].light.x, w);
+  let row = mix(jet_wall[i].light, jet_wall[i + 1u].light, w);
+  var light = row.x;
+  if (P.knots.x > 0.0 && row.w > 0.0) {
+    light *= 1.0 + P.knots.x * row.w * knots_at(q.t - row.y, q.phi - row.z, q.c < 0.0);
+  }
   let a = P.pos.w;
   let D = r * r - 2.0 * r + a * a;
   // The lower jet is the upper one's mirror image.
@@ -77,6 +83,10 @@ fn jet_piece(q0: JetPoint, q1: JetPoint, span: f32, kt: f32, kphi: f32) {
     q.s2 = mix(q0.s2, q1.s2, on.y);
     q.kr = mix(q0.kr, q1.kr, on.y);
     q.vz = mix(q0.vz, q1.vz, on.y);
+    q.t = mix(q0.t, q1.t, on.y);
+    // The angle may jump by 2π between the two.
+    let turn = q1.phi - q0.phi;
+    q.phi = q0.phi + on.y * (turn - 2.0 * PI_F * round(turn / (2.0 * PI_F)));
     glow += on.x * span * jet_light(q, kt, kphi);
   }
 }
@@ -93,5 +103,6 @@ fn jet_point(x: vec3f, p: vec4f, a: f32) -> JetPoint {
   q.kr = (r * r - 2.0 * r + a * a) * dot(fl.l, p.yzw) + 2.0 * r * p.x
     + a * (x.x * p.z - x.y * p.y);
   q.vz = w.z - dot(w, fl.l) * fl.l.z;
+  q.phi = atan2(x.y, x.x) - atan2(a, r) - phi_shift(a, r);
   return q;
 }

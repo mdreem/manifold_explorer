@@ -92,7 +92,7 @@ fn phi_shift(a: f32, r: f32) -> f32 {
   if (d < 1e-3) {
     return -a / (r - 1.0);
   }
-  return a / (2.0 * d) * log((r - 1.0 - d) / (r - 1.0 + d));
+  return a / (2.0 * d) * log(abs((r - 1.0 - d) / (r - 1.0 + d)));
 }
 
 struct MinoStart {
@@ -182,6 +182,9 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
   let D = r * r - 2.0 * r + a * a;
   s.rho = vec2f(1.0 / r, -(D * dot(s.m, p.yzw) + 2.0 * r * p.x + a * c.L) / (r * r));
   s.psi = -phi_shift(a, r);
+  if (P.knots.x > 0.0) {
+    ray_time = -ks_ahead(r, a) - far_time(c, s.rho);
+  }
   let rh = P.body.x;
   let r_ph = 2.0 * (1.0 + cos(2.0 / 3.0 * acos(-a)));
   let omega = sqrt(max(c.w0 + c.ae2, 1e-12));

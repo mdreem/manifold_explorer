@@ -2,6 +2,7 @@ import { blackbodyRgb, powerLawRgb } from "../../bh/blackbody";
 import { JET_ALPHA, JET_ROWS, jetGrid } from "../../bh/jet";
 import { FLOW_ROWS, type Flow, flowGrid } from "../../bh/flow";
 import { horizon, isco } from "../../bh/kerr";
+import { KNOT_COUNT, KNOT_WIDTH } from "../../bh/knots";
 import { discHeat, iscoConstants } from "../../bh/plunge";
 import type { BhKnobs } from "./knobs";
 import { type BhSim, spinOf } from "./sim";
@@ -9,7 +10,7 @@ import { type BhSim, spinOf } from "./sim";
 /** Entries of the table of the disc's temperatures. */
 export const DISC_SAMPLES = 256;
 /** Numbers in the shader's uniforms. */
-export const UNIFORMS = 68;
+export const UNIFORMS = 72;
 /** Colour temperature of the average star (K). */
 const STARLIGHT = 6500;
 
@@ -87,7 +88,7 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
   const fy = 1 / Math.tan((k.fov * Math.PI) / 360);
   d.set([x, y, z, a], 0);
   sim.cameraFrame().forEach((e, i) => d.set(e, 4 + 4 * i));
-  d.set([(fy * height) / width, fy, 2 / (fy * height), sim.time], 20);
+  d.set([(fy * height) / width, fy, 2 / (fy * height), 0], 20);
   d.set([rin, rout, thinDiscOn(k) ? (k.discLimb ? 2 : 1) : 0, DISC_SAMPLES], 24);
   d.set([horizon(a), k.body === "star" ? k.starRadius : 0, STARLIGHT, k.exposure], 28);
   // Rays heading out past the escape radius keep their direction to well under a pixel, and the
@@ -107,4 +108,7 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
   d.set([...powerLawRgb(JET_ALPHA).map((c) => c * gain), JET_ROWS], 48);
   d.set([JET_WIDTH, JET_ALPHA, eta], 52);
   d.set(jetGrid(a), 56);
+  // The clock starts again with the pattern, so that it stays small.
+  d[23] = sim.time % (KNOT_COUNT * k.jetKnotEvery);
+  d.set([k.jetKnots - 1, k.jetKnotEvery, k.jetKnotLength / 2, KNOT_WIDTH], 68);
 }

@@ -78,7 +78,7 @@ export class BhSim implements Simulation<BhKnobs> {
   get state(): State {
     return this._state;
   }
-  /** Seconds since the start, for the disc's turning. */
+  /** How much time has passed far away since the start (M): the clock of what moves by itself. */
   get time(): number {
     return this._time;
   }
@@ -160,7 +160,6 @@ export class BhSim implements Simulation<BhKnobs> {
     if (k.motion !== before.motion) this.letGo = false;
     if (k.spin !== before.spin || k.body !== before.body || k.starRadius !== before.starRadius)
       this.recentre(spinOf(before));
-    this._time += dt;
     this.leaveTrail(dt);
     this.axes = lookAxes(this.axes, input.look);
     this.shifting = 0;
@@ -338,6 +337,7 @@ export class BhSim implements Simulation<BhKnobs> {
       const next = rk4(a, this._state, h * pace, (_s, out) => {
         for (let i = 0; i < 4; i++) out[4 + i] += force[i];
       });
+      this._time += next[0] - this._state[0];
       this._state = unitMomentum(a, next);
     });
     if (this.k.body === "star") this.landing();
@@ -372,6 +372,7 @@ export class BhSim implements Simulation<BhKnobs> {
    * (use free fall and thrust, or the boost, for that).
    */
   private hover(dt: number, input: InputFrame): void {
+    this._time += dt * this.k.timeScale * this.frame()[0][0];
     const speed = SHIFT * this.k.speed * (input.boost ? FLY_BOOST : 1);
     this.shifting = speed * Math.hypot(...input.move);
     const here = this.position();

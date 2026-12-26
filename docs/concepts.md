@@ -42,6 +42,8 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 - **Critical curve, magnification.** The line on the sky where lensing enlarges things without limit. A star that crosses it flares up.
 - **Blandford–Znajek process.** A magnetic field takes rotation energy out of a spinning hole and drives the jets. → _Black hole_
 - **Stagnation surface.** Where the plasma in a jet neither falls in nor flows out. It moves closer to the hole as the spin grows.
+- **Superluminal motion.** Something nearly as fast as light that comes almost straight at you seems to cross the sky faster than light: it stays close behind its own light, so what took long to happen arrives within a short time. → _Black hole_
+- **Slow light.** Drawing every point of a picture at the time when its light set out, instead of freezing the scene while light crosses it.
 - **Synchrotron light.** What fast electrons give off as they circle round a magnetic field. In jets a power law:
   motion changes its brightness but not its colour. In gas with a temperature it changes both.
 - **Limb darkening.** Glowing gas looks darker at a grazing angle, like the edge of the sun.

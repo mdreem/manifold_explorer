@@ -7,6 +7,9 @@ struct MinoStep {
   sn: MinoS,
   dn: MinoS,
   h: f32,
+  // For the knots: the slow part of the time (see knots.wgsl) at the ends, and its slope.
+  w0: vec2f,
+  w1: vec2f,
 };
 
 fn step_rho(j: ptr<function, MinoStep>, t: f32) -> f32 {
@@ -38,6 +41,17 @@ fn step_point(j: ptr<function, MinoStep>, t: f32) -> JetPoint {
   return q;
 }
 
+// Adds the time and the azimuth, which only knots need.
+fn step_when(c: MinoC, j: ptr<function, MinoStep>, t: f32, seen: JetPoint) -> JetPoint {
+  let m = step_m(j, t);
+  let h = (*j).h;
+  var q = seen;
+  let slope = herm((*j).s.rho.y, (*j).d.rho.y, (*j).sn.rho.y, (*j).dn.rho.y, h, t);
+  q.t = herm((*j).w0.x, (*j).w0.y, (*j).w1.x, (*j).w1.y, h, t) + far_time(c, vec2f(q.rho, slope));
+  q.phi = atan2(m.y, m.x) + herm((*j).s.psi, (*j).d.psi, (*j).sn.psi, (*j).dn.psi, h, t);
+  return q;
+}
+
 // The thick flow's light on the part [0, end] of a step.
 fn mino_flow(c: MinoC, j: ptr<function, MinoStep>, end: f32) {
   let piece = end / f32(FLOW_PIECES);
@@ -49,7 +63,18 @@ fn mino_flow(c: MinoC, j: ptr<function, MinoStep>, end: f32) {
 // The light of jets and flow on the part [0, end] of a step. For the jets, a look at a few places tells whether the wall is
 // near; only there does the ray get cut into finer pieces.
 fn mino_glow(c: MinoC, s: MinoS, d: MinoS, sn: MinoS, dn: MinoS, h: f32, end: f32) {
-  var j = MinoStep(s, d, sn, dn, h);
+  var j = MinoStep(s, d, sn, dn, h, vec2f(0.0), vec2f(0.0));
+  if (JETS && P.knots.x > 0.0) {
+    // Simpson's rule for the slow part of the time.
+    let mid = step_m(&j, 0.5);
+    let slope = herm(s.rho.y, d.rho.y, sn.rho.y, dn.rho.y, h, 0.5);
+    let r0 = slow_time_rate(c, s.rho, s.m.z);
+    let r1 = slow_time_rate(c, vec2f(step_rho(&j, 0.5), slope), mid.z);
+    let r2 = slow_time_rate(c, sn.rho, sn.m.z);
+    j.w0 = vec2f(ray_time, r0);
+    ray_time += h / 6.0 * (r0 + 4.0 * r1 + r2);
+    j.w1 = vec2f(ray_time, r2);
+  }
   if (FLOW) {
     mino_flow(c, &j, end);
   }
@@ -72,7 +97,10 @@ fn mino_glow(c: MinoC, s: MinoS, d: MinoS, sn: MinoS, dn: MinoS, h: f32, end: f3
         }
         let on = sheath(a, b);
         if (on.x > 0.0) {
-          let q = step_point(&j, t0 + on.y * piece);
+          var q = step_point(&j, t0 + on.y * piece);
+          if (P.knots.x > 0.0) {
+            q = step_when(c, &j, t0 + on.y * piece, q);
+          }
           glow += on.x * piece * h * jet_light(q, -c.E, c.L);
         }
         a = b;
