@@ -3,15 +3,23 @@ import { isco } from "../../bh/kerr";
 import { IDLE_INPUT } from "../../shell/case-host";
 import { defaultsOf } from "../../shell/knobs";
 import { BH_KNOBS, type BhKnobs } from "./knobs";
-import { UNIFORMS, discRadii, discTemperatures, writeUniforms } from "./scene";
+import {
+  DISC_SAMPLES,
+  UNIFORMS,
+  discRadii,
+  discTemperatures,
+  flowOn,
+  thinDiscOn,
+  writeUniforms,
+} from "./scene";
 import { BhSim } from "./sim";
 
 const knobs = (some: Partial<BhKnobs> = {}): BhKnobs => ({ ...defaultsOf(BH_KNOBS), ...some });
 
 describe("black hole: the disc", () => {
-  it("reaches in to the innermost stable orbit, nearer for a spinning hole", () => {
-    expect(discRadii(knobs())[0]).toBeCloseTo(6, 6);
-    expect(discRadii(knobs({ spin: 0.9 }))[0]).toBeCloseTo(isco(0.9), 6);
+  it("can end outside the innermost stable orbit, nearer for a spinning hole", () => {
+    expect(discRadii(knobs({ discIn: 1.5 }))[0]).toBeCloseTo(9, 6);
+    expect(discRadii(knobs({ discIn: 1.5, spin: 0.9 }))[0]).toBeCloseTo(1.5 * isco(0.9), 6);
   });
 
   it("stays outside a star, and keeps a width", () => {
@@ -20,11 +28,36 @@ describe("black hole: the disc", () => {
     expect(rout).toBeGreaterThan(rin);
   });
 
-  it("is as hot as the knob says at its hottest, and cold at the inner edge", () => {
-    const t = discTemperatures(knobs({ discT: 9000 }));
-    expect(t[0]).toBeLessThan(1);
+  const radii = (k: BhKnobs) => {
+    const [rin, rout] = discRadii(k);
+    return (i: number) => rin * (rout / rin) ** (i / (DISC_SAMPLES - 1));
+  };
+
+  it("is as hot as the knob says at its hottest, and dark below the edge without a pull", () => {
+    const k = knobs({ discT: 9000, discPull: 0 });
+    const t = discTemperatures(k);
+    const at = radii(k);
+    t.forEach((v, i) => at(i) < 6 && expect(v).toBe(0));
     expect(Math.max(...t)).toBeGreaterThan(8900);
     expect(Math.max(...t)).toBeLessThanOrEqual(9000.001);
+  });
+
+  it("has glowing gas below the edge that joins on without a jump", () => {
+    const k = knobs({ discT: 9000 });
+    const t = discTemperatures(k);
+    const at = radii(k);
+    const edge = t.findIndex((_, i) => at(i) > 6);
+    expect(t[edge] / t[edge - 1]).toBeCloseTo(1, 1);
+    expect(t[edge]).toBeGreaterThan(2000);
+    expect(t[edge]).toBeLessThan(9000);
+  });
+
+  it("lets gas fall onto a small star, and has none with a thick flow, which only a hole has", () => {
+    expect(discRadii(knobs({ body: "star", starRadius: 3 }))[0]).toBeCloseTo(3.01, 6);
+    const thick = knobs({ discKind: "thick" });
+    expect([flowOn(thick), thinDiscOn(thick)]).toEqual([true, false]);
+    const star = knobs({ discKind: "thick", body: "star" });
+    expect([flowOn(star), thinDiscOn(star)]).toEqual([false, true]);
   });
 });
 

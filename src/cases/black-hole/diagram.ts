@@ -1,8 +1,11 @@
+import { flowHeight } from "../../bh/flow";
 import { JET_P } from "../../bh/jet";
 import { type State, field, horizon, isco, photonOrbit, radius, rk4 } from "../../bh/kerr";
 import { legend, title } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 
+/** How far out the thick flow is drawn (M). */
+const FLOW_DRAWN = 30;
 const JET_COLOUR = "rgba(150,200,255,0.9)";
 
 type Vec3 = [number, number, number];
@@ -17,6 +20,8 @@ export interface BhDiagramState {
   disc: boolean;
   discIn: number;
   discOut: number;
+  /** The thick flow takes the thin disc's place. */
+  flow: boolean;
   star: number; // star radius, 0 for a hole
   jets: boolean;
 }
@@ -107,6 +112,31 @@ export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
     ctx.setLineDash([]);
   };
 
+  if (s.flow) {
+    // The thick flow: as far from the equator as its gas is on average.
+    const glow = "rgba(255, 170, 80, 0.3)";
+    const upright = [ex, ey].map((e) => e[2]) as [number, number];
+    ctx.fillStyle = glow;
+    if (Math.hypot(...upright) < 0.05) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, FLOW_DRAWN * scale, 0, 2 * Math.PI);
+      ctx.fill();
+    } else {
+      const line = unit([-upright[1], upright[0], 0]);
+      const level = inPlane(line[0], line[1]);
+      const up = inPlane(-line[1], line[0]);
+      for (const side of [1, -1]) {
+        ctx.beginPath();
+        for (let i = -40; i <= 40; i++) {
+          const r = horizon(a) + ((FLOW_DRAWN - horizon(a)) * Math.abs(i)) / 40;
+          const angle = Math.sign(i) * Math.min(flowHeight(r) / Math.hypot(...upright), 1.5);
+          const [along, off] = [side * r * Math.cos(angle), r * Math.sin(angle)];
+          ctx.lineTo(...toScreen(level.map((c, n) => along * c + off * up[n]) as Vec3));
+        }
+        ctx.fill();
+      }
+    }
+  }
   // The disc: where this plane meets the equatorial plane z = 0.
   if (s.disc) {
     const n = unit([

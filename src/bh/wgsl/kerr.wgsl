@@ -25,6 +25,8 @@ struct Params {
   jet: vec4f,    // colour times brightness of the jets' light; rows in the table `jet_wall`
   jet_law: vec4f,  // half thickness of the sheath, −(slope of the spectrum), the electrons' η
   jet_grid: vec4f, // table: ln r of the first row, rows per ln r
+  plunge: vec4f, // the ISCO's radius, energy and angular momentum: the gas inside it keeps those
+  flow: vec4f,   // the thick flow: brightness (0: none); then as jet_grid; rows in the table
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -48,9 +50,13 @@ const PI_F: f32 = 3.14159265358979;
 override SCHWARZSCHILD: bool = false;
 // Set per pipeline: with the jets of a spinning hole (src/bh/jet.ts).
 override JETS: bool = false;
+// Set per pipeline: with the thick, hot flow round a hole (src/bh/flow.ts).
+override FLOW: bool = false;
+// Something transparent that glows, so that a ray has to be followed to its very end.
+override GLOWING: bool = JETS || FLOW;
 // Linear sRGB of black-body light, 256 entries evenly in log T from 500 K to 100 000 K.
 @group(0) @binding(1) var<storage, read> blackbody: array<vec4f>;
-// Disc temperature (K) at radii evenly spaced from r_in to r_out.
+// Disc temperature (K) at radii evenly spaced in ln r from r_in to r_out.
 @group(0) @binding(2) var<storage, read> disc_t: array<f32>;
 // The plasma on the jets' wall, evenly in ln r (jetTable in src/bh/jet.ts).
 struct JetRow {
@@ -59,6 +65,17 @@ struct JetRow {
   light: vec4f, // light per length, seen across the field
 };
 @group(0) @binding(3) var<storage, read> jet_wall: array<JetRow>;
+// The thick flow, evenly in ln r (flowTable in src/bh/flow.ts).
+struct FlowRow {
+  // u^r and dφ/dt (Boyer–Lindquist), ln of its light's critical frequency (Hz), width over cos θ.
+  gas: vec4f,
+  light: vec4f, // light per length in the equator's plane
+};
+@group(0) @binding(4) var<storage, read> flow_gas: array<FlowRow>;
+// Linear sRGB of synchrotron light from hot electrons, evenly in ln of its critical frequency.
+@group(0) @binding(5) var<storage, read> synchrotron: array<vec4f>;
+const HUE_LO: f32 = 27.6310211; // ln 10¹²
+const HUE_HI: f32 = 41.4465317; // ln 10¹⁸
 
 #include "render/light"
 #include "render/stars"
@@ -172,7 +189,7 @@ fn deriv(x: vec3f, p: vec4f, a: f32) -> Deriv {
 
 fn disc_temperature(r: f32) -> f32 {
   let n = u32(P.disc.w);
-  let u = clamp((r - P.disc.x) / (P.disc.y - P.disc.x), 0.0, 1.0) * f32(n - 1u);
+  let u = clamp(log(r / P.disc.x) / log(P.disc.y / P.disc.x), 0.0, 1.0) * f32(n - 1u);
   let i = u32(floor(u));
   let j = min(i + 1u, n - 1u);
   return mix(disc_t[i], disc_t[j], u - f32(i));
@@ -200,6 +217,8 @@ fn sky_at(d: vec3f) -> Seen {
 // to first order. Where y runs evenly along a piece of the ray, that has an exact integral, a
 // difference of tanh. So no piece can step over the wall, and grazing rays stay finite.
 var<private> glow: f32 = 0.0;
+// The thick flow fades in from the wall outwards over this share of the wall's radius.
+const FUNNEL_EDGE: f32 = 0.3;
 
 // What the jets' light depends on at a point of a ray.
 struct JetPoint {
@@ -289,6 +308,76 @@ fn jet_point(x: vec3f, p: vec4f, a: f32) -> JetPoint {
   return q;
 }
 
+// ---- The thick flow ----
+// Hot gas on both sides of the equator, down to the horizon. It is transparent as well, but fills
+// space evenly enough to be added up at a few places per step.
+var<private> haze: vec3f = vec3f(0.0);
+
+fn synchrotron_rgb(ln_critical: f32) -> vec3f {
+  let n = arrayLength(&synchrotron);
+  let at = clamp((ln_critical - HUE_LO) / (HUE_HI - HUE_LO), 0.0, 1.0) * f32(n - 1u);
+  let i = min(u32(at), n - 2u);
+  return mix(synchrotron[i].rgb, synchrotron[i + 1u].rgb, at - f32(i));
+}
+
+// Adds the gas's light on a piece of a ray round q, `span` long in Mino time.
+fn flow_piece(q: JetPoint, span: f32, kt: f32, kphi: f32) {
+  let r = 1.0 / q.rho;
+  let at = (log(r) - P.flow.y) * P.flow.z;
+  if (at < 0.0 || at >= P.flow.w - 1.0) {
+    return;
+  }
+  let i = u32(at);
+  let w = at - f32(i);
+  let gas = mix(flow_gas[i].gas, flow_gas[i + 1u].gas, w);
+  let high = q.c / gas.w;
+  // The jets' field keeps the gas out of the funnel round the axis.
+  let open = smoothstep(0.0, FUNNEL_EDGE, wall_offset(q.rho, q.c, q.s2));
+  if (abs(high) > 4.0 || open == 0.0) {
+    return;
+  }
+  let a = P.pos.w;
+  let s = r * r + a * a;
+  let D = s - 2.0 * r;
+  let sigma = r * r + a * a * q.c * q.c;
+  let A = s * s - a * a * D * q.s2;
+  let slip = gas.y - 2.0 * a * r / A;
+  let ut = sqrt((1.0 + sigma / D * gas.x * gas.x)
+    / max(sigma * D / A - A * q.s2 / sigma * slip * slip, 1e-7));
+  // The light's energy for the camera (1) over that for the gas.
+  let g = 1.0 / max(ut * (kt + gas.y * kphi) + gas.x * q.kr / D, 1e-3);
+  let light = mix(flow_gas[i].light.x, flow_gas[i + 1u].light.x, w)
+    * exp(-0.5 * high * high) * open * sigma * span;
+  if (P.shift.x < 0.5) {
+    haze += light * synchrotron_rgb(gas.z);
+    return;
+  }
+  // Seen shifted by g the light keeps its shape, with its critical frequency times g.
+  let c = synchrotron_rgb(gas.z + log(g));
+  if (P.effects.y > 0.5) {
+    haze += light * g * c;
+  } else {
+    let y = vec3f(0.2126, 0.7152, 0.0722);
+    haze += light * c * min(dot(synchrotron_rgb(gas.z), y) / max(dot(c, y), 1e-12), 1e4);
+  }
+}
+
+// What glows on the short piece q0 to q1 of a ray, `span` long in Mino time.
+fn glow_piece(q0: JetPoint, q1: JetPoint, span: f32, kt: f32, kphi: f32) {
+  if (JETS) {
+    jet_piece(q0, q1, span, kt, kphi);
+  }
+  if (FLOW) {
+    var q: JetPoint;
+    q.rho = 0.5 * (q0.rho + q1.rho);
+    q.c = 0.5 * (q0.c + q1.c);
+    q.s2 = 0.5 * (q0.s2 + q1.s2);
+    q.kr = 0.5 * (q0.kr + q1.kr);
+    q.vz = 0.5 * (q0.vz + q1.vz);
+    flow_piece(q, span, kt, kphi);
+  }
+}
+
 fn grid(d: vec3f) -> vec3f {
   let theta = acos(clamp(d.z, -1.0, 1.0));
   let phi = atan2(d.y, d.x);
@@ -349,20 +438,42 @@ fn limb_darkening(mu: f32) -> f32 {
   return 0.5 + 0.75 * mu;
 }
 
+// 4-velocity (t, r, φ), Kerr–Schild, of gas that falls from the ISCO and keeps the energy and angular
+// momentum it had there (plungeVelocity in src/bh/plunge.ts). Regular on the horizon.
+fn plunging(r: f32, a: f32) -> vec3f {
+  let E = P.plunge.y;
+  let k = P.plunge.z - a * E;
+  let s = r * r + a * a;
+  let ur = -sqrt(2.0 / (3.0 * P.plunge.x)) * pow(max(P.plunge.x / r - 1.0, 0.0), 1.5);
+  let share = (r * r + k * k) / (E * s - a * P.plunge.z - r * r * ur);
+  return vec3f((a * k + s * share) / (r * r) - ur, ur, (k + a * share) / (r * r));
+}
+
+// Whether a ray at radius r that will not get out again can still meet the thin disc.
+fn gas_below(r: f32) -> bool {
+  return P.disc.z > 0.5 && r > P.disc.x;
+}
+
 // The disc where a ray crosses the equator at xc (BL radius rc), for a photon with covariant
-// p_t, angular momentum L_z = (x × p)_z and |p_z|. The emitter is on a prograde Kepler orbit,
-// u = u^t (1, −Ω y, Ω x, 0), so p·u = u^t (p_t + Ω L_z). w = 0: no light there (gap).
-fn disc_light(xc: vec3f, rc: f32, pt: f32, lz: f32, pz: f32, a: f32) -> vec4f {
-  let omega = 1.0 / (pow(rc, 1.5) + a);
-  let v = vec4f(1.0, -omega * xc.y, omega * xc.x, 0.0);
-  let vl = lower(v, kerr_field(vec3f(xc.xy, 0.0), a));
-  let norm = -dot(vl, v);
+// p_t, angular momentum L_z = (x × p)_z, |p_z| and p_r (Kerr–Schild). Down to the ISCO the emitter
+// is on a prograde Kepler orbit, u = u^t (1, −Ω y, Ω x, 0), so p·u = u^t (p_t + Ω L_z). Below, it
+// falls. w = 0: no light there (gap).
+fn disc_light(xc: vec3f, rc: f32, pt: f32, lz: f32, pz: f32, pr: f32, a: f32) -> vec4f {
   // The light's energy for the camera (1) over that for the gas.
   var g = 1.0;
-  if (norm > 0.0) {
-    g = sqrt(norm) / max(pt + omega * lz, 1e-3 * sqrt(norm));
+  if (rc < P.plunge.x) {
+    let u = plunging(rc, a);
+    g = 1.0 / max(pt * u.x + pr * u.y + lz * u.z, 1e-3);
+  } else {
+    let omega = 1.0 / (pow(rc, 1.5) + a);
+    let v = vec4f(1.0, -omega * xc.y, omega * xc.x, 0.0);
+    let vl = lower(v, kerr_field(vec3f(xc.xy, 0.0), a));
+    let norm = -dot(vl, v);
+    if (norm > 0.0) {
+      g = sqrt(norm) / max(pt + omega * lz, 1e-3 * sqrt(norm));
+    }
   }
-  // On the equator ∂_z has length 1 and is upright for the gas too, which only goes round.
+  // On the equator ∂_z has length 1 and is upright for the gas too, which stays in that plane.
   let even = P.disc.z < 1.5;
   let share = select(limb_darkening(min(pz * g, 1.0)), 1.0, even);
   let t = disc_temperature(rc);
@@ -425,7 +536,7 @@ fn trace_schwarzschild(x0: vec3f, p: vec4f) -> Seen {
       let pf = phi + atan2(s.x, -s.y);
       return sky_at(cos(pf) * n0 + sin(pf) * t);
     }
-    if (surface == 0.0 && s.x > 1.0 / 3.0 && s.y > 0.0) {
+    if (surface == 0.0 && s.x > 1.0 / 3.0 && s.y > 0.0 && !gas_below(1.0 / s.x)) {
       // Inside the photon sphere and heading in: never gets back out.
       return lit(vec3f(0.0));
     }
@@ -446,7 +557,10 @@ fn trace_schwarzschild(x0: vec3f, p: vec4f) -> Seen {
         let rc = 1.0 / uc;
         if (uc > 0.0 && rc >= P.disc.x && rc <= P.disc.y) {
           let xc = rc * (cos(pc) * n0 + sin(pc) * t);
-          let d = disc_light(xc, rc, p.x, lvec.z, length(lvec.xy) / rc, 0.0);
+          // dr/dλ = −L u′, and from it p_r in Kerr–Schild coordinates.
+          let du = (hermite(s, sn, h, pc - phi + 0.01) - hermite(s, sn, h, pc - phi - 0.01)) / 0.02;
+          let pr = (-L * du * rc - 2.0 * p.x) / max(rc - 2.0, 1e-3);
+          let d = disc_light(xc, rc, p.x, lvec.z, length(lvec.xy) / rc, pr, 0.0);
           if (d.w > 0.5) {
             return lit(d.rgb);
           }
@@ -481,6 +595,8 @@ const MINO_RMIN_JETS: f32 = 0.015;
 const JET_LOOKS: i32 = 3;
 const JET_PIECES: i32 = 4;
 const JET_NEAR: f32 = 0.6;
+// Places per step at which the thick flow's light is taken.
+const FLOW_PIECES: i32 = 3;
 
 struct MinoC {
   a: f32,
@@ -577,10 +693,37 @@ fn step_offset(j: ptr<function, MinoStep>, t: f32) -> f32 {
   return wall_offset(step_rho(j, t), m.z, dot(m.xy, m.xy));
 }
 
-// The jets' light on the part [0, end] of a step. A look at a few places tells whether the wall is
+// What a point of a step has for the jets and the flow.
+fn step_point(j: ptr<function, MinoStep>, t: f32) -> JetPoint {
+  let m = step_m(j, t);
+  let h = (*j).h;
+  var q: JetPoint;
+  q.rho = step_rho(j, t);
+  q.c = m.z;
+  q.s2 = dot(m.xy, m.xy);
+  q.kr = -herm((*j).s.rho.y, (*j).d.rho.y, (*j).sn.rho.y, (*j).dn.rho.y, h, t) / (q.rho * q.rho);
+  q.vz = herm((*j).s.v.z, (*j).d.v.z, (*j).sn.v.z, (*j).dn.v.z, h, t);
+  return q;
+}
+
+// The thick flow's light on the part [0, end] of a step.
+fn mino_flow(c: MinoC, j: ptr<function, MinoStep>, end: f32) {
+  let piece = end / f32(FLOW_PIECES);
+  for (var i = 0; i < FLOW_PIECES; i++) {
+    flow_piece(step_point(j, (f32(i) + 0.5) * piece), piece * (*j).h, -c.E, c.L);
+  }
+}
+
+// The light of jets and flow on the part [0, end] of a step. For the jets, a look at a few places tells whether the wall is
 // near; only there does the ray get cut into finer pieces.
-fn mino_jets(c: MinoC, s: MinoS, d: MinoS, sn: MinoS, dn: MinoS, h: f32, end: f32) {
+fn mino_glow(c: MinoC, s: MinoS, d: MinoS, sn: MinoS, dn: MinoS, h: f32, end: f32) {
   var j = MinoStep(s, d, sn, dn, h);
+  if (FLOW) {
+    mino_flow(c, &j, end);
+  }
+  if (!JETS) {
+    return;
+  }
   let part = end / f32(JET_LOOKS);
   let piece = part / f32(JET_PIECES);
   var y0 = step_offset(&j, 0.0);
@@ -597,14 +740,7 @@ fn mino_jets(c: MinoC, s: MinoS, d: MinoS, sn: MinoS, dn: MinoS, h: f32, end: f3
         }
         let on = sheath(a, b);
         if (on.x > 0.0) {
-          let t = t0 + on.y * piece;
-          let m = step_m(&j, t);
-          var q: JetPoint;
-          q.rho = step_rho(&j, t);
-          q.c = m.z;
-          q.s2 = dot(m.xy, m.xy);
-          q.kr = -herm(s.rho.y, d.rho.y, sn.rho.y, dn.rho.y, h, t) / (q.rho * q.rho);
-          q.vz = herm(s.v.z, d.v.z, sn.v.z, dn.v.z, h, t);
+          let q = step_point(&j, t0 + on.y * piece);
           glow += on.x * piece * h * jet_light(q, -c.E, c.L);
         }
         a = b;
@@ -717,12 +853,13 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
   let max_steps = i32(P.steps.x);
   var d1 = mino_deriv(c, s);
   for (var i = 0; i < max_steps; i++) {
-    // Inside the photon orbit and heading in, it never gets back out; the jets start there, though.
-    if ((!JETS && s.rho.x * r_ph > 1.0 && s.rho.y > 0.0) || s.rho.x * rh * 1.01 > 1.0) {
+    // Inside the photon orbit and heading in, it never gets back out. But there is gas down there.
+    if ((!GLOWING && s.rho.x * r_ph > 1.0 && s.rho.y > 0.0 && !gas_below(1.0 / s.rho.x))
+      || s.rho.x * rh * 1.01 > 1.0) {
       return lit(vec3f(0.0));
     }
     let h = min(MINO_HA / max(omega, abs(d1.psi)),
-      MINO_HR * max(s.rho.x, select(MINO_RMIN, MINO_RMIN_JETS, JETS)) / max(abs(s.rho.y), 1e-12));
+      MINO_HR * max(s.rho.x, select(MINO_RMIN, MINO_RMIN_JETS, GLOWING)) / max(abs(s.rho.y), 1e-12));
     let k2 = mino_deriv(c, mino_add(s, 0.5 * h, d1));
     let k3 = mino_deriv(c, mino_add(s, 0.5 * h, k2));
     let k4 = mino_deriv(c, mino_add(s, h, k3));
@@ -750,18 +887,21 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
           // equator Q = p_θ², and p_θ = −r p_z.
           let xc = vec3f(sqrt(rc * rc + a * a), 0.0, 0.0);
           let pz = sqrt(max(c.w0 - c.L * c.L, 0.0)) / rc;
-          let dl = disc_light(xc, rc, p.x, c.L, pz, a);
+          // Δ p_r is −ρ′ / ρ² in Boyer–Lindquist coordinates.
+          let pr = (-herm(s.rho.y, d1.rho.y, sn.rho.y, dn.rho.y, h, t) * rc * rc - 2.0 * rc * p.x - a * c.L)
+            / max(rc * rc - 2.0 * rc + a * a, 1e-3);
+          let dl = disc_light(xc, rc, p.x, c.L, pz, pr, a);
           if (dl.w > 0.5) {
-            if (JETS) {
-              mino_jets(c, s, d1, sn, dn, h, t);
+            if (GLOWING) {
+              mino_glow(c, s, d1, sn, dn, h, t);
             }
             return lit(dl.rgb);
           }
         }
       }
     }
-    if (JETS) {
-      mino_jets(c, s, d1, sn, dn, h, min(hit, 1.0));
+    if (GLOWING) {
+      mino_glow(c, s, d1, sn, dn, h, min(hit, 1.0));
     }
     if (hit <= 1.0) {
       let mf = normalize(vec3f(herm(s.m.x, s.v.x, sn.m.x, sn.v.x, h, hit),
@@ -785,7 +925,8 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
 }
 
 // The covariant momentum of light that passes x along the coordinate direction d with −p_t = pt, and
-// (last) the affine length per length along d.
+// (last) the affine length per length along d. That is 0 where no light can come straight out: in the
+// ergosphere, which such light would leave with no energy at all.
 struct Passing {
   p: vec4f,
   per_length: f32,
@@ -794,13 +935,16 @@ fn passing(x: vec3f, d: vec3f, pt: f32, a: f32) -> Passing {
   let fl = kerr_field(x, a);
   let q = dot(fl.l, d);
   let s = 1.0 - fl.f;
+  if (s <= 0.0 && q < 0.0) {
+    return Passing(vec4f(pt, 0.0, 0.0, 0.0), 0.0);
+  }
   let kt = (fl.f * q - sqrt(fl.f * fl.f * q * q + s * (dot(d, d) + fl.f * q * q))) / s;
   let at = lower(vec4f(kt, d), fl);
   return Passing(at * (pt / at.x), at.x / pt);
 }
 
-// The jets' light along a straight line from x, up to the length `end`.
-fn straight_jets(x: vec3f, d: vec3f, pt: f32, end: f32, a: f32) {
+// The light of jets and flow along a straight line from x, up to the length `end`.
+fn straight_glow(x: vec3f, d: vec3f, pt: f32, end: f32, a: f32) {
   var t = 0.0;
   var here = passing(x, d, pt, a);
   var q0 = jet_point(x, here.p, a);
@@ -811,7 +955,7 @@ fn straight_jets(x: vec3f, d: vec3f, pt: f32, end: f32, a: f32) {
     let q1 = jet_point(x1, next.p, a);
     let r = 1.0 / q1.rho;
     let sigma = r * r + a * a * q1.c * q1.c;
-    jet_piece(q0, q1, step * next.per_length / sigma, pt, x1.x * next.p.z - x1.y * next.p.y);
+    glow_piece(q0, q1, step * next.per_length / sigma, pt, x1.x * next.p.z - x1.y * next.p.y);
     if (r > 500.0 && dot(x1, d) > 0.0) {
       return;
     }
@@ -843,18 +987,22 @@ fn trace_straight(x: vec3f, d: vec3f, pt: f32) -> Seen {
     let rc = bl_radius(xc, a);
     if (rc >= P.disc.x && rc <= P.disc.y) {
       // The light that passes here in this direction with the energy it has at the camera.
-      let p = passing(xc, d, pt, a).p;
-      let seen = disc_light(xc, rc, pt, xc.x * p.z - xc.y * p.y, abs(p.w), a);
+      let light = passing(xc, d, pt, a);
+      if (light.per_length == 0.0) {
+        return lit(vec3f(0.0));
+      }
+      let p = light.p;
+      let seen = disc_light(xc, rc, pt, xc.x * p.z - xc.y * p.y, abs(p.w), dot(kerr_field(xc, a).l, p.yzw), a);
       if (seen.w > 0.5) {
-        if (JETS) {
-          straight_jets(x, d, pt, to_disc, a);
+        if (GLOWING) {
+          straight_glow(x, d, pt, to_disc, a);
         }
         return lit(seen.rgb);
       }
     }
   }
-  if (JETS) {
-    straight_jets(x, d, pt, end, a);
+  if (GLOWING) {
+    straight_glow(x, d, pt, end, a);
   }
   if (end < 1e9) {
     if (surface > 0.0) {
@@ -865,12 +1013,12 @@ fn trace_straight(x: vec3f, d: vec3f, pt: f32) -> Seen {
   return sky_at(normalize(d));
 }
 
-// The jets' light on a short step of the general tracer, h long in the affine parameter.
-fn general_jets(x: vec3f, p: vec4f, xn: vec3f, pn: vec4f, h: f32, a: f32) {
+// The light of jets and flow on a short step of the general tracer, h long in the affine parameter.
+fn general_glow(x: vec3f, p: vec4f, xn: vec3f, pn: vec4f, h: f32, a: f32) {
   let q0 = jet_point(x, p, a);
   let q1 = jet_point(xn, pn, a);
   let r = 0.5 / q0.rho + 0.5 / q1.rho;
-  jet_piece(q0, q1, h / (r * r + a * a * q0.c * q1.c), p.x, x.x * p.z - x.y * p.y);
+  glow_piece(q0, q1, h / (r * r + a * a * q0.c * q1.c), p.x, x.x * p.z - x.y * p.y);
 }
 
 fn trace(x0: vec3f, p0: vec4f) -> Seen {
@@ -911,10 +1059,10 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
     }
     let turn = turning_radius(start.c, start.Q, r0);
     if (turn > 0.0) {
-      if (!JETS && (P.disc.z < 0.5 || turn < P.disc.x)) {
+      if (!GLOWING && (P.disc.z < 0.5 || turn < P.disc.x)) {
         return lit(vec3f(0.0));
       }
-      // It can still end on the disc's inner part or pass a jet, but no further out than this.
+      // It can still end on the disc's inner part or pass through glowing gas, but no further out than this.
       wall = turn * 1.001;
     }
   }
@@ -936,7 +1084,7 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
     if (r < rh * 1.01 && outward <= 0.0) {
       return lit(vec3f(0.0));
     }
-    if ((!JETS || wall < 1e9) && surface == 0.0 && r < r_ph && outward < 0.0) {
+    if (!GLOWING && surface == 0.0 && r < r_ph && outward < 0.0 && !gas_below(r)) {
       return lit(vec3f(0.0));
     }
     if (r > wall) {
@@ -946,8 +1094,9 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
       return sky_at(normalize(d1.dx));
     }
     // Step grows with r and shrinks near the horizon where rays wind. It is a coordinate length:
-    // traced backwards, rays falling in move ever faster in these coordinates near r₊.
-    let h = select(1.0, 0.3, JETS) * P.steps.y * r * clamp((r - rh) * NEAR_K, NEAR_LO, 1.0) * min(pow(max(r * 0.1, 1.0), GROW), GROW_CAP) / max(length(d1.dx), 1.0);
+    // traced backwards, rays falling in move ever faster in these coordinates near r₊. Glowing gas
+    // is added up once per step, so steps through it are shorter.
+    let h = select(1.0, select(0.5, 0.3, JETS), GLOWING && r > rh) * P.steps.y * r * clamp((r - rh) * NEAR_K, NEAR_LO, 1.0) * min(pow(max(r * 0.1, 1.0), GROW), GROW_CAP) / max(length(d1.dx), 1.0);
     let d2 = deriv(x + 0.5 * h * d1.dx, p + vec4f(0.0, 0.5 * h * d1.dp), a);
     let d3 = deriv(x + 0.5 * h * d2.dx, p + vec4f(0.0, 0.5 * h * d2.dp), a);
     let d4 = deriv(x + h * d3.dx, p + vec4f(0.0, h * d3.dp), a);
@@ -960,17 +1109,17 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
       let rc = bl_radius(vec3f(xc.xy, 0.0), a);
       if (rc >= P.disc.x && rc <= min(P.disc.y, wall)) {
         let pc = mix(p, pn, s);
-        let d = disc_light(xc, rc, pc.x, xc.x * pc.z - xc.y * pc.y, abs(pc.w), a);
+        let d = disc_light(xc, rc, pc.x, xc.x * pc.z - xc.y * pc.y, abs(pc.w), dot(kerr_field(xc, a).l, pc.yzw), a);
         if (d.w > 0.5) {
-          if (JETS) {
-            general_jets(x, p, xc, pc, s * h, a);
+          if (GLOWING) {
+            general_glow(x, p, xc, pc, s * h, a);
           }
           return lit(d.rgb);
         }
       }
     }
-    if (JETS) {
-      general_jets(x, p, xn, pn, h, a);
+    if (GLOWING) {
+      general_glow(x, p, xn, pn, h, a);
     }
     if (any(xn != xn) || any(pn != pn)) {
       return lit(vec3f(0.0));
@@ -998,7 +1147,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let x = P.pos.xyz;
   let p = lower(k, kerr_field(x, a));
   let seen = trace(x, p);
-  let jets = glow * P.jet.rgb;
+  let glowing = glow * P.jet.rgb + haze * P.flow.x;
   // Ray differentials from the neighbouring pixels of the 2 × 2 block, which the GPU shades
   // together anyway. They mean nothing across an edge (one pixel on the sky, the other on the
   // disc or in the shadow): there, a round footprint, as large as the good side says or else
@@ -1009,7 +1158,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let edge_x = dpdxFine(on_sky) != 0.0;
   let edge_y = dpdyFine(on_sky) != 0.0;
   if (on_sky == 0.0) {
-    return shade(seen.c + jets);
+    return shade(seen.c + glowing);
   }
   if (edge_x && edge_y) {
     // The boost alone: the light's energy for the camera (1) over that for the unboosted ship.
@@ -1026,5 +1175,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   // Sky light comes from observers at rest far away, u = ∂_t, so its shift is 1/p_t: the
   // camera's own motion (Doppler, beaming) and depth in the potential (gravitational blueshift).
   let g_sky = select(1.0, 1.0 / max(p.x, 1e-3), P.shift.x > 0.5);
-  return shade(sky(seen.d, dx, dy, g_sky) + jets);
+  return shade(sky(seen.d, dx, dy, g_sky) + glowing);
 }

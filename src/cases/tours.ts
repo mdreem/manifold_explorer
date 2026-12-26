@@ -168,7 +168,7 @@ export const tours: readonly Tour[] = [
     steps: [
       {
         caption:
-          "Every pixel here follows a light ray bent by the hole. The black disc is its shadow: rays that come this close fall in.",
+          "Every pixel here follows a light ray bent by the hole. The black middle belongs to rays that fall in before they meet any gas.",
       },
       {
         caption:

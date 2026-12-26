@@ -46,7 +46,8 @@ near the edge have gone round before they left, so the edge shows the whole sky 
 
 → See it: [the disc from its edge](https://dreevich.dev/manifold_explorer/#case=black-hole&discOut=16&at=p1_0_-26_0_1.8_-0.960865_-0.0796742_0_0.00551591_0_-1_0_0.0690655_0_0.997612_-0.997612_0_0.0690655_0)
 and [the same with straight rays](https://dreevich.dev/manifold_explorer/#case=black-hole&bending=0&discOut=16&at=p1_0_-26_0_1.8_-0.960865_-0.0796742_0_0.00551591_0_-1_0_0.0690655_0_0.997612_-0.997612_0_0.0690655_0).
-From 26 M away, a hovering observer sees the shadow with a radius of 11.1°.
+From 26 M away, a hovering observer sees the shadow with a radius of 11.1°. The black
+part is smaller than that where gas that falls in from the disc still glows in front of it.
 
 ## The third number that nobody expected
 

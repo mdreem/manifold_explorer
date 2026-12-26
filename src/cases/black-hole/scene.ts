@@ -1,13 +1,15 @@
 import { blackbodyRgb, powerLawRgb } from "../../bh/blackbody";
 import { JET_ALPHA, JET_ROWS, jetGrid } from "../../bh/jet";
-import { horizon, isco, pageThorneFlux } from "../../bh/kerr";
+import { FLOW_ROWS, flowGrid } from "../../bh/flow";
+import { horizon, isco } from "../../bh/kerr";
+import { discFlux, iscoConstants, plungeHeat } from "../../bh/plunge";
 import type { BhKnobs } from "./knobs";
 import { type BhSim, spinOf } from "./sim";
 
 /** Entries of the table of the disc's temperatures. */
 export const DISC_SAMPLES = 256;
 /** Numbers in the shader's uniforms. */
-export const UNIFORMS = 60;
+export const UNIFORMS = 68;
 /** Colour temperature of the average star (K). */
 const STARLIGHT = 6500;
 
@@ -18,6 +20,11 @@ const ALONG_FIELD = 0.01;
 
 /** Only a spinning hole has jets. */
 export const jetsOn = (k: BhKnobs): boolean => k.jets && spinOf(k) > 0;
+
+/** The thick flow is worked out for a hole only; a star keeps the thin disc. */
+export const flowOn = (k: BhKnobs): boolean =>
+  k.disc && k.discKind === "thick" && k.body !== "star";
+export const thinDiscOn = (k: BhKnobs): boolean => k.disc && !flowOn(k);
 
 /**
  * What the light across the field has to be multiplied by so that electrons which keep to the
@@ -35,26 +42,35 @@ function luminance(c: readonly number[]): number {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
 
-/** Inner and outer radius of the disc (M). It ends above a star's surface. */
+/** How far in the falling gas is drawn (M): between the two horizons of any hole. */
+const PLUNGE_END = 1;
+
+/**
+ * Inner and outer radius of the thin disc (M). Gas falls from the ISCO into the hole, or onto the
+ * star. A disc that ends further out has nothing inside.
+ */
 export function discRadii(k: BhKnobs): [number, number] {
-  const inner = isco(spinOf(k)) * k.discIn;
+  const inner = k.discIn > 1 ? isco(spinOf(k)) * k.discIn : PLUNGE_END;
   const rin = k.body === "star" ? Math.max(inner, k.starRadius + 0.01) : inner;
   return [rin, Math.max(rin + 0.5, k.discOut)];
 }
 
 /**
- * Temperatures (K) of the disc from its inner to its outer edge: Page–Thorne, T ∝ F^¼, scaled so
- * that the peak of a disc that reaches in to the ISCO is the knob's value.
+ * Temperatures (K) of the disc from its inner to its outer edge, evenly in ln r: T ∝ F^¼ with the
+ * flux of a steady disc, and the falling gas below the ISCO. Scaled so that the peak of a disc that
+ * reaches in to the ISCO is the knob's value.
  */
 export function discTemperatures(k: BhKnobs): Float32Array<ArrayBuffer> {
   const a = spinOf(k);
   const [rin, rout] = discRadii(k);
   const edge = isco(a);
+  const pull = k.discPull / 100;
   let peak = 0;
-  for (let r = edge * 1.0001; r < edge * 6; r += 0.01) peak = Math.max(peak, pageThorneFlux(a, r));
+  for (let r = edge; r < edge * 6; r += 0.01) peak = Math.max(peak, discFlux(a, r, pull));
   return Float32Array.from({ length: DISC_SAMPLES }, (_, i) => {
-    const r = rin + ((rout - rin) * i) / (DISC_SAMPLES - 1);
-    return k.discT * Math.pow(Math.max(pageThorneFlux(a, r) / peak, 0), 0.25);
+    const r = rin * Math.pow(rout / rin, i / (DISC_SAMPLES - 1));
+    const flux = discFlux(a, Math.max(r, edge), pull);
+    return k.discT * Math.pow(flux / peak, 0.25) * (r < edge ? plungeHeat(a, r) : 1);
   });
 }
 
@@ -68,16 +84,19 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
   d.set([x, y, z, a], 0);
   sim.cameraFrame().forEach((e, i) => d.set(e, 4 + 4 * i));
   d.set([(fy * height) / width, fy, 2 / (fy * height), sim.time], 20);
-  d.set([rin, rout, k.disc ? (k.discLimb ? 2 : 1) : 0, DISC_SAMPLES], 24);
+  d.set([rin, rout, thinDiscOn(k) ? (k.discLimb ? 2 : 1) : 0, DISC_SAMPLES], 24);
   d.set([horizon(a), k.body === "star" ? k.starRadius : 0, STARLIGHT, k.exposure], 28);
   // Rays heading out past the escape radius keep their direction to well under a pixel, and the
   // disc is behind them.
-  const escape = Math.max(60, 1.5 * Math.hypot(x, y, z), k.disc ? 1.02 * rout : 0);
+  const escape = Math.max(60, 1.5 * Math.hypot(x, y, z), thinDiscOn(k) ? 1.02 * rout : 0);
   d.set([k.steps, k.stepScale, escape, k.sky === "grid" ? 1 : 0], 32);
   const discGain = k.discGain / luminance(blackbodyRgb(k.discT));
   d.set([k.shift ? 1 : 0, discGain, 0.8 / luminance(blackbodyRgb(STARLIGHT)), 1], 36);
   d.set(sim.frame()[0], 40);
   d.set([k.bending ? 1 : 0, k.beaming ? 1 : 0], 44);
+  const { energy, spin } = iscoConstants(a);
+  d.set([isco(a), energy, spin], 60);
+  d.set([k.flowGain, ...flowGrid(a), FLOW_ROWS], 64);
   if (!jetsOn(k)) return;
   const eta = k.jetElectrons === "along" ? ALONG_FIELD : 1;
   const gain = k.jetGain * anisotropyScale(eta);

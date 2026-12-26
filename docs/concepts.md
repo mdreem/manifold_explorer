@@ -34,13 +34,16 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   known without following it.
 - **Carter's constant.** The third such number near a spinning hole. No visible symmetry explains it.
 - **Mino time.** A clock for which distance and height angle of a path no longer influence each other.
-- **ISCO.** The innermost circular orbit that is stable. The disc ends there. → _Black hole_
+- **ISCO.** The innermost circular orbit that is stable. A thin disc ends there, and its gas falls in. → _Black hole_
+- **Plunging region.** Between ISCO and horizon. Gas falls there with the energy and angular momentum it had at the ISCO.
+- **Inner shadow.** The dark middle that is left when gas glows down to the horizon: the picture of the horizon, smaller than the shadow.
+- **Magnetically arrested disc.** Gas that has dragged in so much magnetic field that the field holds it back. Strong jets come from this state.
 - **Shadow.** From far away the dark region of a hole without spin has a radius of √27 M, not 2 M: rays aimed closer than that fall in.
 - **Critical curve, magnification.** The line on the sky where lensing enlarges things without limit. A star that crosses it flares up.
 - **Blandford–Znajek process.** A magnetic field takes rotation energy out of a spinning hole and drives the jets. → _Black hole_
 - **Stagnation surface.** Where the plasma in a jet neither falls in nor flows out. It moves closer to the hole as the spin grows.
-- **Synchrotron light.** What fast electrons give off as they circle round a magnetic field. A power law: motion changes its
-  brightness but not its colour.
+- **Synchrotron light.** What fast electrons give off as they circle round a magnetic field. In jets a power law:
+  motion changes its brightness but not its colour. In gas with a temperature it changes both.
 - **Limb darkening.** Glowing gas looks darker at a grazing angle, like the edge of the sun.
 
 ## Light speed

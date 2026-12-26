@@ -1,6 +1,6 @@
 # Black hole and compact star
 
-**What.** You fly a ship near a black hole, with or without spin, or near a compact star. There is a thin
+**What.** You fly a ship near a black hole, with or without spin, or near a compact star. There is a
 glowing disc and a sky full of stars, and gravity bends every light ray.
 
 **Why.** Pictures of black holes are usually films that took hours to compute. Here you can move, and
@@ -35,8 +35,16 @@ in at all, because one long step at the horizon used to throw some of them onto 
 
 ### The disc
 
-- It is thin, lies in the equatorial plane, goes round with the spin on circular orbits, and ends at
-  the innermost stable one (ISCO).
+There are two kinds, because holes come in two states. One that is fed fast has a thin, dense disc and
+mostly no strong jets. One that is fed slowly has a thick, hot flow that you can see through, and that is
+where strong jets are found ([Narayan et al. 2022](sources.md#narayan2022),
+[Jacquemin-Ide et al. 2026](sources.md#jacquemin2026)). The view "Jets" uses the thick one. A thin disc next
+to jets stays possible, but nature hardly shows it.
+
+**The thin disc**
+
+- It lies in the equatorial plane and goes round with the spin on circular orbits, down to the innermost
+  stable one (ISCO). From there gas falls into the hole, see below.
 - **Temperature** follows Page and Thorne: the flux that a steady disc has to give off, given what the
   orbits lose in energy and angular momentum. The slider sets the peak.
 - **Shift.** The gas's motion and gravity change the frequency of its light by g. The light of a black
@@ -44,6 +52,35 @@ in at all, because one long step at the horizon used to throw some of them onto 
   brightness together, beaming included.
 - **Limb darkening.** Light that leaves straight up comes from deeper, hotter gas than light that
   leaves at a grazing angle: ½ + ¾ cos θ, with θ measured by the gas itself.
+
+**The gas that falls in from the thin disc** (`src/bh/plunge.ts`)
+
+- **Motion.** Below the ISCO no circle is stable. The gas keeps the energy and angular momentum that it had
+  there and falls freely, so its path has a closed form ([Mummery and Balbus 2022](sources.md#mummery2022)).
+  Simulations of thin discs follow it closely ([Rule et al. 2026](sources.md#rule2026)).
+- **Heat.** Page and Thorne's disc is cold at the ISCO, because they let nothing pull on its edge.
+  Magnetic fields do pull: the falling gas hands back a little of its angular momentum, 1 % at the start.
+  The work of this pull leaves the edge as light. It adds only a few percent to the light of the whole
+  disc, but all of it close in, so the edge gets nearly as hot as the hottest part.
+- **On the way down** the gas neither gains nor loses heat. It is stretched, which cools it, and squeezed
+  flat, which heats it. The sum is a slow rise ([Mummery et al. 2024](sources.md#mummery2024), eq. A33).
+- **What you see.** The gas dims to black by redshift, not at an edge. So the dark middle is smaller than
+  the shadow: it is the picture of the horizon itself, the _inner shadow_.
+- The slider "Pull of the falling gas" at 0 brings back the dark gap of the older models.
+
+**The thick, hot flow** (`src/bh/flow.ts`)
+
+- **Motion.** The gas is held up by the magnetic field that it dragged in more than by going round (a
+  _magnetically arrested disc_). It turns slower than a thin disc and drifts in all the way, without any
+  edge at the ISCO. The app blends orbit and free fall by a formula fitted to such simulations
+  ([Bhusal et al. 2026](sources.md#bhusal2026)).
+- **Density** follows from this: the same mass passes every radius.
+- **Shape.** Its mean height is 0.3 of the radius outside and half of that near the hole, where the jets'
+  field squeezes it. That field also keeps the gas out of the funnel round the axis.
+- **Light.** Hot electrons circle round the magnetic field and give off synchrotron light. Unlike the jets'
+  electrons these have a temperature, so the light dies away above a _critical frequency_, and a shift does change the
+  colour. The app uses the known spectrum and tables its colour by that frequency.
+- **See-through.** A ray adds up light at three places per step and still ends on the sky or the horizon.
 
 ### The jets
 
@@ -109,18 +146,28 @@ measurement. The difference between the two is still a fair impression of what g
 | What                                    |                   | Note                                                                                                                                                            |
 | --------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Spacetime, light paths, shadow, shifts  | **Exact**         | Up to the integrator's steps. The benchmark found mean errors below 1 of 255.                                                                                   |
-| Run of temperature across the disc      | **Exact**         | For a thin, steady disc without a push from inside the ISCO.                                                                                                    |
+| Run of temperature across the thin disc | **Exact**         | For a thin, steady disc with the given pull at its edge.                                                                                                        |
 | Limb darkening                          | **Approximation** | The law for a grey atmosphere that scatters.                                                                                                                    |
 | Peak temperature                        | **Choice**        | 9000 K at the start (slider: 2000 to 30,000 K), so that the colours are visible. Discs around real stellar black holes reach about 10⁷ K and shine in X-rays.   |
-| Dark gap inside the ISCO                | **Choice**        | The gas falling in there is left out.                                                                                                                           |
+| Gas falling from the ISCO: motion       | **Approximation** | Free fall. Simulations agree best for slow spins; at a spin of 0.9 the gas is not yet that fast before it is swallowed.                                         |
+| Gas falling from the ISCO: heat         | **Approximation** | No heat gained or lost, pressure from radiation. Simulations find some extra heating.                                                                           |
+| Pull on the disc's edge                 | **Estimate**      | 1 % of the angular momentum. Models fitted to simulations use about that, some simulations find up to 20 %. It grows with the spin, which is left out.          |
+| Falling gas is opaque                   | **Choice**        | True for a hole fed at about a tenth of the Eddington rate or more.                                                                                             |
+| Thick flow: motion                      | **Approximation** | Within a factor of 1.8 (infall) and 1.6 (turning) of the simulations, by the paper's own account. It is a preprint. The same at every height.                   |
+| Thick flow: height                      | **Estimate**      | Simulations give 0.11 to 0.17 at 3 M, and find it even beyond about 15 M and half as much further in. The outer 0.3 is a typical value.                         |
+| Thick flow: heat and field of the gas   | **Estimate**      | Temperature ∝ r^−0.84, field² ∝ density / r, as in models of the Milky Way's centre. 30 billion K at 5 M at the start.                                          |
+| Thick flow in visible light             | **Choice**        | Stands for a hole of about 10 Suns that is fed very slowly, with 300,000 gauss at 5 M. The flow round M87's hole glows in radio waves instead.                  |
+| Thick flow: light absorbed on the way   | Left out          | A rough estimate says little at 10⁻⁶ of the Eddington rate, but much from 10⁻⁵ on.                                                                              |
+| Thick flow: clumps and flicker          | Left out          | Simulated flows are ragged and change all the time. This is their average.                                                                                      |
 | Light of the disc that falls back on it | Left out          | For a fast spin it acts much like a higher accretion rate ([Li et al. 2005](sources.md#li2005)).                                                                |
 | Harder spectrum than a black body       | Left out          | Hot discs look 1.5 to 1.9 times hotter than they are (same paper).                                                                                              |
 | Jets: field and rate of turning         | **Approximation** | Within about 10 % of the full solution of a field without weight ([Tchekhovskoy et al. 2008](sources.md#tchekhovskoy2008)).                                     |
 | Jets: speed                             | **Approximation** | The ceiling is an estimate. With it the speed at 100 M is that of simulated jets, about 2.3 at a spin of 0.9 ([Nakamura et al. 2018](sources.md#nakamura2018)). |
 | Jets: brightness along the wall         | **Estimate**      | Electrons ∝ b² ([Broderick and Loeb 2009](sources.md#broderick2009)), times r^1.2, fitted so that the light falls as slowly as in M87. It fades out at 150 M.   |
 | Jets: brightness against the spin       | **Estimate**      | A fixed share of the jet's power, which grows about as the square of the horizon's rate ([Tchekhovskoy et al. 2010](sources.md#tchekhovskoy2010)).              |
-| Jets next to this disc                  | **Choice**        | Thin discs mostly come without strong jets ([Jacquemin-Ide et al. 2026](sources.md#jacquemin2026)). Their brightness against the disc is free.                  |
-| Jets inside the horizon                 | Left out          | They end at the horizon.                                                                                                                                        |
+| Jets next to a thin disc                | **Choice**        | Thin discs mostly come without strong jets ([Jacquemin-Ide et al. 2026](sources.md#jacquemin2026)).                                                             |
+| Brightness of jets against either disc  | **Choice**        | Free.                                                                                                                                                           |
+| Jets and thick flow inside the horizon  | Left out          | They end at the horizon. The gas falling from a thin disc is drawn on down to 1 M.                                                                              |
 | Stars                                   | **Choice**        | Random, not a catalogue. Their brightening is capped at 20 times.                                                                                               |
 | Smallest radius of the star             | **Exact**         | 9/4 M, Buchdahl's limit for a star of ordinary fluid. Its chequered surface is a choice.                                                                        |
 | What is seen through the past horizon   | **Choice**        | Black. The coordinates do not reach it, and a hole that formed from a star has none.                                                                            |
@@ -143,6 +190,14 @@ measurement. The difference between the two is still a fair impression of what g
 - The jets' light in the shader agrees with a brute-force sum over tiny steps on the CPU, without the
   table and the constants of motion: at worst 1.5 % of white from outside, and 3 % with the general
   tracer (`src/cases/black-hole/jets.gpu.test.ts`). Not compared: jets without light bending.
+- The falling gas has a velocity of length −1, keeps its two constants, and obeys the equations of motion
+  through the horizon. The light added by the pull carries exactly the work that the pull does
+  (`src/bh/plunge.test.ts`).
+- The thick flow is slower than light at every height for spins up to 0.998 and crosses the horizon smoothly.
+  The spectrum agrees with a direct integration (`src/bh/flow.test.ts`).
+- Both discs in the shader agree with a brute-force trace on the CPU, for every tracer that draws them and from inside
+  the horizon: at worst 2 % of white for the thin one and 3 % for the thick one
+  (`src/cases/black-hole/gas.gpu.test.ts`). Not compared: either without light bending.
 - **Not done:** a comparison pixel by pixel with a picture from gr_raytracer.
 
 ## Sources
@@ -150,6 +205,7 @@ measurement. The difference between the two is still a fair impression of what g
 [Visser 2007](sources.md#visser2007) (metric), [Carter 1968](sources.md#carter1968) and
 [Mino 2003](sources.md#mino2003) (separation), [Gelles et al. 2025](sources.md#gelles2025) (jets), [Bardeen, Press and Teukolsky 1972](sources.md#bardeen1972)
 (orbits), [Page and Thorne 1974](sources.md#page1974) (disc), [Li et al. 2005](sources.md#li2005) (limb
-darkening), [James et al. 2015b](sources.md#james2015b) (stars), [Wyman et al. 2013](sources.md#wyman2013)
+darkening), [Mummery et al. 2024](sources.md#mummery2024) (falling gas), [Bhusal et al. 2026](sources.md#bhusal2026) and
+[Dexter 2016](sources.md#dexter2016) (thick flow), [James et al. 2015b](sources.md#james2015b) (stars), [Wyman et al. 2013](sources.md#wyman2013)
 (colour), [Buchdahl 1959](sources.md#buchdahl1959) (star), [gr_raytracer](sources.md#gr_raytracer)
 (conventions).
