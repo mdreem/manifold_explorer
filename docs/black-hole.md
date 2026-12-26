@@ -64,6 +64,11 @@ to jets stays possible, but nature hardly shows it.
   disc, but all of it close in, so the edge gets nearly as hot as the hottest part.
 - **On the way down** the gas neither gains nor loses heat. It is stretched, which cools it, and squeezed
   flat, which heats it. The sum is a slow rise ([Mummery et al. 2024](sources.md#mummery2024), eq. A33).
+- **The seam.** The disc's formula and the falling gas's each fail close to the ISCO. Joined right at it,
+  they leave a dark line with a kink. Such cusps are "almost certainly unphysical": turbulence carries gas
+  over the edge from some way out, and simulations change smoothly there
+  ([Mummery, Mori and Balbus 2024](sources.md#mummery2024b), [Zhu et al. 2012](sources.md#zhu2012)). So
+  within 20 % of the ISCO the temperature follows a smooth curve that meets both.
 - **What you see.** The gas dims to black by redshift, not at an edge. So the dark middle is smaller than
   the shadow: it is the picture of the horizon itself, the _inner shadow_.
 - The slider "Pull of the falling gas" at 0 brings back the dark gap of the older models.
@@ -146,11 +151,12 @@ measurement. The difference between the two is still a fair impression of what g
 | What                                    |                   | Note                                                                                                                                                            |
 | --------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Spacetime, light paths, shadow, shifts  | **Exact**         | Up to the integrator's steps. The benchmark found mean errors below 1 of 255.                                                                                   |
-| Run of temperature across the thin disc | **Exact**         | For a thin, steady disc with the given pull at its edge.                                                                                                        |
+| Run of temperature across the thin disc | **Exact**         | For a thin, steady disc with the given pull at its edge, from 1.2 ISCO radii out.                                                                               |
 | Limb darkening                          | **Approximation** | The law for a grey atmosphere that scatters.                                                                                                                    |
 | Peak temperature                        | **Choice**        | 9000 K at the start (slider: 2000 to 30,000 K), so that the colours are visible. Discs around real stellar black holes reach about 10⁷ K and shine in X-rays.   |
 | Gas falling from the ISCO: motion       | **Approximation** | Free fall. Simulations agree best for slow spins; at a spin of 0.9 the gas is not yet that fast before it is swallowed.                                         |
 | Gas falling from the ISCO: heat         | **Approximation** | No heat gained or lost, pressure from radiation. Simulations find some extra heating.                                                                           |
+| Temperature within 20 % of the ISCO     | **Estimate**      | A smooth curve between disc and falling gas. That it is smooth comes from simulations, the 20 % does not.                                                       |
 | Pull on the disc's edge                 | **Estimate**      | 1 % of the angular momentum. Models fitted to simulations use about that, some simulations find up to 20 %. It grows with the spin, which is left out.          |
 | Falling gas is opaque                   | **Choice**        | True for a hole fed at about a tenth of the Eddington rate or more.                                                                                             |
 | Thick flow: motion                      | **Approximation** | Within a factor of 1.8 (infall) and 1.6 (turning) of the simulations, by the paper's own account. It is a preprint. The same at every height.                   |

@@ -11,7 +11,7 @@ import {
   rk4,
   type State,
 } from "./kerr";
-import { discFlux, iscoConstants, plungeHeat, plungeVelocity } from "./plunge";
+import { SEAM, discFlux, discHeat, iscoConstants, plungeHeat, plungeVelocity } from "./plunge";
 
 const SPINS = [0, 0.5, 0.94, 0.998];
 
@@ -94,5 +94,49 @@ describe("the heat of a disc that is pulled at its edge", () => {
     const heats = [5, 4, 3, 2].map((r) => plungeHeat(0, r));
     expect(heats).toEqual([...heats].sort((p, q) => p - q));
     expect(heats[3]).toBeLessThan(2);
+  });
+});
+
+describe("the seam between the thin disc and the falling gas", () => {
+  const PULLS = [0.002, 0.01, 0.05, 0.2];
+
+  it("is the disc outside and the falling gas inside", () => {
+    for (const a of SPINS) {
+      const edge = isco(a);
+      const [out, inside] = [edge * 1.3, edge * 0.8];
+      expect(discHeat(a, out, 0.01)).toBeCloseTo(discFlux(a, out, 0.01) ** 0.25, 12);
+      expect(discHeat(a, inside, 0.01)).toBeCloseTo(
+        discFlux(a, edge, 0.01) ** 0.25 * plungeHeat(a, inside),
+        12,
+      );
+    }
+  });
+
+  it("has no kink", () => {
+    const d = 1e-3;
+    for (const a of SPINS)
+      for (const pull of PULLS) {
+        const heat = (x: number) => discHeat(a, isco(a) * Math.exp(x), pull);
+        for (let x = -0.3; x < 0.3; x += d / 3) {
+          const bend = (heat(x + d) - 2 * heat(x) + heat(x - d)) / (d * d * heat(x));
+          expect(Math.abs(bend)).toBeLessThan(60);
+        }
+      }
+  });
+
+  it("stays between the temperatures near it", () => {
+    for (const a of SPINS)
+      for (const pull of PULLS) {
+        const heat = (x: number) => discHeat(a, isco(a) * Math.exp(x), pull);
+        const ends = [heat(-SEAM), heat(SEAM)];
+        for (let x = -SEAM; x < SEAM; x += 0.01) {
+          expect(heat(x)).toBeGreaterThan(0.9 * Math.min(...ends));
+          expect(heat(x)).toBeLessThan(1.1 * Math.max(...ends));
+        }
+      }
+  });
+
+  it("stays dark inside without a pull", () => {
+    expect(discHeat(0.5, isco(0.5) * 0.95, 0)).toBeCloseTo(0, 3);
   });
 });
