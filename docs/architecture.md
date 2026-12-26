@@ -26,8 +26,39 @@ shell ──► case ──► its own simulation and renderer
 
 A case declares its knobs and controls as data, and implements `init`, `update`, `render` and
 `dispose` (`src/shell/case.ts`). From that the shell builds the panel, the legend, the links and the
-comparison view, so a new world needs no code there. The folder list is in the
-[main README](../README.md#layout).
+comparison view, so a new world needs no code there. Whatever else a world can do, such as a map, a
+status line or a pose for links, is an optional interface that the shell looks for (_role interfaces_).
+Worlds are loaded on first use.
+
+For a comparison, each world draws into its own offscreen picture and a small compositor
+(`src/shell/compositor.ts`) puts the pictures on the screen, so worlds need no code for that either.
+
+## The folders
+
+```
+src/shell/          thin shared shell: WebGPU device, frame loop, case switcher and gallery,
+                    input action map (keyboard, mouse, gamepad, touch), shared flight
+                    controller, HUD (speed, legend, about card, status), knob panel (Tweakpane),
+                    URL state, settings, fps/GPU-time overlay, WGSL includes
+src/math/           pure, tested math: vec4/mat4/quaternions, S³ and H³ (points, tangents,
+                    isometries, exp/log, distance, Gram–Schmidt), gr_raytracer's chart, and
+                    `space.ts`, one interface over S³, E³ and H³
+src/quotient/       closed spaces: how they are glued, and which copies a camera sees
+src/render/curved/  projective rasterizer for S³, E³ and H³ (direct + antipodal pass in S³,
+                    geodesic depth, instancing) and mesh builders
+src/character/      the gr_raytracer character, decimated and split into rigid parts
+src/people/         realistic people (Microsoft Rocketbox): loading, and the walk by distance
+src/scenery/        generated trees and houses: growth, house grammar, looks, placing
+src/bh/             Kerr–Schild geodesics (CPU f64 and WGSL), black-body colours
+src/wormhole/       wormhole geometry, ship transport, and the ray-table shaders
+src/thurston/       Nil and Sol as Lie groups: geodesic flow, parallel transport, lattices
+src/ground/         walking on a ground in any space: you and the crowd, the Ground interface,
+                    planes and horospheres (frame · slide), closed up by lattices; bumpy terrain
+src/relativity/     special relativity for the city: spectra of shifted light, motion in the rest
+                    frame, adding velocities, and their WGSL
+src/city/           the city: plan of the blocks, buildings, streets, vehicles, traffic, lights
+src/cases/<name>/   one folder per case: its knobs, its simulation and its view, kept apart
+```
 
 ## Two parts of a world
 

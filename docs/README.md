@@ -5,6 +5,8 @@ it is exact and what is estimated, how it was checked, and which sources it rest
 
 | Page                                        | What is in it                                                                                                |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [Using the app](using-the-app.md)           | Gallery, tours, controls, links, and the two kinds of speed                                                  |
+| [Development](development.md)               | Commands, developer tools, deploy                                                                            |
 | [Architecture](architecture.md)             | How the program is put together, whether that is the right style, and the decisions behind it                |
 | [Curved spaces](curved-spaces.md)           | The 3-sphere, the world inside it, flat ground in hyperbolic space, the curvature dial, walking in any space |
 | [Closed universes](closed-universes.md)     | Glued spaces, the endless floor                                                                              |
