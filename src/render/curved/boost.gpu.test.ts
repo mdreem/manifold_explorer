@@ -30,7 +30,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 
 async function see(beta: number): Promise<Float32Array> {
   const { u, gamma } = lightBoost([0, 0, -1], beta);
-  const frame = new Float32Array(52);
+  const frame = new Float32Array(56);
   frame.set([1, 1, 1, 0], 16);
   frame.set([0, 1 / 10], 36);
   frame.set([...u, gamma, 1], 40);

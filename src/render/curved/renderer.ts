@@ -5,7 +5,7 @@ import { FLOATS_PER_VERTEX, type MeshData } from "./mesh-data";
 import type { ObserverBoost } from "../../math/boost";
 import { blackbodyTable } from "../../bh/blackbody";
 import { movingTexture, shiftSampler, shiftTexture } from "../../relativity/shift-texture";
-import { type ShadowPart, SunShadows } from "./sun-shadows";
+import { type MotionLaws, type ShadowPart, SunShadows } from "./sun-shadows";
 import type { V3 } from "../../relativity/worldline";
 import { curvedShader, skyShader } from "./shaders";
 
@@ -146,6 +146,16 @@ export interface SpectralLight {
   readonly beaming: boolean;
   /** What light is multiplied by; 1 shows a scene at rest as every other world does. */
   readonly exposure: number;
+  /** What is left out of the picture; nothing by default. */
+  readonly effects?: Partial<Effects>;
+}
+
+/** Parts of relativity that can be switched off one by one, to see what each of them does. */
+export interface Effects extends MotionLaws {
+  /** Light from things comes in from further ahead for an observer who moves. */
+  readonly aberration: boolean;
+  /** Things glow by their own warmth. */
+  readonly heat: boolean;
 }
 
 /**
@@ -178,7 +188,7 @@ export class CurvedRenderer {
   readonly frameLayout: GPUBindGroupLayout;
   /** For every pipeline of a `PassDrawer` whose shader includes curved/scene. */
   readonly constants: Record<string, number>;
-  private readonly frameData = new Float32Array(16 + 4 * 9);
+  private readonly frameData = new Float32Array(16 + 4 * 10);
   private readonly meshes = new Set<GpuMesh>();
 
   constructor(
@@ -385,6 +395,13 @@ export class CurvedRenderer {
     if (light) f.set([0, light.beaming ? 1 : 0, light.exposure, doppler ? 1 : 0], 44);
     else f.set([doppler ? 1 : 0, 0, 0, 0], 44);
     f.set([vx, vy, vw, vh], 48);
+    const {
+      aberration = true,
+      delay = true,
+      contraction = true,
+      heat = true,
+    } = light?.effects ?? {};
+    f.set([aberration, delay, contraction, heat].map(Number), 52);
     this.gpu.device.queue.writeBuffer(this.frameBuffer, 0, f);
 
     const [r, g, b] = frame.fogColor;

@@ -70,7 +70,7 @@ export class KnobPanel {
       if (folder) {
         let f = this.folders.get(folder);
         if (!f) {
-          f = this.pane.addFolder({ title: folder, expanded: false });
+          f = this.pane.addFolder({ title: folder, expanded: d.open === true });
           this.folders.set(folder, f);
         }
         parent = f;

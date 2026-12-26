@@ -76,7 +76,7 @@ describe.skipIf(!hasGpu)("special relativity in the shaders", () => {
     return lo;
   };
   const probe = (p: V3, what: string): string => `{
-  let ship = aboard(${vec(foot)}, ${vec(v)});
+  let ship = aboard(${vec(foot)}, ${vec(v)}, Laws(true, true));
   let turn = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
   let s = wheel_seen(ship, ${vec(p)}, vec3f(${p[0].toFixed(4)}, 0.4, 0.0), ${angle}, turn);
   ${what}
@@ -191,7 +191,7 @@ describe.skipIf(!hasGpu)("special relativity in the shaders", () => {
       corners
         .map(
           (c, i) => `{
-  let ship = aboard(${vec(o)}, ${vec(w)});
+  let ship = aboard(${vec(o)}, ${vec(w)}, Laws(true, true));
   out[${i}] = vec4f(${vec(o)} + ashore(ship, ${vec(c)}, sets_out(ship, ${vec(c)})), 0.0);
 }`,
         )
@@ -203,6 +203,39 @@ describe.skipIf(!hasGpu)("special relativity in the shaders", () => {
       const along = (c[0] * w[0] + c[1] * w[1] + c[2] * w[2]) * ((1 / g - 1) / 0.61);
       const now = c.map((x, a) => o[a] + x + along * w[a] + far * w[a]) as unknown as V3;
       const s = lookBack(now, w);
+      now.forEach((x, a) => expect(got[4 * i + a]).toBeCloseTo(x - w[a] * s, 3));
+    });
+  });
+
+  it("shows a stiff thing without the delay of light, without its contraction, or without both", async () => {
+    const [w, g]: [V3, number] = [[0.6, 0, -0.5], 1 / Math.sqrt(1 - 0.61)];
+    const o: V3 = [4, -1, -9];
+    const c: V3 = [-1.5, 0.4, -2];
+    const ways = [
+      { delay: false, contraction: true },
+      { delay: true, contraction: false },
+      { delay: false, contraction: false },
+    ];
+    const got = await run(
+      ways.length,
+      ways
+        .map(
+          ({ delay, contraction }, i) => `{
+  let ship = aboard(${vec(o)}, ${vec(w)}, Laws(${delay}, ${contraction}));
+  let x = as_built(ship, ${vec(c)});
+  out[${i}] = vec4f(${vec(o)} + ashore(ship, x, sets_out(ship, x)), 0.0);
+}`,
+        )
+        .join("\n"),
+    );
+    ways.forEach(({ delay, contraction }, i) => {
+      const along = contraction
+        ? (c[0] * w[0] + c[1] * w[1] + c[2] * w[2]) * ((1 / g - 1) / 0.61)
+        : 0;
+      // With the delay, o is where the origin was when its light set out.
+      const since = delay ? Math.hypot(...o) : 0;
+      const now = c.map((x, a) => o[a] + x + (along + since) * w[a]) as unknown as V3;
+      const s = delay ? lookBack(now, w) : 0;
       now.forEach((x, a) => expect(got[4 * i + a]).toBeCloseTo(x - w[a] * s, 3));
     });
   });

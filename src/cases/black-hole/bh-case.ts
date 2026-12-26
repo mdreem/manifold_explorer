@@ -32,6 +32,7 @@ import type {
 } from "../../shell/case";
 import { drawBhDiagram } from "./diagram";
 import { boostFrame, speedText } from "../../math/boost";
+import { effectKnob } from "../effects";
 import { boostKnobs } from "../observer-boost";
 import { lightSpeedReadout } from "../speed-readout";
 import { substeps } from "../../shell/fixed-step";
@@ -113,6 +114,28 @@ export class BlackHoleCase implements Case {
       default: "hover",
     },
     { kind: "boolean", key: "disc", basic: true, label: "Accretion disc", default: true },
+    effectKnob(
+      "bending",
+      "Light bending",
+      "Gravity bends light, so you see the far side of the disc lifted over the hole and a shadow larger than the hole itself. Off lets light go straight on: a flat ring round a black ball the size of the horizon.",
+    ),
+    effectKnob(
+      "shift",
+      "Doppler + gravitational shift",
+      "Colour and brightness change from the motion of the light's source and of your ship, and from light climbing out of (or falling into) gravity. Off shows every source's own colours.",
+    ),
+    effectKnob(
+      "beaming",
+      "Brightness change",
+      "Shifted light also gets brighter or fainter, which makes the side of the disc that comes towards you outshine the other. Off keeps the brightness and shifts only the colours.",
+      (v) => v.shift === true,
+    ),
+    effectKnob(
+      "discLimb",
+      "Limb darkening",
+      "Light that leaves the disc straight up comes from deeper, hotter gas than light that leaves at a grazing angle, which is up to 2.5 times fainter. Off sends out the same in all directions.",
+      (v) => v.disc === true,
+    ),
     {
       kind: "number",
       key: "discIn",
@@ -148,22 +171,6 @@ export class BlackHoleCase implements Case {
       max: 30000,
       step: 100,
       default: 9000,
-    },
-    {
-      kind: "boolean",
-      key: "discLimb",
-      hint: "Light that leaves the disc straight up comes from deeper, hotter gas than light that leaves at a grazing angle, which is up to 2.5 times fainter. Off sends out the same in all directions.",
-      visible: (v) => v.disc === true,
-      folder: "Disc",
-      label: "Limb darkening",
-      default: true,
-    },
-    {
-      kind: "boolean",
-      key: "shift",
-      hint: "Colour and brightness change from the motion of the light's source and of your ship, and from light climbing out of (or falling into) gravity. Off shows every source's own colours.",
-      label: "Doppler + gravitational shift",
-      default: true,
     },
     {
       kind: "number",
@@ -276,6 +283,7 @@ export class BlackHoleCase implements Case {
       "Set Ship to free fall and press Circular orbit here.",
       "Turn up Spin a and watch the shadow flatten on one side.",
       "Switch the centre to a compact star: light still bends, but there is no horizon.",
+      "Under Effects, switch Light bending off and on: this is how much of the picture gravity makes.",
       "Switch Limb darkening off and on: light bending makes you see the disc's near parts at another angle than its far parts, so it dims them differently.",
       "Open the map (M) to see your orbit from above.",
       "Fly at the hole until hovering gives out, then fall through the horizon and look down: a black disc ringed with blue light; above you the sky dims to red.",
@@ -303,7 +311,7 @@ export class BlackHoleCase implements Case {
   private lutBuffer?: GPUBuffer;
   private bindGroup?: GPUBindGroup;
   private bindGroupA0?: GPUBindGroup;
-  private readonly data = new Float32Array(44);
+  private readonly data = new Float32Array(48);
   private k: KnobValues = {};
   private state!: State;
   /** Ship axes as coordinate 3-vectors (right, up, back), Gram–Schmidt'ed each frame. */
@@ -721,6 +729,7 @@ export class BlackHoleCase implements Case {
       36,
     );
     d.set(Array.from(ship), 40);
+    d.set([k.bending ? 1 : 0, k.beaming ? 1 : 0], 44);
     this.gpu!.device.queue.writeBuffer(this.uniforms!, 0, d);
     const pass = encoder.beginRenderPass({
       colorAttachments: [
