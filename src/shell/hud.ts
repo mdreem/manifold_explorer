@@ -2,7 +2,7 @@ import { Input } from "./input";
 import { prefs } from "./prefs";
 import { capsFor, keyLabel } from "./bindings";
 import { type About, type ControlLine, type ControlSet, MODE_LABEL } from "./controls";
-import type { Challenge } from "./case";
+import type { Challenge, SpeedReadout } from "./case";
 import { creditLine } from "./credits";
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -42,6 +42,7 @@ export class Hud {
       about: HTMLElement;
       notice: HTMLElement;
       status: HTMLElement;
+      speed: HTMLElement;
       objective: HTMLElement;
     },
     private readonly onStart: () => void,
@@ -138,6 +139,25 @@ export class Hud {
     }
     s.append(text);
     s.hidden = text === "";
+  }
+
+  private speedKey = "";
+  /** The speed box: a title, one big number, and the parts it is made of. */
+  setSpeed(readout?: SpeedReadout): void {
+    const key = JSON.stringify(readout) ?? "";
+    if (key === this.speedKey) return;
+    this.speedKey = key;
+    const box = this.ui.speed;
+    box.hidden = !readout;
+    if (!readout) return;
+    const rows = el("dl", "speed-rows");
+    for (const [label, value] of readout.rows)
+      rows.append(el("dt", undefined, label), el("dd", undefined, value));
+    box.replaceChildren(
+      el("div", "speed-title", readout.title),
+      el("div", "speed-value", readout.value),
+      ...(readout.rows.length ? [rows] : []),
+    );
   }
 
   private objectiveKey = "";

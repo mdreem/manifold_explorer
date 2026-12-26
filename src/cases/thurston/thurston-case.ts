@@ -1,4 +1,5 @@
-import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
+import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
+import { travelReadout } from "../speed-readout";
 import { FixedStep } from "../../shell/fixed-step";
 import { easeVelocity, flySpeedKnob, flyTarget, inAxes, lookAxes } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
@@ -14,7 +15,15 @@ import {
 } from "../../thurston/geometry";
 import { blackbodyTable } from "../../bh/blackbody";
 import { marchShader } from "../../thurston/shaders";
-import type { Case, Gpu, KnobDef, KnobValues, RenderTarget, CaseContext } from "../../shell/case";
+import type {
+  Case,
+  Gpu,
+  KnobDef,
+  KnobValues,
+  RenderTarget,
+  CaseContext,
+  SpeedReadout,
+} from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
 
 const cross = (u: Vec3, v: Vec3): Vec3 => [
@@ -275,7 +284,11 @@ export class ThurstonCase implements Case {
   }
 
   status(): string {
-    return `${this.geom() === "nil" ? "Nil" : "Sol"}${boostStatus(this.k)}`;
+    return this.geom() === "nil" ? "Nil" : "Sol";
+  }
+
+  speed(): SpeedReadout {
+    return travelReadout(Math.hypot(...this.velocity), this.k, { unit: "units/s" });
   }
 
   update(dt: number, input: InputFrame, k: KnobValues): void {

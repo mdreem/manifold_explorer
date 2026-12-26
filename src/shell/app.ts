@@ -37,6 +37,10 @@ function renderScale(r: Running): number {
   return typeof v === "number" ? v : 1;
 }
 
+/** The second pane has no speed box, so its tag carries the number after the status. */
+const paneStatus = (c: Case): string =>
+  [c.status?.(), c.speed?.()?.value].filter(Boolean).join(" · ");
+
 /** Phone-sized screens: the map opens as a sheet, only on request. */
 const narrow = (): boolean => window.innerWidth < 700;
 
@@ -132,6 +136,7 @@ export class App {
       loading: HTMLElement;
       notice: HTMLElement;
       status: HTMLElement;
+      speed: HTMLElement;
       objective: HTMLElement;
       gallery: HTMLElement;
       tour: HTMLElement;
@@ -693,7 +698,7 @@ export class App {
     this.paneLabels.update(
       panes.map((p, i) => ({
         title: p.entry.title,
-        status: i === 0 ? "" : (p.instance.status?.() ?? ""),
+        status: i === 0 ? "" : paneStatus(p.instance),
         rect: rects[i].map((v) => v / cssToPx) as unknown as [number, number, number, number],
       })),
     );
@@ -753,6 +758,7 @@ export class App {
     this.credit(r, reached);
     if (o) this.credit(o, o.instance.achieved?.() ?? []);
     this.hud.setStatus(inst.status?.() ?? "", inst.progress?.());
+    this.hud.setSpeed(inst.speed?.());
     this.hud.setObjective(r.entry.id, r.entry.challenges ?? []);
     this.hud.update(dt, inst.controls(), input.pointerLocked, a.userMoved);
     this.commandBar.update({

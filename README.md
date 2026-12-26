@@ -63,6 +63,11 @@ not (all worlds but the black hole), this is special relativity at the camera an
 every space. The rasterizer moves each vertex to where the observer sees it, and the ray tracers
 start their rays from the boosted frame (`src/math/boost.ts`).
 
+The box at the top left shows how fast you are right now. In the city and near the black hole your
+own motion is real motion, so the big number is the relativistic sum of it and the view boost, with
+both parts below. In the other worlds the big number is only how fast you get around, and a view
+boost is listed beside it, not added.
+
 Near the black hole, free fall adds a real velocity: the thrusters give a constant proper
 acceleration, so β = tanh(aτ/c) in flat space, ever closer to 1.
 
@@ -137,7 +142,7 @@ last five seconds' numbers with the view link, resolution, GPU and browser, read
 ```
 src/shell/          thin shared shell: WebGPU device, frame loop, case switcher and gallery,
                     input action map (keyboard, mouse, gamepad, touch), shared flight
-                    controller, HUD (legend, about card, status), knob panel (Tweakpane),
+                    controller, HUD (speed, legend, about card, status), knob panel (Tweakpane),
                     URL state, settings, fps/GPU-time overlay, WGSL includes
 src/math/           pure, tested math: vec4/mat4/quaternions, S³ and H³ (points, tangents,
                     isometries, exp/log, distance, Gram–Schmidt), gr_raytracer's chart, and
@@ -159,7 +164,7 @@ src/cases/<name>/   one folder per case: its own simulation, camera, scenes and 
 ```
 
 Each case implements `knobs`, `about`, `controls()`, `init(gpu)`, `update(dt, input, knobs)`,
-`render(encoder, target)` and `dispose()`, and optionally `diagram`, `status`, `events` and
+`render(encoder, target)` and `dispose()`, and optionally `diagram`, `status`, `speed`, `events` and
 `getPose`/`setPose`. Cases are loaded on first use (one chunk each). Rendering is shared only
 where sharing costs nothing at runtime; interaction (bindings, legend, flight controller) is
 shared everywhere, so every world handles the same way.

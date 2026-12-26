@@ -28,10 +28,12 @@ import type {
   KnobValues,
   RenderTarget,
   CaseContext,
+  SpeedReadout,
 } from "../../shell/case";
 import { drawBhDiagram } from "./diagram";
 import { boostFrame, speedText } from "../../math/boost";
 import { boostKnobs } from "../observer-boost";
+import { lightSpeedReadout } from "../speed-readout";
 import { substeps } from "../../shell/fixed-step";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import type { InputFrame } from "../../shell/input";
@@ -450,12 +452,31 @@ export class BlackHoleCase implements Case {
     const r = field(a, ...this.position()).r;
     const moving = this.k.motion === "fall" || this.falling ? "free fall" : "hovering";
     const inside = this.k.body !== "star" && r < horizon(a) ? " · inside the horizon" : "";
-    // Your speed as seen by a local observer: the ship's own motion and the boost together.
+    return `r = ${r.toFixed(2)} M · ${moving}${inside}`;
+  }
+
+  /** Coordinate speed (M per second) at which the keys shift a hovering ship. */
+  private shifting = 0;
+
+  speed(): SpeedReadout | undefined {
+    if (!this.state) return undefined;
+    // As a local observer measures it: the ship's own motion and the boost together.
+    const a = this.spin();
     const s = observerSpeed(a, this.state, this.cameraFrame()[0]);
-    const ref = s.reference === "static" ? "hover frame" : "Kerr–Schild frame";
-    const b = (this.k.beta as number) ?? 0;
-    const v = `${speedText(s.gamma)} vs ${ref}${b ? ` (boost ${b.toFixed(2)})` : ""}`;
-    return `r = ${r.toFixed(2)} M · ${moving}${inside} · ${v}`;
+    const falling = this.k.motion === "fall" || this.falling;
+    const own = falling
+      ? speedText(observerSpeed(a, this.state, this.frame()[0]).gamma)
+      : "hovering";
+    return lightSpeedReadout({
+      gamma: s.gamma,
+      own,
+      boost: (this.k.beta as number) ?? 0,
+      more: [
+        ["Measured by", s.reference === "static" ? "hovering observer" : "Kerr–Schild frame"],
+        // Shifting the hovering point is no motion through spacetime, so it is not in the sum.
+        ...(this.shifting ? [["Ship shifts by", `${this.shifting.toFixed(1)} M/s`] as const] : []),
+      ],
+    });
   }
 
   private readonly reached: string[] = [];
@@ -538,6 +559,7 @@ export class BlackHoleCase implements Case {
     const boost = input.boost ? FLY_BOOST : 1;
     const speed = (k.speed as number) * boost;
     const [mr, mu, mf] = input.move;
+    this.shifting = 0;
     const rh = k.body === "star" ? (k.starRadius as number) : horizon(a);
     if (k.motion === "fall" || this.falling) {
       const wasInside = k.body !== "star" && field(a, ...this.position()).r < rh;
@@ -582,6 +604,7 @@ export class BlackHoleCase implements Case {
       // Hover: move the static observer directly (slowly, ignoring the motion's own aberration).
       const e = this.axes;
       const step = 0.5 * speed * dt;
+      this.shifting = 0.5 * speed * Math.hypot(mr, mu, mf);
       let pos = this.position();
       pos = [0, 1, 2].map(
         (i) => pos[i] + step * (mr * e[0][i] + mu * e[1][i] - mf * e[2][i]),

@@ -140,6 +140,15 @@ export interface Mapped {
   readonly mapOnStart?: boolean;
 }
 
+/** The speed box at the top left: one big number, and the parts it is made of. */
+export interface SpeedReadout {
+  /** What the number is, e.g. "You move at". */
+  readonly title: string;
+  /** The number with its unit. */
+  readonly value: string;
+  readonly rows: readonly (readonly [label: string, value: string])[];
+}
+
 /** Role: tells the viewer what is going on. Every member is optional. */
 export interface Narrating {
   /**
@@ -148,6 +157,8 @@ export interface Narrating {
    * frame; must be cheap.
    */
   status?(): string;
+  /** How fast you are now. Called every frame, after `update`; must be cheap. */
+  speed?(): SpeedReadout | undefined;
   /** Things that just happened ("You passed your antipode"); drained once per frame. */
   events?(): string[];
   /**

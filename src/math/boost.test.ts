@@ -142,7 +142,7 @@ describe("speedText", () => {
   it("never claims light speed", () => {
     expect(speedText(1)).toBe("0.00 c");
     expect(speedText(lorentzFactor(0.5))).toBe("0.50 c");
-    expect(speedText(20)).toBe("0.998 c (γ 20.0)");
+    expect(speedText(20)).toBe("0.998 c");
     for (const g of [10, 100, 1e3, 1e4]) expect(speedText(g)).toMatch(/^0\.99/);
   });
 });

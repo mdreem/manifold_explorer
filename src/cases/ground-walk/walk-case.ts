@@ -1,4 +1,5 @@
-import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
+import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
+import { travelReadout } from "../speed-readout";
 import { type Sight, sightTest } from "../closed/cover";
 import { RUN_BOOST, WALK_SPEED_KNOBS, easeVelocity, flyTarget } from "../../shell/motion";
 import { applyLook } from "../s3-flight/flight-step";
@@ -41,6 +42,7 @@ import type {
   KnobValues,
   RenderTarget,
   CaseContext,
+  SpeedReadout,
 } from "../../shell/case";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
@@ -391,7 +393,14 @@ export abstract class GroundWalkCase implements Case {
   status(): string {
     const mirrored = this.handed < 0 ? " · mirrored" : "";
     const flying = this.flying ? " · flying" : "";
-    return `Walked ${this.walked.toFixed(0)} m${flying}${mirrored}${boostStatus(this.k)}`;
+    return `Walked ${this.walked.toFixed(0)} m${flying}${mirrored}`;
+  }
+
+  speed(): SpeedReadout {
+    const speed = this.flying
+      ? Math.hypot(...this.flightVel)
+      : Math.hypot(this.playerSpeed, this.vh);
+    return travelReadout(speed, this.k);
   }
 
   events(): string[] {
