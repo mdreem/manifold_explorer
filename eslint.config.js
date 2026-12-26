@@ -6,7 +6,10 @@ export default tseslint.config(
   { ignores: ["dist/", "node_modules/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
-  { files: ["bench/**/*.mjs"], languageOptions: { globals: { ...globals.node } } },
+  {
+    files: ["bench/**/*.mjs", "scripts/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node } },
+  },
   {
     languageOptions: { globals: { ...globals.browser } },
     rules: {

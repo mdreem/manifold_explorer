@@ -14,6 +14,7 @@ it is exact and what is estimated, how it was checked, and which sources it rest
 | [Near light speed](near-light-speed.md)     | The relativistic city, and the view boost in all worlds                                                      |
 | [Scenery and people](scenery-and-people.md) | Trees, houses, ground, city buildings and walkers                                                            |
 | [Sources](sources.md)                       | Every paper, data set and asset, what it is used for, whether it was read, and its licence                   |
+| [Articles](articles/README.md)              | Five ideas explained from the beginning, with diagrams and links into the app                                |
 | [Concepts](concepts.md)                     | The ideas behind the worlds in a sentence or two each, and where to see them                                 |
 
 ## How to read "exact" and "estimated"
@@ -32,4 +33,5 @@ named. Frame times are left out where nobody measured them on a real graphics ca
 
 These pages are part of the code. A pull request that changes what a world shows, a constant, a
 source or an asset also changes the page about it. A new source goes into [Sources](sources.md)
-with a note on whether it was read or only found.
+with a note on whether it was read or only found. The [articles](articles/README.md) link to views of the app and quote
+numbers from it, so check them too when a view or a law changes.
