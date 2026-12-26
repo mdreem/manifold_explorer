@@ -4,10 +4,11 @@
 // "Gravitational lensing by spinning black holes in astrophysics, and in the movie Interstellar").
 //
 // So a star is a Gaussian of fixed width in *pixels*, not on the sky. The caller passes the ray
-// differentials: how the sky direction d changes from this pixel to the next one right (dx) and
+// differentials (Igehy 1999): how the sky direction d changes from this pixel to the next one right (dx) and
 // up or down (dy). Their inverse turns a star's offset on the sky into an offset on the screen,
 // and one over their determinant is the magnification.
 #include "render/light"
+#include "render/hash"
 
 // Width (σ) of a star's image, in pixels: the narrowest whose brightness stays steady as the
 // star moves between pixel centres.
@@ -29,12 +30,6 @@ const STAR_REACH: f32 = 4.0 * STAR_SIGMA;
 // screen clips the peaks of stars that do stand apart: with the full mean, a patch would visibly
 // brighten where its stars merge.
 const STAR_GLOW: f32 = 0.5;
-
-fn hash3(p: vec3f) -> vec3f {
-  var q = fract(p * vec3f(0.1031, 0.1030, 0.0973));
-  q += dot(q, q.yxz + 33.33);
-  return fract((q.xxy + q.yxx) * q.zyx);
-}
 
 // One population on a cube face, on n × n cells: a cell holds a star with probability `density`,
 // jittered, with a power-law brightness up to `flux` and a black-body colour whose light is

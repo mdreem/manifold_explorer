@@ -1,4 +1,5 @@
-/** Random numbers from 0 to 1 that are the same every time for the same seed (mulberry32). */
+/** Random numbers from 0 to 1 that are the same every time for the same seed
+ * (mulberry32 by Tommy Ettinger 2017, public domain). */
 export function seeded(seed: number): () => number {
   let s = seed >>> 0;
   return () => {

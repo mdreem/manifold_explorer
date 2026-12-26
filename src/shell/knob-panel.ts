@@ -20,6 +20,8 @@ export class KnobPanel {
     marks?: HTMLElement;
   }[] = [];
   private readonly folders = new Map<string, FolderApi>();
+  /** Folders that open by themselves when they come into view. */
+  private readonly opening = new Set<string>();
 
   constructor(
     container: HTMLElement,
@@ -72,6 +74,7 @@ export class KnobPanel {
         if (!f) {
           f = this.pane.addFolder({ title: folder, expanded: d.open === true });
           this.folders.set(folder, f);
+          if (d.open) this.opening.add(folder);
         }
         parent = f;
       }
@@ -217,7 +220,9 @@ export class KnobPanel {
       if (folder) shown.set(folder, (shown.get(folder) ?? false) || visible);
     }
     for (const [name, folder] of this.folders) {
-      folder.hidden = name !== DEV_FOLDER && !shown.get(name);
+      const hidden = name !== DEV_FOLDER && !shown.get(name);
+      if (folder.hidden && !hidden && this.opening.has(name)) folder.expanded = true;
+      folder.hidden = hidden;
     }
   }
 

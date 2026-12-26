@@ -1,6 +1,6 @@
 /**
  * Gas that falls from a thin disc's inner edge, the innermost stable circular orbit (ISCO), into the
- * hole, after Mummery & Balbus (2022, 2023). Units of the mass (M = 1).
+ * hole, after Mummery & Balbus 2022 and 2023. Units of the mass (M = 1).
  *
  * - Motion: the gas keeps the energy and angular momentum of the ISCO and falls freely in the
  *   equatorial plane. Simulations of thin discs stay close to this (Rule et al. 2026,

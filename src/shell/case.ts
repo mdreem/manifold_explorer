@@ -7,7 +7,7 @@ export type KnobDef = KnobBase & KnobKind;
 interface KnobBase {
   /** Optional collapsed folder in the panel, e.g. "Scene details". */
   readonly folder?: string;
-  /** The folder starts open; its first knob decides. */
+  /** The folder is open at the start and whenever it comes back into view; its first knob decides. */
   readonly open?: boolean;
   /** Shown only when this returns true for the current values (e.g. only for one scene). */
   readonly visible?: (values: KnobValues) => boolean;

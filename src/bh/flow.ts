@@ -5,20 +5,28 @@
  *
  * - Motion: between orbiting and falling freely from rest, fitted to simulations of such flows
  *   (Bhusal et al. 2026, arXiv:2607.21852, eqs. 7–9 and table 1; the simulations are those of
- *   Narayan et al. 2022, arXiv:2108.12380). It goes down to the horizon with no edge at the ISCO.
+ *   Narayan et al. 2022, arXiv:2108.12380). The blend is that of Pu et al. 2016, arXiv:1608.03035,
+ *   whose weight does not depend on the radius. It goes down to the horizon with no edge at the ISCO.
  * - Density: what keeps the inflow of mass the same at every radius.
- * - Height: about 0.3 of the radius outside, half as much near the hole, where the jets' field
+ * - Height: typically 0.3 of the radius outside, half as much near the hole, where the jets' field
  *   squeezes it (Narayan et al. 2022; Singh et al. 2026, arXiv:2605.09326).
- * - Light: synchrotron light of electrons with a temperature (Mahadevan et al. 1996; the fit of
- *   Dexter 2016, arXiv:1602.03184, eq. A18), θ_e ∝ r^−0.84 (Yuan et al. 2003) and B² ∝ density / r
- *   (Broderick et al. 2011).
+ * - Light: synchrotron light of electrons with a temperature (the fit of Mahadevan et al.
+ *   1996, eq. 29, as in Dexter 2016, arXiv:1602.03184, eq. A18), θ_e ∝ r^−0.84 (Broderick et al. 2011,
+ *   for the models of Yuan et al. 2003) and B² ∝ density / r (Broderick et al. 2011).
  */
 import { cie, spectrumRgb } from "./blackbody";
 import { horizon, isco, keplerOmega } from "./kerr";
 import { iscoConstants } from "./plunge";
 
-/** How much of the way from falling to orbiting the gas gets, far out. */
-const ORBITING = 0.95;
+/** What may be set about the gas. */
+export interface Flow {
+  /** The share of free fall in its motion, far out; the rest is orbiting. */
+  readonly infall: number;
+  /** Mean height over the equator there, as a share of the radius. */
+  readonly height: number;
+}
+/** The fit to the simulations (Bhusal et al. 2026), and a height that is typical for them. */
+export const TYPICAL_FLOW: Flow = { infall: 0.05, height: 0.3 };
 /** Fall-off of the electrons' temperature with the radius. */
 const COOLING = 0.84;
 /** Where temperature and field are given (M), and the light is normalised. */
@@ -29,12 +37,16 @@ export const FLOW_RADIUS = 5;
  */
 const FIELD = 3e5;
 /** m_e c² / k (K). */
-const ELECTRON = 5.93e9;
+export const ELECTRON = 5.93e9;
 /** e / (2π m_e c), Hz per gauss. */
 const GYRATION = 2.8e6;
 
 /** How the gas moves at the radius r: u^r and dφ/dt (Boyer–Lindquist), the same at every height. */
-export function flowMotion(a: number, r: number): { ur: number; omega: number } {
+export function flowMotion(
+  a: number,
+  r: number,
+  { infall }: Flow = TYPICAL_FLOW,
+): { ur: number; omega: number } {
   const edge = isco(a);
   const { energy, spin } = iscoConstants(a);
   const s = r * r + a * a;
@@ -46,15 +58,20 @@ export function flowMotion(a: number, r: number): { ur: number; omega: number } 
     ur = -Math.sqrt(2 / (3 * edge)) * Math.pow(edge / r - 1, 1.5);
     omega = (l + a * h) / (r * r + 2 * r * (1 + h));
   }
-  const falling = 1 - ORBITING / (1 + Math.exp(-(r - edge) / edge));
+  const falling = 1 - (1 - infall) / (1 + Math.exp(-(r - edge) / edge));
   const urFall = -Math.sqrt(2 * r * s) / (r * r);
   const omegaFall = (2 * a * r) / (s * s - a * a * delta);
   return { ur: ur + falling * (urFall - ur), omega: omega + falling * (omegaFall - omega) };
 }
 
 /** 4-velocity (t, r, φ) at r and cos θ, Boyer–Lindquist: the motion above, with length −1. */
-export function flowVelocity(a: number, r: number, c: number): [number, number, number] {
-  const { ur, omega } = flowMotion(a, r);
+export function flowVelocity(
+  a: number,
+  r: number,
+  c: number,
+  flow?: Flow,
+): [number, number, number] {
+  const { ur, omega } = flowMotion(a, r, flow);
   const s2 = 1 - c * c;
   const sigma = r * r + a * a * c * c;
   const delta = r * r - 2 * r + a * a;
@@ -66,20 +83,20 @@ export function flowVelocity(a: number, r: number, c: number): [number, number, 
   return [ut, ur, ut * omega];
 }
 
-/** Mean height of the gas over the equator, as a share of the radius. */
-export function flowHeight(r: number): number {
-  return 0.15 * (1 + (r * r) / (r * r + 64));
+/** Mean height of the gas over the equator, as a share of the radius: near the hole half as much. */
+export function flowHeight(r: number, { height }: Flow = TYPICAL_FLOW): number {
+  return 0.5 * height * (1 + (r * r) / (r * r + 64));
 }
 
 /** Density in the equator's plane, 1 at FLOW_RADIUS. */
-export function flowDensity(a: number, r: number): number {
-  const raw = (q: number) => 1 / (q * q * -flowMotion(a, q).ur * flowHeight(q));
+export function flowDensity(a: number, r: number, flow?: Flow): number {
+  const raw = (q: number) => 1 / (q * q * -flowMotion(a, q, flow).ur * flowHeight(q, flow));
   return raw(r) / raw(FLOW_RADIUS);
 }
 
 /** Critical frequency (Hz) of the electrons' light at r, for their temperature (K) at FLOW_RADIUS. */
-export function criticalFrequency(a: number, r: number, temperature: number): number {
-  const field = FIELD * Math.sqrt((flowDensity(a, r) * FLOW_RADIUS) / r);
+export function criticalFrequency(a: number, r: number, temperature: number, flow?: Flow): number {
+  const field = FIELD * Math.sqrt((flowDensity(a, r, flow) * FLOW_RADIUS) / r);
   const theta = (temperature / ELECTRON) * Math.pow(r / FLOW_RADIUS, -COOLING);
   // The mean of sin θ_B over all directions is π/4.
   return 1.5 * GYRATION * field * (Math.PI / 4) * theta * theta;
@@ -137,19 +154,19 @@ export function flowGrid(a: number): [number, number] {
  * width of its density over cos θ, and light per length in the equator's plane. The light is scaled so
  * that a stretch of length r is 1 at its brightest, once gravity has dimmed it.
  */
-export function flowTable(a: number, temperature: number): Float32Array<ArrayBuffer> {
+export function flowTable(a: number, temperature: number, flow?: Flow): Float32Array<ArrayBuffer> {
   const out = new Float32Array(FLOW_ROWS * 8);
   const [first, density] = flowGrid(a);
   let peak = 0;
   for (let i = 0; i < FLOW_ROWS; i++) {
     const r = Math.exp(first + i / density);
-    const { ur, omega } = flowMotion(a, r);
-    const critical = criticalFrequency(a, r, temperature);
-    const light = flowDensity(a, r) * Math.pow(r, 2 * COOLING);
+    const { ur, omega } = flowMotion(a, r, flow);
+    const critical = criticalFrequency(a, r, temperature, flow);
+    const light = flowDensity(a, r, flow) * Math.pow(r, 2 * COOLING);
     const g = Math.sqrt(r * r - 2 * r + a * a) / r;
     peak = Math.max(peak, r * light * g * luminance(g * critical));
     // Of a normal distribution the mean distance from the middle is √(2/π) of its width.
-    const width = flowHeight(r) * Math.sqrt(Math.PI / 2);
+    const width = flowHeight(r, flow) * Math.sqrt(Math.PI / 2);
     out.set([ur, omega, Math.log(critical), width, light], 8 * i);
   }
   for (let i = 0; i < FLOW_ROWS; i++) out[8 * i + 4] /= peak;

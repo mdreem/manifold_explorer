@@ -45,4 +45,5 @@ another program.
 
 The method (follow the flow in the moving frame, teleport at the walls) is that of
 [Coulon, Matsumoto, Segerman and Trettel 2020](sources.md#coulon2020). They glue Sol by (2 1 / 1 1) and
-let z run the other way, so their pictures and these are of different spaces.
+let z run the other way, so their pictures and these are of different spaces. The metrics are in
+[Scott 1983](sources.md#scott1983).

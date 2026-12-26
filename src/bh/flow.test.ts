@@ -65,6 +65,21 @@ describe("the thick, hot flow", () => {
     expect(thermalSynchrotron(20) / byIntegral(20)).toBeCloseTo(1, 1);
   });
 
+  it("falls faster and thins out as its settings say, and stays slower than light", () => {
+    for (const a of SPINS)
+      for (const infall of [0.05, 0.2, 0.5]) {
+        const flow = { infall, height: 0.1 };
+        for (let q = Math.log(horizon(a) * 1.0005); q < 5; q += 0.1)
+          for (const c of [0, 0.6, 0.999])
+            expect(flowVelocity(a, Math.exp(q), c, flow)[0]).toBeGreaterThan(1);
+        // Far out the infall is that share of a fall from rest.
+        const r = 1e4;
+        expect(flowMotion(a, r, flow).ur / -Math.sqrt(2 / r)).toBeCloseTo(infall, 3);
+        expect(flowHeight(r, flow)).toBeCloseTo(0.1, 4);
+        expect(flowTable(a, 30e9, flow).every(Number.isFinite)).toBe(true);
+      }
+  });
+
   it("fills its table with finite numbers", () => {
     for (const a of SPINS) {
       const t = flowTable(a, 45e9);

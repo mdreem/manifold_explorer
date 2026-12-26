@@ -30,7 +30,7 @@ export interface Car {
 
 const mod = (x: number, m: number): number => ((x % m) + m) % m;
 
-/** A lasting random number for one place in one group. */
+/** A lasting random number for one place in one group (primes of Teschner et al. 2003). */
 const lot = (a: number, b: number, c: number): (() => number) =>
   seeded((Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) >>> 0);
 

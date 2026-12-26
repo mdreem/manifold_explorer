@@ -2,7 +2,7 @@
  * Kerr light rays from the Carter separation (CPU reference for the shader's Kerr path).
  *
  * Besides the energy E = −p_t and the angular momentum L = p_φ, Kerr null geodesics conserve
- * Carter's constant Q. In Mino time λ (dσ = Σ dλ) the radial and polar motions decouple:
+ * Carter's constant Q (Carter 1968). In Mino time λ (Mino 2003; dσ = Σ dλ) the radial and polar motions decouple:
  *
  *   (dr/dλ)² = R(r) = (E(r² + a²) − aL)² − Δ (Q + (L − aE)²),
  *   (du/dλ)² = U(u) = Q + (a²E² − Q − L²) u² − a²E² u⁴,     u = cos θ,

@@ -1,6 +1,6 @@
 import { blackbodyRgb, powerLawRgb } from "../../bh/blackbody";
 import { JET_ALPHA, JET_ROWS, jetGrid } from "../../bh/jet";
-import { FLOW_ROWS, flowGrid } from "../../bh/flow";
+import { FLOW_ROWS, type Flow, flowGrid } from "../../bh/flow";
 import { horizon, isco } from "../../bh/kerr";
 import { discHeat, iscoConstants } from "../../bh/plunge";
 import type { BhKnobs } from "./knobs";
@@ -21,6 +21,11 @@ const ALONG_FIELD = 0.01;
 /** Only a spinning hole has jets. */
 export const jetsOn = (k: BhKnobs): boolean => k.jets && spinOf(k) > 0;
 
+/** The thick flow's gas, as the knobs (in percent) set it. */
+export const flowOf = (k: BhKnobs): Flow => ({
+  infall: k.flowInfall / 100,
+  height: k.flowHeight / 100,
+});
 /** The thick flow is worked out for a hole only; a star keeps the thin disc. */
 export const flowOn = (k: BhKnobs): boolean =>
   k.disc && k.discKind === "thick" && k.body !== "star";

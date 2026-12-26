@@ -3,7 +3,7 @@ import { Draft, type Finish, UP, scaled } from "./draft";
 import type { CityLayer } from "./layers";
 
 /**
- * Town buildings from a small split grammar:
+ * Town buildings from a small split grammar (Wonka et al. 2003, Müller et al. 2006):
  *   building → four sides and a roof
  *   side     → storeys → bays → window, door, shop or blank
  *   window   → reveal, picture, sill, perhaps a surround and a balcony

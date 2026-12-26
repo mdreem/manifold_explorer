@@ -48,7 +48,7 @@ export interface DuePart {
 const FLOATS_PER_CASTER = 28;
 
 /**
- * Shadow maps of the sun for a flat world with level ground. Three layers of one depth texture:
+ * Shadow maps (Williams 1978) of the sun for a flat world with level ground. Three layers of one depth texture:
  * two hold what stands still, near and far, and stay as they are until you have moved on, and one
  * holds what moves and is drawn every frame. See wgsl/sunmap.wgsl for the map itself.
  */

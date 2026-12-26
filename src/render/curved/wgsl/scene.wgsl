@@ -159,7 +159,7 @@ fn light_past(part: i32, p: vec3f, n: vec3f) -> f32 {
   let at = on_map(shade.map, p + n * place.w);
   let uv = 0.5 + 0.5 * (at.xz - place.xy) * place.z;
   let height = 1.0 - (at.y + place.w) * shade.map.slope.z;
-  // Four looks, each of which the sampler blends from four texels: a soft edge 3 texels wide.
+  // Four looks, each of which the sampler blends from four texels (Reeves et al. 1987): a soft edge 3 texels wide.
   let texel = 1.0 / f32(textureDimensions(sun_maps).x);
   var lit = 0.0;
   for (var i = 0; i < 4; i++) {
