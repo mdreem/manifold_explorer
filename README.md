@@ -200,3 +200,9 @@ A change to a world also changes its page.
 
 `.github/workflows/deploy.yml` builds and publishes `dist/` to GitHub Pages on every push to
 `master`. One-time setup: Settings → Pages → Build and deployment → Source: **GitHub Actions**.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The people, the scenery materials and the planet maps come
+from other projects and keep their own licences: see [Sources](docs/sources.md) and the `LICENSE.md` files under
+`public/`.
