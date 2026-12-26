@@ -42,7 +42,7 @@ fn vs_ground(v: GroundIn, @builtin(instance_index) ii: u32) -> GroundOut {
   let inst = instances[ii];
   let p = frame.view * (inst.model * v.pos);
   let q = pass_info.sign * p;
-  let chi = distance_from_camera(q, frame.geom.x) + pass_info.offset;
+  let chi = distance_from_camera(q, curvature()) + pass_info.offset;
   var out: GroundOut;
   out.clip = project_seen(q, chi);
   out.p = p;
@@ -91,7 +91,7 @@ fn fs_ground(in: GroundOut) -> @location(0) vec4f {
   pl.dx = dpdx(in.chart);
   pl.dy = dpdy(in.chart);
 
-  let k = frame.geom.x;
+  let k = curvature();
   let p = to_model(in.p, k);
   let n = unit_normal(p, in.n);
   let earth = picture(pl, EARTH, 1.0);
@@ -138,7 +138,7 @@ struct TuftOut {
 @vertex
 fn vs_tuft(v: TuftIn, @builtin(instance_index) ii: u32) -> TuftOut {
   let inst = instances[ii];
-  let k = frame.geom.x;
+  let k = curvature();
   let root = frame.view * (inst.model * v.root);
   let metres = (distance_from_camera(pass_info.sign * root, k) + pass_info.offset) * frame.proj.z;
   // Every tuft shrinks away at its own distance, so the edge of the tall grass is nowhere to see.
@@ -165,7 +165,7 @@ fn fs_tuft(in: TuftOut) -> @location(0) vec4f {
   if (cover < 0.05) {
     discard;
   }
-  let p = to_model(in.p, frame.geom.x);
+  let p = to_model(in.p, curvature());
   // Lit like the ground it stands on, or the tufts would show as cards of another brightness.
   let light = surface_light(p, unit_normal(p, in.n)) + frame.light.w;
   let tint = mix(vec3f(0.7, 0.78, 0.66), vec3f(0.92, 0.88, 0.76), in.light.y);

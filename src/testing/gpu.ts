@@ -20,6 +20,9 @@ async function openDevice(): Promise<GPUDevice> {
   return adapter.requestDevice();
 }
 
+/** For what a test has to make itself. */
+export const testDevice = (): Promise<GPUDevice> => (device ??= openDevice());
+
 const pipelines = new Map<string, Promise<GPUComputePipeline>>();
 
 /** Compiles a shader once per test file. Its errors throw with their message. */
@@ -34,8 +37,8 @@ async function openPipeline(d: GPUDevice, code: string, entryPoint: string) {
 export interface Pass {
   code: string;
   entryPoint: string;
-  /** Buffers by binding in group 0. */
-  bindings: Record<number, GPUBuffer>;
+  /** What is bound in group 0, by binding. */
+  bindings: Record<number, GPUBuffer | GPUSampler | GPUTextureView>;
   workgroups: number;
 }
 
@@ -43,7 +46,7 @@ export async function createBuffer(
   content: Float32Array<ArrayBuffer> | number,
   usage: "uniform" | "storage",
 ): Promise<GPUBuffer> {
-  const d = await (device ??= openDevice());
+  const d = await testDevice();
   const size = typeof content === "number" ? content : content.byteLength;
   const kind = usage === "uniform" ? GPUBufferUsage.UNIFORM : GPUBufferUsage.STORAGE;
   const buffer = d.createBuffer({
@@ -56,7 +59,7 @@ export async function createBuffer(
 
 /** Runs the passes in order and reads `out` back. */
 export async function compute(passes: Pass[], out: GPUBuffer): Promise<Float32Array> {
-  const d = await (device ??= openDevice());
+  const d = await testDevice();
   const ready: GPUComputePipeline[] = [];
   for (const p of passes) {
     const key = `${p.entryPoint}\n${p.code}`;
@@ -73,9 +76,9 @@ export async function compute(passes: Pass[], out: GPUBuffer): Promise<Float32Ar
       0,
       d.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
-        entries: Object.entries(p.bindings).map(([binding, buffer]) => ({
+        entries: Object.entries(p.bindings).map(([binding, bound]) => ({
           binding: Number(binding),
-          resource: { buffer },
+          resource: bound instanceof GPUBuffer ? { buffer: bound } : bound,
         })),
       }),
     );
@@ -98,7 +101,7 @@ export async function compute(passes: Pass[], out: GPUBuffer): Promise<Float32Ar
 
 /** Errors the driver finds in a shader, for shaders that only a render pipeline can run. */
 export async function shaderErrors(code: string): Promise<string[]> {
-  const d = await (device ??= openDevice());
+  const d = await testDevice();
   const info = await d.createShaderModule({ code }).getCompilationInfo();
   return info.messages
     .filter((m) => m.type === "error")

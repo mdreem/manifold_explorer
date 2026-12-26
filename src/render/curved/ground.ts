@@ -81,12 +81,17 @@ export class GroundPipeline implements PassDrawer {
       device.createRenderPipeline({
         label: name,
         layout,
-        vertex: { module, entryPoint: `vs_${name}`, buffers, constants: vertex },
+        vertex: {
+          module,
+          entryPoint: `vs_${name}`,
+          buffers,
+          constants: { ...renderer.constants, ...vertex },
+        },
         fragment: {
           module,
           entryPoint: `fs_${name}`,
           targets: [{ format: gpu.format }],
-          constants: fragment,
+          constants: { ...renderer.constants, ...fragment },
         },
         primitive: { topology: "triangle-list", cullMode: "none" },
         depthStencil: { format: gpu.depthFormat, depthWriteEnabled: true, depthCompare: "less" },

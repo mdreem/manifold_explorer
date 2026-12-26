@@ -36,8 +36,9 @@ export const boxRound = (x: number, z: number, half: number, top: number): Box =
 /** Compass directions. A gap narrower than one of them (0.35 m at 230 m) still counts as open. */
 const BINS = 4096;
 const BIN = (2 * Math.PI) / BINS;
-const COS = Float64Array.from({ length: BINS }, (_, i) => Math.cos(i * BIN));
-const SIN = Float64Array.from({ length: BINS }, (_, i) => Math.sin(i * BIN));
+/** One over cosine and sine of the edges of the bins: the way to go per metre in x and in z. */
+const PER_X = Float64Array.from({ length: BINS }, (_, i) => 1 / Math.cos(i * BIN));
+const PER_Z = Float64Array.from({ length: BINS }, (_, i) => 1 / Math.sin(i * BIN));
 
 export class Horizon {
   /** For the directions from i to i + 1, the slope below which nothing is seen. */
@@ -92,14 +93,14 @@ export class Horizon {
     const up = b.top - ey;
     // Slope at which the ray in the direction of a bin's edge just clears the box. It has to clear
     // the near side of a box higher than the eye, and the far side of a lower one.
+    const [x0, x1, z0, z1] = [b.x0 - ex, b.x1 - ex, b.z0 - ez, b.z1 - ez];
     const clears = (i: number): number => {
-      const [c, s] = [COS[i % BINS], SIN[i % BINS]];
-      const [xa, xb] = [(b.x0 - ex) / c, (b.x1 - ex) / c];
-      const [za, zb] = [(b.z0 - ez) / s, (b.z1 - ez) / s];
+      const x = PER_X[i % BINS];
+      const z = PER_Z[i % BINS];
       return up > 0
-        ? up / Math.max(Math.min(xa, xb), Math.min(za, zb))
+        ? up / Math.max(x > 0 ? x0 * x : x1 * x, z > 0 ? z0 * z : z1 * z)
         : // Between two edges it may be nearer by a hair.
-          up / (Math.min(Math.max(xa, xb), Math.max(za, zb)) * (1 - 1e-5));
+          up / (Math.min(x > 0 ? x1 * x : x0 * x, z > 0 ? z1 * z : z0 * z) * (1 - 1e-5));
     };
     const first = Math.ceil(span[0] + 1e-9);
     const last = Math.floor(span[1] - 1e-9);
@@ -139,8 +140,12 @@ export function unhidden<T extends Standing>(eye: V3, things: readonly T[]): T[]
     if (horizon.hides(thing.box)) continue;
     out.push(thing);
     if (thing.solids.length === 0) continue;
-    for (const solid of thing.solids) waiting.push({ solid, far: horizon.far(solid) });
-    waiting.sort((a, b) => b.far - a.far);
+    for (const solid of thing.solids) {
+      const far = horizon.far(solid);
+      let at = waiting.length;
+      while (at > 0 && waiting[at - 1].far < far) at--;
+      waiting.splice(at, 0, { solid, far });
+    }
   }
   return out;
 }

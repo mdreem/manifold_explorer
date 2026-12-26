@@ -21,7 +21,7 @@ export const SHIFT_MIN = 1 / 24;
 export const SHIFT_MAX = 24;
 export const SHIFT_STEPS = 512;
 /** vec4s per shift: the columns for r, g, b, ir, uv and the blue of the sky. */
-export const SHIFT_COLUMNS = 6;
+export const SHIFT_ROWS = 5;
 
 /** Edges of the bands (nm), and how softly one passes into the next. */
 const EDGES = { uv: 395, blue: 490, green: 580, ir: 710 } as const;
@@ -144,13 +144,23 @@ export function shiftOf(D: number): Shift {
   };
 }
 
-/** The table for the shader: SHIFT_COLUMNS vec4s per step; the first one's w is log white. */
-export function shiftTable(): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(4 * SHIFT_COLUMNS * SHIFT_STEPS);
+/**
+ * The table for the shader, a picture with SHIFT_STEPS columns and SHIFT_ROWS rows of four numbers.
+ * The colours of the bands r, g, b, uv and the sky are the first three of each row; the last ones
+ * are log white, and the colour of the band ir. Things without a sky in them need four rows only.
+ */
+export function shiftRows(): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(4 * SHIFT_ROWS * SHIFT_STEPS);
   for (let i = 0; i < SHIFT_STEPS; i++) {
-    const s = shiftOf(shiftAt(i));
-    s.columns.forEach((c, j) => out.set(c, 4 * (i * SHIFT_COLUMNS + j)));
-    out[4 * i * SHIFT_COLUMNS + 3] = s.logWhite;
+    const { columns, logWhite } = shiftOf(shiftAt(i));
+    const [r, g, b, ir, uv, sky] = columns;
+    [
+      [...r, logWhite],
+      [...g, ir[0]],
+      [...b, ir[1]],
+      [...uv, ir[2]],
+      [...sky, 0],
+    ].forEach((texel, row) => out.set(texel, 4 * (row * SHIFT_STEPS + i)));
   }
   return out;
 }

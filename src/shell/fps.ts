@@ -26,8 +26,9 @@ export class FpsOverlay {
     el.replaceChildren(copy, this.text);
   }
 
-  tick(dt: number, extra = ""): void {
-    this.recent.add(dt);
+  /** A frame that took `dt` seconds, `cpu` of them in this page's code. */
+  tick(dt: number, cpu: number, extra = ""): void {
+    this.recent.add(dt, cpu);
     this.frames++;
     this.elapsed += dt;
     this.worst = Math.max(this.worst, dt);

@@ -1,9 +1,10 @@
 import type { Mat4 } from "../../math/mat4";
+import type { Space } from "../../math/space";
 import type { Gpu, RenderTarget } from "../../shell/case";
 import { FLOATS_PER_VERTEX, type MeshData } from "./mesh-data";
 import type { ObserverBoost } from "../../math/boost";
 import { blackbodyTable } from "../../bh/blackbody";
-import { shiftTable } from "../../relativity/spectrum";
+import { shiftSampler, shiftTexture } from "../../relativity/shift-texture";
 import { curvedShader, skyShader } from "./shaders";
 
 /** Floats per instance: model matrix (16) + colour/material (4). */
@@ -147,24 +148,34 @@ export interface SpectralLight {
  * Rasterizer for the constant-curvature spaces S³, E³ and H³ in their projective models.
  * In S³ it draws each item twice into one depth buffer: the direct pass and the antipodal pass.
  */
+export interface RendererOptions {
+  /** With the table for shifting colours by the spectral model, see `SpectralLight`. */
+  readonly spectral?: boolean;
+  /** For a world whose space never changes; its shaders are then made for that space only. */
+  readonly curvature?: Space["curvature"];
+}
+
 export class CurvedRenderer {
   private readonly pipeline: GPURenderPipeline;
   private readonly skyPipeline: GPURenderPipeline;
   private readonly blackbody: GPUBuffer;
-  private readonly shifts: GPUBuffer;
+  private readonly shifts: GPUTexture;
   private readonly frameBuffer: GPUBuffer;
   private readonly passBuffers: GPUBuffer[];
   private readonly frameBindGroups: GPUBindGroup[];
   readonly instanceLayout: GPUBindGroupLayout;
   /** Bind group 0: the frame and the image being drawn, for pipelines of a `PassDrawer`. */
   readonly frameLayout: GPUBindGroupLayout;
+  /** For every pipeline of a `PassDrawer` whose shader includes curved/scene. */
+  readonly constants: Record<string, number>;
   private readonly frameData = new Float32Array(16 + 4 * 8);
   private readonly meshes = new Set<GpuMesh>();
 
   constructor(
     private readonly gpu: Gpu,
-    { spectral = false } = {},
+    { spectral = false, curvature }: RendererOptions = {},
   ) {
+    this.constants = curvature === undefined ? {} : { CURVATURE: curvature };
     const device = gpu.device;
     const module = device.createShaderModule({ label: "curved", code: curvedShader });
     this.frameLayout = device.createBindGroupLayout({
@@ -179,8 +190,9 @@ export class CurvedRenderer {
         {
           binding: 4,
           visibility: GPUShaderStage.FRAGMENT,
-          buffer: { type: "read-only-storage" },
+          texture: {},
         },
+        { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
       ],
     });
     this.instanceLayout = device.createBindGroupLayout({
@@ -195,6 +207,7 @@ export class CurvedRenderer {
       }),
       vertex: {
         module,
+        constants: this.constants,
         entryPoint: "vs",
         buffers: [
           {
@@ -207,7 +220,12 @@ export class CurvedRenderer {
           },
         ],
       },
-      fragment: { module, entryPoint: "fs", targets: [{ format: gpu.format }] },
+      fragment: {
+        module,
+        entryPoint: "fs",
+        constants: this.constants,
+        targets: [{ format: gpu.format }],
+      },
       // No culling: in S³ the far image of an object shows its other side.
       primitive: { topology: "triangle-list", cullMode: "none" },
       depthStencil: { format: gpu.depthFormat, depthWriteEnabled: true, depthCompare: "less" },
@@ -233,12 +251,8 @@ export class CurvedRenderer {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     device.queue.writeBuffer(this.blackbody, 0, lut);
-    const shifts = spectral ? shiftTable() : new Float32Array(4);
-    this.shifts = device.createBuffer({
-      size: shifts.byteLength,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    device.queue.writeBuffer(this.shifts, 0, shifts);
+    this.shifts = shiftTexture(device, spectral);
+    const sampler = shiftSampler(device);
     this.frameBuffer = device.createBuffer({
       size: this.frameData.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -261,7 +275,8 @@ export class CurvedRenderer {
           { binding: 0, resource: { buffer: this.frameBuffer } },
           { binding: 1, resource: { buffer: pb } },
           { binding: 2, resource: { buffer: this.blackbody } },
-          { binding: 4, resource: { buffer: this.shifts } },
+          { binding: 4, resource: this.shifts.createView() },
+          { binding: 5, resource: sampler },
         ],
       }),
     );

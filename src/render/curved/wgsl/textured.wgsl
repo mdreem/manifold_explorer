@@ -51,7 +51,7 @@ fn pruned(pos: vec3f, root: vec3f, rank: f32, keep: f32) -> vec3f {
 @vertex
 fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   let thing = things[ii];
-  let k = frame.geom.x;
+  let k = curvature();
   let surface = vec4f(v.surface) / 255.0;
   let pos = pruned(v.pos, v.root, surface.w, thing.size.y);
   let laid = lay(pos * thing.size.x / frame.proj.z, normalize(v.normal.xyz), k);
@@ -73,7 +73,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
 }
 
 fn picture(in: VsOut, texel: vec3f) -> vec3f {
-  let p = to_model(in.p, frame.geom.x);
+  let p = to_model(in.p, curvature());
   let light = surface_light(p, unit_normal(p, in.n)) + frame.light.w;
   let other = beyond[in.layer];
   let sent = mix(in.sent, 1.0, other.z);

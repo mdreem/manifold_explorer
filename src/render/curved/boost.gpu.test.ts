@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { blackbodyTable } from "../../bh/blackbody";
 import { aberrate, lightBoost } from "../../math/boost";
+import { shiftSampler, shiftTexture } from "../../relativity/shift-texture";
 import { resolveIncludes } from "../../shell/wgsl/include";
-import { compute, createBuffer, hasGpu } from "../../testing/gpu";
+import { compute, createBuffer, hasGpu, testDevice } from "../../testing/gpu";
 import { curvedSnippets } from "./shaders";
 
 const DIRECTIONS = [
@@ -33,13 +34,15 @@ async function see(beta: number): Promise<Float32Array> {
   frame.set([1, 1, 1, 0], 16);
   frame.set([0, 1 / 10], 36);
   frame.set([...u, gamma, 1], 40);
+  const device = await testDevice();
   const out = await createBuffer(4 * 2 * 16, "storage");
   const bindings = {
     0: await createBuffer(frame, "uniform"),
     1: await createBuffer(Float32Array.of(1, 0, 0, 0), "uniform"),
     2: await createBuffer(blackbodyTable() as Float32Array<ArrayBuffer>, "storage"),
     3: out,
-    4: await createBuffer(new Float32Array(4), "storage"),
+    4: shiftTexture(device, false).createView(),
+    5: shiftSampler(device),
   };
   return compute([{ code: probe, entryPoint: "main", bindings, workgroups: 4 }], out);
 }

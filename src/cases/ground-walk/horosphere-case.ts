@@ -49,6 +49,7 @@ function horospherePatch(xi: Vec4, L: number, R: number, n = 64): MeshData {
  * torus (the cusp of a hyperbolic manifold): the crowd and the trees repeat.
  */
 export class HorosphereCase extends GroundWalkCase {
+  protected override readonly curvature = -1;
   readonly knobs: readonly KnobDef[] = [
     {
       kind: "select",

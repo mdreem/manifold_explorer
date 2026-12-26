@@ -1,8 +1,7 @@
 // The colours and brightness of shifted sunlight, from the table of src/relativity/spectrum.ts.
-// The shader that includes this declares `shifts: array<vec4f>`.
+// The shader that includes this declares `shifts: texture_2d<f32>` and `shifts_sampler`.
 
 const SHIFT_LOG_MIN = -SHIFT_LOG_MAX;
-const SHIFT_COLUMNS = 6u;
 const LUMINANCE = vec3f(0.2126, 0.7152, 0.0722);
 
 // Colours are painted and lit as shown on the screen; light adds up in linear units.
@@ -24,19 +23,22 @@ fn to_screen(light: vec3f) -> vec3f {
 // Light in the five bands (rgb, and infrared and ultraviolet in `beyond`), and `blue` of the
 // blue of the sky, shifted by d. `beaming` 0 leaves out the change in brightness.
 fn shifted_light(rgb: vec3f, beyond: vec2f, blue: f32, d: f32, beaming: f32) -> vec3f {
-  let at = clamp((log(d) - SHIFT_LOG_MIN) / (SHIFT_LOG_MAX - SHIFT_LOG_MIN), 0.0, 1.0) *
-    f32(SHIFT_STEPS - 1u);
-  let i = min(u32(at), SHIFT_STEPS - 2u);
-  let f = at - f32(i);
-  let a = i * SHIFT_COLUMNS;
-  let b = a + SHIFT_COLUMNS;
-  var out = mix(shifts[a].rgb, shifts[b].rgb, f) * rgb.r;
-  out += mix(shifts[a + 1u].rgb, shifts[b + 1u].rgb, f) * rgb.g;
-  out += mix(shifts[a + 2u].rgb, shifts[b + 2u].rgb, f) * rgb.b;
-  out += mix(shifts[a + 3u].rgb, shifts[b + 3u].rgb, f) * beyond.x;
-  out += mix(shifts[a + 4u].rgb, shifts[b + 4u].rgb, f) * beyond.y;
-  out += mix(shifts[a + 5u].rgb, shifts[b + 5u].rgb, f) * blue;
-  return max(out, vec3f(0.0)) * exp(beaming * mix(shifts[a].w, shifts[b].w, f));
+  let at = clamp((log(d) - SHIFT_LOG_MIN) / (SHIFT_LOG_MAX - SHIFT_LOG_MIN), 0.0, 1.0);
+  let u = (at * (SHIFT_STEPS - 1.0) + 0.5) / SHIFT_STEPS;
+  let r = shift_row(u, 0.0);
+  let g = shift_row(u, 1.0);
+  let b = shift_row(u, 2.0);
+  let uv = shift_row(u, 3.0);
+  var out = r.rgb * rgb.r + g.rgb * rgb.g + b.rgb * rgb.b;
+  out += vec3f(g.a, b.a, uv.a) * beyond.x + uv.rgb * beyond.y;
+  if (blue > 0.0) {
+    out += shift_row(u, 4.0).rgb * blue;
+  }
+  return max(out, vec3f(0.0)) * exp(beaming * r.a);
+}
+
+fn shift_row(u: f32, row: f32) -> vec4f {
+  return textureSampleLevel(shifts, shifts_sampler, vec2f(u, (row + 0.5) / SHIFT_ROWS), 0.0);
 }
 
 fn lobe(l: f32, mu: f32, s1: f32, s2: f32) -> f32 {

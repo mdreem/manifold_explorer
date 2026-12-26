@@ -29,7 +29,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   let p = frame.view * (inst.model * v.pos);
   let n = frame.view * (inst.model * v.normal);
   let q = pass_info.sign * p;
-  let chi = distance_from_camera(q, frame.geom.x) + pass_info.offset;
+  let chi = distance_from_camera(q, curvature()) + pass_info.offset;
   var out: VsOut;
   out.clip = project_seen(q, chi);
   out.p = p;
@@ -47,7 +47,7 @@ fn grid_lines(uv: vec2f) -> f32 {
 
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
-  let p = to_model(in.p, frame.geom.x);
+  let p = to_model(in.p, curvature());
   let n = unit_normal(p, in.n);
   let material = in.color.a;
   var rgb = in.color.rgb;
