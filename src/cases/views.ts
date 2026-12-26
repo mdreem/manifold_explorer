@@ -159,6 +159,27 @@ export const views: readonly StartView[] = [
   },
   {
     caseId: "black-hole",
+    title: "A jet from far away",
+    blurb:
+      "3,000 M out, with a long exposure for the faint jets. Knots in the jet that comes towards you look longer and faster than those in the other one.",
+    params: {
+      spin: "0.94",
+      jets: "1",
+      discKind: "thick",
+      flowGain: "0.8",
+      jetGain: "0.2",
+      jetReach: "100000",
+      jetExposure: "3.7",
+      jetKnotEvery: "600",
+      jetKnotLength: "150",
+      timeScale: "100",
+      fov: "60",
+      at: "p1_0_2598.08_0_1500_-0.999667_0.000577543_0_0.000333445_-0.453154_0.422618_0.784886_-0.211309_-0.906308_0.365998_0.866025_0_0.5_0",
+    },
+    thumb: "view-jet-far",
+  },
+  {
+    caseId: "black-hole",
     title: "Just above the horizon",
     blurb: "Hovering at r = 2.3 M and looking up: the whole sky shrinks to a bright porthole.",
     params: {

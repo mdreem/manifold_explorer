@@ -158,6 +158,17 @@ almost keeps up with its own light, so it seems faster than light (_superluminal
 goes away seems slow and short. In the shader the time along a ray would need tiny steps, as it grows with the square of the
 distance. But most of it has an exact form, and only the smooth rest is added up.
 
+**From far away.** The view "A jet from far away" is 3,000 M out. M87's jet keeps this shape from about 10 M to 400,000 M
+([Nakamura et al. 2018](sources.md#nakamura2018)), and [Zhang et al. 2026](sources.md#zhang2026) draw a steady jet with the
+same wall out to 100,000 M. The menu "Jets shine out to" goes that far. Two things differ from close by:
+
+- **Brightness.** 1,000 M out the jet is very roughly 100,000 times fainter than at its foot. Papers draw it on a
+  logarithmic scale. Here "Longer exposure" multiplies the jets' light by a power of ten, as a long exposure does, and the
+  foot burns out. Only the jets are brightened, not the stars or the disc.
+- **Narrowness.** A jet that widens as R ∝ z^0.6 looks ever thinner from the hole: at 100,000 M its half-angle is about 1°. So rays take
+  smaller steps the closer they are to the axis, down to the jet's own width. A ray may also follow the wall for a
+  long way while the light changes. So each piece takes the light at the middle of its sech² sum, not at its nearest point.
+
 ### The stars
 
 A star is a point, so its image stays a dot however much gravity stretches the sky around it. It only gets
@@ -220,12 +231,13 @@ measurement. The difference between the two is still a fair impression of what g
 | Harder spectrum than a black body           | Left out          | Hot discs look 1.5 to 1.9 times hotter than they are (same paper).                                                                                                                                                                           |
 | Jets: field and rate of turning             | **Approximation** | Within about 10 % of the full solution of a field without weight ([Tchekhovskoy et al. 2008](sources.md#tchekhovskoy2008)).                                                                                                                  |
 | Jets: speed                                 | **Approximation** | The ceiling is an estimate. With it the speed at 100 M is that of simulated jets, about 2.3 at a spin of 0.9 ([Nakamura et al. 2018](sources.md#nakamura2018)).                                                                              |
-| Jets: brightness along the wall             | **Estimate**      | Electrons ∝ b² ([Broderick and Loeb 2009](sources.md#broderick2009)), times r^1.2, fitted so that the light falls as slowly as in M87. It fades out at 150 M.                                                                                |
+| Jets: brightness along the wall             | **Estimate**      | Electrons ∝ b² ([Broderick and Loeb 2009](sources.md#broderick2009)), times r^1.2, fitted so that the light falls as slowly as in M87. It fades out at 150 M, or further out if chosen. Beyond that range the same law is assumed to go on.  |
 | Jets: how knots move and stretch            | **Exact**         | For the plasma of this model, with the light's travel time. Numerically to within 3 % of white.                                                                                                                                              |
 | Jets: brightness and width of knots         | **Estimate**      | 20 times the jet's at the start and 0.13 of its radius, as in a model of M87 about 1,000 M out ([Li and Pu 2025](sources.md#li2025)). That the width is the same share nearer the hole is assumed.                                           |
 | Jets: how often knots come, where, how long | **Choice**        | Every 60 M on average, at random angles, 8 M long, lit from 1.1 to 2 stagnation radii on. What sets this is unknown. The paper's knots are 100 to 600 M long and shine for up to about 200 M of time, so here they don't fade by themselves. |
 | Jets: brightness against the spin           | **Estimate**      | A fixed share of the jet's power, which grows about as the square of the horizon's rate ([Tchekhovskoy et al. 2010](sources.md#tchekhovskoy2010)).                                                                                           |
 | Jets next to a thin disc                    | **Choice**        | Thin discs mostly come without strong jets ([Jacquemin-Ide et al. 2026](sources.md#jacquemin2026)).                                                                                                                                          |
+| Jets: longer exposure                       | **Choice**        | Free, for the jets alone. In the view from far away 10^3.7.                                                                                                                                                                                  |
 | Brightness of jets against either disc      | **Choice**        | Free.                                                                                                                                                                                                                                        |
 | Jets and thick flow inside the horizon      | Left out          | They end at the horizon. The gas falling from a thin disc is drawn on down to 1 M.                                                                                                                                                           |
 | Stars                                       | **Choice**        | Random, not a catalogue. Their brightening is capped at 20 times.                                                                                                                                                                            |
@@ -250,7 +262,7 @@ measurement. The difference between the two is still a fair impression of what g
 - The jets' light in the shader agrees with a brute-force sum over tiny steps on the CPU, without the
   table and the constants of motion: at worst 1.5 % of white from outside, and 3 % with the general
   tracer (`src/cases/black-hole/jets.gpu.test.ts`). Knots too, against their
-  exact places and times: at worst 3 % of white, and 6 % for single rays of the general tracer. Without light bending there is
+  exact places and times, also from 3,000 M and 30,000 M: at worst 3 % of white, and 6 % for single rays of the general tracer. Without light bending there is
   no such comparison, only a check that the picture is nearly the same from 60 M.
 - Knots follow the plasma's velocity (`src/bh/knots.test.ts`).
 - The falling gas has a velocity of length −1, keeps its two constants, and obeys the equations of motion
@@ -269,7 +281,7 @@ measurement. The difference between the two is still a fair impression of what g
 ## Sources
 
 [Visser 2007](sources.md#visser2007) (metric), [Carter 1968](sources.md#carter1968) and
-[Mino 2003](sources.md#mino2003) (separation), [Gelles et al. 2025](sources.md#gelles2025) (jets),
+[Mino 2003](sources.md#mino2003) (separation), [Gelles et al. 2025](sources.md#gelles2025) (jets), [Zhang et al. 2026](sources.md#zhang2026) (jets far out),
 [Li and Pu 2025](sources.md#li2025) and [Tsunetoe et al. 2025](sources.md#tsunetoe2025) (knots), [Bardeen, Press and Teukolsky 1972](sources.md#bardeen1972)
 (orbits), [Page and Thorne 1974](sources.md#page1974) (disc), [Li et al. 2005](sources.md#li2005) (limb
 darkening), [Agol and Krolik 2000](sources.md#agol2000), [Mummery and Balbus 2023](sources.md#mummery2023) and

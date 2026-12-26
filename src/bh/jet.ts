@@ -25,8 +25,12 @@ export const JET_P = 0.75;
 export const JET_ALPHA = 0.7;
 /** Extra brightening ∝ r^q, fitted: with it the light per length falls as z^−1.8, as in M87. */
 const REHEATING = 1.2;
-/** The jet's light fades out at this radius (M), where a scene of this size ends. */
-const FADE = 150;
+/**
+ * The jet's light fades out at this radius (M). Near the hole that is where the scene ends. M87's jet
+ * keeps this shape out to about 4·10⁵ M (Nakamura et al. 2018, arXiv:1810.09963), and Zhang et al. 2026
+ * (arXiv:2607.01820) draw a steady jet of this kind out to 10⁵ M.
+ */
+export const JET_REACH = 150;
 
 /** Metric functions in Boyer–Lindquist coordinates. */
 interface Frame {
@@ -200,32 +204,41 @@ export function wallNorm2(a: number, r: number, u: Vec4, v: Vec4 = u): number {
  * with electrons n ∝ b² (Broderick & Loeb 2009), times the fitted r^q and a fade-out. Scaled so that
  * at 10 M it is the jet's power, relative to that of a hole with spin 0.94.
  */
-export function wallEmission(a: number, plasma: (r: number) => WallPlasma): (r: number) => number {
+export function wallEmission(
+  a: number,
+  plasma: (r: number) => WallPlasma,
+  reach = JET_REACH,
+): (r: number) => number {
   const raw = (r: number) =>
     Math.pow(wallNorm2(a, r, plasma(r).b), (3 + JET_ALPHA) / 2) * Math.pow(r / 10, REHEATING);
   const scale = jetPower(a) / jetPower(0.94) / raw(10);
-  return (r) => scale * raw(r) * Math.exp(-((r / FADE) ** 2));
+  return (r) => scale * raw(r) * Math.exp(-((r / reach) ** 2));
 }
 
 /** Rows of `jetTable`, and the radii (M) it covers besides the horizon. */
-export const JET_ROWS = 256;
-const TABLE_END = 3 * FADE;
+export const JET_ROWS = 1024;
+/** The table's end, against the radius where the light fades. */
+const TABLE_END = 3;
 
 /** Where the table's rows lie: ln r of the first, and rows per unit of ln r. */
-export function jetGrid(a: number): [number, number] {
+export function jetGrid(a: number, reach = JET_REACH): [number, number] {
   const first = Math.log(horizon(a) * 1.005);
-  return [first, (JET_ROWS - 1) / (Math.log(TABLE_END) - first)];
+  return [first, (JET_ROWS - 1) / (Math.log(TABLE_END * reach) - first)];
 }
 
 /**
  * The wall's plasma for the shader (`JetRow` in wgsl/kerr.wgsl), evenly in ln r. The t and φ parts of
  * u and of the unit vector along b grow as 1/Δ at the horizon, so they are stored times Δ.
  */
-export function jetTable(a: number, gammaMax: number): Float32Array<ArrayBuffer> {
+export function jetTable(
+  a: number,
+  gammaMax: number,
+  reach = JET_REACH,
+): Float32Array<ArrayBuffer> {
   const out = new Float32Array(JET_ROWS * 12);
-  const [first, density] = jetGrid(a);
+  const [first, density] = jetGrid(a, reach);
   const plasma = wallPlasma(a, gammaMax);
-  const light = wallEmission(a, plasma);
+  const light = wallEmission(a, plasma, reach);
   const radii = Array.from({ length: JET_ROWS }, (_, i) => Math.exp(first + i / density));
   const path = wallPath(stagnationRadius(a), plasma, radii);
   radii.forEach((r, i) => {

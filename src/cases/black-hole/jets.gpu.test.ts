@@ -8,7 +8,7 @@ import {
   wallPlasma,
 } from "../../bh/jet";
 import { type State, field, horizon, rk4 } from "../../bh/kerr";
-import { KNOT_COUNT, KNOT_WIDTH, knots, wallPath } from "../../bh/knots";
+import { KNOT_COUNT, KNOT_WIDTH, type PathPoint, knots, wallPath } from "../../bh/knots";
 import { IDLE_INPUT } from "../../shell/case-host";
 import { hasGpu } from "../../testing/gpu";
 import { cameraRays, generalTracer, onGpu, probeShader, simAt } from "./gpu-probe";
@@ -39,14 +39,18 @@ const jetLight = async (sim: BhSim, code: string) =>
 function knotsByHand(sim: BhSim): (s: State) => number {
   const { spin: a, jetKnots, jetKnotEvery: every, jetKnotLength, jetGamma } = sim.k;
   if (jetKnots <= 1) return () => 1;
-  const rows = Array.from({ length: 4000 }, (_, i) => Math.exp((i / 3999) * Math.log(500)));
+  const far = Math.log(3.5 * Number(sim.k.jetReach));
+  const rows = Array.from({ length: 4000 }, (_, i) => Math.exp((i / 3999) * far));
   const path = wallPath(stagnationRadius(a), wallPlasma(a, jetGamma), rows);
   const list = knots();
   const d = Math.sqrt(1 - a * a);
   return ([t, x, y, z]) => {
     const { r } = field(a, x, y, z);
-    const at = path[Math.round((Math.log(r) / Math.log(500)) * 3999)];
-    if (!at?.lit) return 1;
+    const row = (Math.log(r) / far) * 3999;
+    const [low, high] = [path[Math.floor(row)], path[Math.floor(row) + 1]];
+    if (!low?.lit || !high) return 1;
+    const between = (key: keyof PathPoint) => low[key] + (row % 1) * (high[key] - low[key]);
+    const at = { time: between("time"), angle: between("angle"), lit: between("lit") };
     // To Boyer–Lindquist: dt and dφ differ by 2r/Δ and a/Δ times dr.
     const [p, q] = [1 + d, 1 - d];
     const time = t - (p * Math.log(r - p) - q * Math.log(r - q)) / d;
@@ -70,22 +74,25 @@ function knotsByHand(sim: BhSim): (s: State) => number {
 function byHand(sim: BhSim): number[] {
   const a = sim.k.spin;
   const plasma = wallPlasma(a, sim.k.jetGamma);
-  const light = wallEmission(a, plasma);
+  const reach = Number(sim.k.jetReach);
+  const light = wallEmission(a, plasma, reach);
   const rp = horizon(a);
   const knotted = knotsByHand(sim);
   const [inner, outer] = discRadii(sim.k);
   return cameraRays(sim).map((ray) => {
     let s = ray;
     let sum = 0;
-    for (let step = 0; step < 6000; step++) {
+    for (let step = 0; step < 60000; step++) {
       const [, x, y, z, pt, px, py, pz] = s;
       const { r, l } = field(a, x, y, z);
-      if (r < rp * 1.01 || r > 440) break;
+      if (r < rp * 1.01 || r > 2.9 * reach) break;
       const cos = z / r;
       const sin2 = (x * x + y * y) / (r * r + a * a);
       const offset = Math.sqrt(Math.pow(r / rp, JET_P) * (sin2 / (1 + Math.abs(cos)))) - 1;
-      // Finer where the ray is near the wall.
-      const h = r * Math.min(0.02, 0.004 + 0.05 * Math.abs(offset)) * Math.min(1, r - rp + 0.1);
+      // Finer where the ray is near the wall, and where the jet is narrow.
+      const fine =
+        Math.min(0.02, 0.004 + 0.05 * Math.abs(offset)) * Math.min(1, 3 * Math.sqrt(sin2) + 0.05);
+      const h = (reach > 150 ? 0.3 : 1) * r * fine * Math.min(1, r - rp + 0.1);
       if (Math.abs(offset) < 8 * WIDTH && r > rp * 1.005) {
         const delta = r * r - 2 * r + a * a;
         const lz = x * py - y * px;
@@ -120,6 +127,15 @@ const metricLength = (a: number, r: number, b: readonly number[]) =>
 
 const general = generalTracer(probe);
 
+/** The view of the whole jet, with knots as long as in Li & Pu 2025. */
+const FAR = {
+  jetReach: "10000",
+  jetKnotEvery: 400,
+  jetKnotLength: 200,
+  fov: 20,
+} as const;
+const FARTHER = { ...FAR, jetReach: "100000", jetKnotEvery: 600, jetKnotLength: 600 } as const;
+
 describe.runIf(hasGpu)("black hole: the jets in the shader", () => {
   for (const [name, r, degrees, spin, code, worst] of [
     ["from the side", 60, 82, 0.94, probe, 0.015],
@@ -144,13 +160,21 @@ describe.runIf(hasGpu)("black hole: the jets in the shader", () => {
     ["with a jet that comes at you", 100, 25, 0.94, probe, {}],
     ["from inside the jet", 40, 12, 0.94, probe, {}],
     ["with a slower spin", 40, 70, 0.5, probe, {}],
+    ["from very far away", 3000, 60, 0.94, probe, FAR],
+    ["from very far away, near the axis", 3000, 15, 0.94, probe, FAR],
+    ["from ten times as far", 30000, 45, 0.94, probe, FARTHER],
     ["with the general tracer", 15, 60, 0.94, general, {}],
   ] as const)
     it(`carry knots as in a brute-force trace, ${name}`, async () => {
       const sim = knotsAt(r, (degrees * Math.PI) / 180, spin, more);
-      const [shader, exact] = [await jetLight(sim, code), byHand(sim)];
+      // As long an exposure as the view needs, so that the difference is one that would be seen.
+      const longer = r > 1000 ? (r / 300) ** 3 : 1;
+      const [shader, exact] = [await jetLight(sim, code), byHand(sim)].map((light) =>
+        Array.from(light, (x) => x * longer),
+      );
+      expect(Math.max(...exact)).toBeGreaterThan(r === 200 ? 0.05 : 0.3);
       sim.k = { ...sim.k, jetKnots: 1 };
-      const plain = byHand(sim);
+      const plain = byHand(sim).map((x) => x * longer);
       const off = exact.map((x, i) => Math.abs(shown(x) - shown(shader[i])));
       expect(Math.max(...exact.map((x, i) => x / (plain[i] || 1)))).toBeGreaterThan(3);
       expect(mean(off)).toBeLessThan(0.002);

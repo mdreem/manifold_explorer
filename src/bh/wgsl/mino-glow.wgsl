@@ -13,7 +13,7 @@ struct MinoStep {
 };
 
 fn step_rho(j: ptr<function, MinoStep>, t: f32) -> f32 {
-  return max(herm((*j).s.rho.x, (*j).s.rho.y, (*j).sn.rho.x, (*j).sn.rho.y, (*j).h, t), 1e-4);
+  return max(herm((*j).s.rho.x, (*j).s.rho.y, (*j).sn.rho.x, (*j).sn.rho.y, (*j).h, t), 1e-6);
 }
 
 fn step_m(j: ptr<function, MinoStep>, t: f32) -> vec3f {

@@ -47,7 +47,7 @@ fn time_scale(c: MinoC) -> f32 {
 }
 
 fn far_time(c: MinoC, rho: vec2f) -> f32 {
-  let q = -rho.y / (max(rho.x, 1e-4) * c.E);
+  let q = -rho.y / (max(rho.x, 1e-6) * c.E);
   let x = abs(q) / time_scale(c);
   return q + 2.0 * sign(q) * log(x + sqrt(x * x + 1.0));
 }
@@ -55,7 +55,7 @@ fn far_time(c: MinoC, rho: vec2f) -> f32 {
 // dt_BL/dλ less the derivative of far_time, at ρ (and ρ′) and u = cos θ.
 fn slow_time_rate(c: MinoC, rho: vec2f, u: f32) -> f32 {
   let a = c.a;
-  let p = max(rho.x, 1e-4);
+  let p = max(rho.x, 1e-6);
   let p2 = p * p;
   let D = 1.0 - 2.0 * p + a * a * p2;
   let g = c.E * a * a - a * c.L;

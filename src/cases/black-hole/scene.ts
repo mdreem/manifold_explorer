@@ -1,5 +1,5 @@
 import { blackbodyRgb, powerLawRgb } from "../../bh/blackbody";
-import { JET_ALPHA, JET_ROWS, jetGrid } from "../../bh/jet";
+import { JET_ALPHA, JET_REACH, JET_ROWS, jetGrid } from "../../bh/jet";
 import { FLOW_ROWS, type Flow, flowGrid } from "../../bh/flow";
 import { horizon, isco } from "../../bh/kerr";
 import { KNOT_COUNT, KNOT_WIDTH } from "../../bh/knots";
@@ -102,12 +102,15 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
   const { energy, spin } = iscoConstants(a);
   d.set([isco(a), energy, spin], 60);
   d.set([k.flowGain, ...flowGrid(a), FLOW_ROWS], 64);
+  // Glowing gas is followed out to where it has faded.
+  const reach = jetsOn(k) ? Number(k.jetReach) : JET_REACH;
+  d[58] = 2.25 / reach;
   if (!jetsOn(k)) return;
   const eta = k.jetElectrons === "along" ? ALONG_FIELD : 1;
-  const gain = k.jetGain * anisotropyScale(eta);
+  const gain = k.jetGain * 10 ** k.jetExposure * anisotropyScale(eta);
   d.set([...powerLawRgb(JET_ALPHA).map((c) => c * gain), JET_ROWS], 48);
   d.set([JET_WIDTH, JET_ALPHA, eta], 52);
-  d.set(jetGrid(a), 56);
+  d.set(jetGrid(a, reach), 56);
   // The clock starts again with the pattern, so that it stays small.
   d[23] = sim.time % (KNOT_COUNT * k.jetKnotEvery);
   d.set([k.jetKnots - 1, k.jetKnotEvery, k.jetKnotLength / 2, KNOT_WIDTH], 68);
