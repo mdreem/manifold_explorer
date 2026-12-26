@@ -134,7 +134,9 @@ export function turningRadius(m: Mino, r: number): number {
 
 /**
  * One RK4 step, then back onto the constraints, keeping signs: m on the unit sphere, m' tangent
- * with |m'|² = Q + L² + a²E²u², and dρ/dλ on the radial potential. The constants stay exact.
+ * with |m'|² = Q + L² + a²E²u², and (ρ, ρ') moved the shortest way back to ρ'² = R (a Newton step
+ * along the gradient, ρ' counted in units of ω = √(Q + L² + a²E²)). Setting ρ' = √R alone would
+ * fail near turning points, where the root makes a tiny error of ρ a large one of ρ'.
  */
 export function minoStep(m: Mino, s: number[], h: number): number[] {
   const k1 = minoDeriv(m, s);
@@ -158,7 +160,13 @@ export function minoStep(m: Mino, s: number[], h: number): number[] {
   const want = Math.sqrt(Math.max(m.Q + m.L * m.L + m.a * m.a * m.E * m.E * n[4] * n[4], 0));
   const has = Math.hypot(n[5], n[6], n[7]);
   if (has > 0) for (let i = 5; i < 8; i++) n[i] *= want / has;
-  n[1] = Math.sign(n[1]) * Math.sqrt(Math.max(radialPotential(m, n[0]), 0));
+  const w2 = Math.max(m.Q + m.L * m.L + m.a * m.a * m.E * m.E, 1e-12);
+  const force = minoDeriv(m, n)[1];
+  const off = n[1] * n[1] - radialPotential(m, n[0]);
+  const size = Math.max((force * force) / w2 + n[1] * n[1], 1e-20);
+  const g = Math.max(-1, Math.min(1, (0.5 * off) / size));
+  n[0] += (g * force) / w2;
+  n[1] -= g * n[1];
   return n;
 }
 

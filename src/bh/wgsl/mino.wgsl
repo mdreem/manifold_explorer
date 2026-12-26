@@ -33,6 +33,24 @@ struct MinoS {
   psi: f32,   // φ − φ_L
 };
 
+// d²ρ/dλ², half the slope of radial_pot.
+fn radial_force(c: MinoC, p: f32) -> f32 {
+  let g = c.E * c.a * c.a - c.a * c.L;
+  let p2 = p * p;
+  return 2.0 * p * g * (c.E + g * p2) - c.K * p * (1.0 - 3.0 * p + 2.0 * c.a * c.a * p2);
+}
+
+// (ρ, ρ′) after a step, moved the shortest way back to ρ′² = radial_pot(ρ), with ρ in units of ρ′/ω.
+// Setting ρ′ to the root alone fails where a ray turns round: there ρ′ is near 0, and the root makes
+// a tiny error of ρ a large one of ρ′, which showed as arcs in the sky.
+fn on_radial(c: MinoC, rho: vec2f) -> vec2f {
+  let force = radial_force(c, rho.x);
+  let w2 = max(c.w0 + c.ae2, 1e-12);
+  let off = rho.y * rho.y - radial_pot(c, rho.x);
+  let g = clamp(0.5 * off / max(force * force / w2 + rho.y * rho.y, 1e-20), -1.0, 1.0);
+  return rho + g * vec2f(force / w2, -rho.y);
+}
+
 fn mino_deriv(c: MinoC, s: MinoS) -> MinoS {
   let a = c.a;
   let p = s.rho.x;
@@ -42,8 +60,7 @@ fn mino_deriv(c: MinoC, s: MinoS) -> MinoS {
   let u = s.m.z;
   let w = c.w0 + 2.0 * c.ae2 * u * u;
   var o: MinoS;
-  o.rho = vec2f(s.rho.y,
-    2.0 * p * (c.E * a * a - a * c.L) * P - c.K * p * (1.0 - 3.0 * p + 2.0 * a * a * p2));
+  o.rho = vec2f(s.rho.y, radial_force(c, p));
   o.m = s.v;
   o.v = vec3f(0.0, 0.0, c.ae2 * u) - w * s.m;
   o.psi = a * P / D - a * c.E;
@@ -215,7 +232,7 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
     sn.m = sn.m / sqrt(dot(sn.m, sn.m));
     let vt = sn.v - dot(sn.m, sn.v) * sn.m;
     sn.v = vt * (sqrt(max(c.w0 + c.ae2 * sn.m.z * sn.m.z, 0.0)) / max(length(vt), 1e-12));
-    sn.rho.y = sign(sn.rho.y) * sqrt(max(radial_pot(c, sn.rho.x), 0.0));
+    sn.rho = on_radial(c, sn.rho);
     let dn = mino_deriv(c, sn);
     var hit = 2.0;
     if (sn.rho.x <= 0.0) {

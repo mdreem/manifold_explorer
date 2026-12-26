@@ -284,6 +284,9 @@ measurement. The difference between the two is still a fair impression of what g
   0.5, 0.9 and 0.998 (same file).
 - The Mino tracer was compared with fine steps of the general equations: at worst about 0.4 mrad off at
   the shader's step size ([PR 69](https://github.com/mdreem/manifold_explorer/pull/69)).
+- After each step the Mino tracer moves distance and speed the shortest way back to the values that the constants allow. Correcting
+  the speed alone blew up tiny errors where a ray turns round, which showed as arcs in the starry sky. Over a fan of rays that turn at
+  all distances, the shader's long steps now differ from fine ones by less than 0.2 mrad, a third of a pixel; before it was 2 mrad.
 - The two fast tracers find the angle for limb darkening by different formulas, and give the same picture
   near zero spin. The general tracer was not compared
   ([PR 94](https://github.com/mdreem/manifold_explorer/pull/94)).

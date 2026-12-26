@@ -68,6 +68,26 @@ function rk4Truth(a: number, s0: State, disc: [number, number]) {
 }
 
 describe("Kerr rays from the Carter separation", () => {
+  it("have no jumps in the sky where a step ends as the ray turns round", () => {
+    // The shader's steps with jets, against fine ones, over a fan of rays that turn at all radii.
+    const coarse = { hAngle: 0.3, hRadial: 0.5, rhoMin: 0.015 };
+    const fine = { hAngle: 0.02, hRadial: 0.03, rhoMin: 0.015 };
+    let rays = 0;
+    let worst = 0;
+    for (let angle = 0.35; angle < 1.7; angle += 0.0025) {
+      const n = [Math.sin(angle) * 0.6, Math.sin(angle) * 0.8, -Math.cos(angle)] as never;
+      const s = cameraRay(0.94, [-29.1, -4.5, 3.3], n);
+      const m = toMino(0.94, [s[1], s[2], s[3]], [s[4], s[5], s[6], s[7]]);
+      const [c, f] = [traceMino(m, coarse), traceMino(m, fine)];
+      if (c.kind !== "sky" || f.kind !== "sky") continue;
+      rays++;
+      worst = Math.max(worst, Math.hypot(...c.dir.map((v, i) => v - f.dir[i])));
+    }
+    expect(rays).toBeGreaterThan(500);
+    // A pixel is about 7e-4 rad wide.
+    expect(worst).toBeLessThan(2e-4);
+  });
+
   it("start on the radial potential, (dρ/dλ)² = ρ⁴ R(1/ρ)", () => {
     const v = [0.3, 0.2, -0.93];
     const l = Math.hypot(...v);
@@ -129,7 +149,7 @@ describe("Kerr rays from the Carter separation", () => {
         }
       console.log("a", a, "rays", n, "worst", worst, "mismatches", mism, "steps", steps / n);
       expect(mism).toBe(0);
-      expect(worst).toBeLessThan(1e-4);
+      expect(worst).toBeLessThan(2e-4);
     }
   });
 

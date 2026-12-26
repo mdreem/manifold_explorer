@@ -34,6 +34,8 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   known without following it.
 - **Carter's constant.** The third such number near a spinning hole. No visible symmetry explains it.
 - **Mino time.** A clock for which distance and height angle of a path no longer influence each other.
+- **Projection onto a constraint.** After a step of a numerical solution, moving it back to where conserved numbers have their
+  right values. Along the shortest way this is harmless. Along any other it can blow errors up. → _Black hole_
 - **ISCO.** The innermost circular orbit that is stable. A thin disc ends there, and its gas falls in. → _Black hole_
 - **Plunging region.** Between ISCO and horizon. Gas falls there with the energy and angular momentum it had at the ISCO.
 - **Inner shadow.** The dark middle that is left when gas glows down to the horizon: the picture of the horizon, smaller than the shadow.
