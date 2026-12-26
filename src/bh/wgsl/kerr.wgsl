@@ -16,7 +16,7 @@ struct Params {
   e1: vec4f,     // right
   e2: vec4f,     // up
   e3: vec4f,     // back
-  proj: vec4f,   // fx, fy, pixel angle (rad), time
+  proj: vec4f,   // fx, fy, pixel angle (rad), clock of the knots
   disc: vec4f,   // r_in, r_out, disc (0 none, 1 even, 2 limb-darkened), T(r) table count
   body: vec4f,   // horizon r+, surface radius (0: black hole), surface T (K), exposure
   steps: vec4f,  // max steps, step scale, escape radius, sky (0 stars, 1 grid)
@@ -28,6 +28,9 @@ struct Params {
   jet_grid: vec4f, // table: ln r of the first row, rows per ln r
   plunge: vec4f, // the ISCO's radius, energy and angular momentum: the gas inside it keeps those
   flow: vec4f,   // the thick flow: brightness (0: none); then as jet_grid; rows in the table
+  // Knots in the jets: what they add, as a multiple of the brightness (0: none), time between two,
+  // half their length in time, half their width round the jet (rad).
+  knots: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -63,7 +66,9 @@ override GLOWING: bool = JETS || FLOW;
 struct JetRow {
   u: vec4f, // velocity (t, r, θ, φ), Boyer–Lindquist, with the t and φ parts times Δ
   b: vec4f, // unit vector along the magnetic field in the plasma's frame, likewise
-  light: vec4f, // light per length, seen across the field
+  // Light per length, seen across the field. For the knots (src/bh/knots.ts): time and angle that the
+  // plasma has taken to here, and how far knots are lit.
+  light: vec4f,
 };
 @group(0) @binding(3) var<storage, read> jet_wall: array<JetRow>;
 // The thick flow, evenly in ln r (flowTable in src/bh/flow.ts).
@@ -75,6 +80,8 @@ struct FlowRow {
 @group(0) @binding(4) var<storage, read> flow_gas: array<FlowRow>;
 // Linear sRGB of synchrotron light from hot electrons, evenly in ln of its critical frequency.
 @group(0) @binding(5) var<storage, read> synchrotron: array<vec4f>;
+// The knots, repeating: how early or late (in times between two) and the angle, upper and lower jet.
+@group(0) @binding(6) var<storage, read> knot_list: array<vec4f>;
 const HUE_LO: f32 = 27.6310211; // ln 10¹²
 const HUE_HI: f32 = 41.4465317; // ln 10¹⁸
 
@@ -84,6 +91,7 @@ const HUE_HI: f32 = 41.4465317; // ln 10¹⁸
 #include "bh/ends"
 #include "bh/disc"
 #include "bh/jets"
+#include "bh/knots"
 #include "bh/flow"
 #include "bh/schwarzschild"
 #include "bh/mino"
@@ -123,8 +131,13 @@ fn glow_piece(q0: JetPoint, q1: JetPoint, span: f32, kt: f32, kphi: f32) {
 
 // The light of jets and flow on a short step of the general tracer, h long in the affine parameter.
 fn general_glow(x: vec3f, p: vec4f, xn: vec3f, pn: vec4f, h: f32, a: f32) {
-  let q0 = jet_point(x, p, a);
-  let q1 = jet_point(xn, pn, a);
+  var q0 = jet_point(x, p, a);
+  var q1 = jet_point(xn, pn, a);
+  if (P.knots.x > 0.0) {
+    q0.t = ray_time - ks_ahead(1.0 / q0.rho, a);
+    ray_time += 0.5 * h * (upper_t(x, p, a) + upper_t(xn, pn, a));
+    q1.t = ray_time - ks_ahead(1.0 / q1.rho, a);
+  }
   let r = 0.5 / q0.rho + 0.5 / q1.rho;
   glow_piece(q0, q1, h / (r * r + a * a * q0.c * q1.c), p.x, x.x * p.z - x.y * p.y);
 }

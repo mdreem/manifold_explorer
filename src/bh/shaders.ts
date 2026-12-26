@@ -5,6 +5,7 @@ import ends from "./wgsl/ends.wgsl?raw";
 import flow from "./wgsl/flow.wgsl?raw";
 import jets from "./wgsl/jets.wgsl?raw";
 import kerr from "./wgsl/kerr.wgsl?raw";
+import knots from "./wgsl/knots.wgsl?raw";
 import minoGlow from "./wgsl/mino-glow.wgsl?raw";
 import mino from "./wgsl/mino.wgsl?raw";
 import schwarzschild from "./wgsl/schwarzschild.wgsl?raw";
@@ -18,6 +19,7 @@ export const kerrShader = resolveIncludes(kerr, {
   "bh/ends": ends,
   "bh/flow": flow,
   "bh/jets": jets,
+  "bh/knots": knots,
   "bh/mino": mino,
   "bh/mino-glow": minoGlow,
   "bh/schwarzschild": schwarzschild,

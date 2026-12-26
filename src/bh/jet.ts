@@ -17,6 +17,7 @@
  * observers ("ZAMO"), where E = −v_rot × B with v_rot = (Ω_F − ω) √g_φφ / α along φ.
  */
 import { horizon } from "./kerr";
+import { wallPath } from "./knots";
 
 /** Exponent p of the field's shape. */
 export const JET_P = 0.75;
@@ -225,14 +226,15 @@ export function jetTable(a: number, gammaMax: number): Float32Array<ArrayBuffer>
   const [first, density] = jetGrid(a);
   const plasma = wallPlasma(a, gammaMax);
   const light = wallEmission(a, plasma);
-  for (let i = 0; i < JET_ROWS; i++) {
-    const r = Math.exp(first + i / density);
+  const radii = Array.from({ length: JET_ROWS }, (_, i) => Math.exp(first + i / density));
+  const path = wallPath(stagnationRadius(a), plasma, radii);
+  radii.forEach((r, i) => {
     const { u, b } = plasma(r);
     const delta = r * r - 2 * r + a * a;
     const size = Math.sqrt(wallNorm2(a, r, b));
     out.set([u[0] * delta, u[1], u[2], u[3] * delta], 12 * i);
     out.set([(b[0] * delta) / size, b[1] / size, b[2] / size, (b[3] * delta) / size], 12 * i + 4);
-    out[12 * i + 8] = light(r);
-  }
+    out.set([light(r), path[i].time, path[i].angle, path[i].lit], 12 * i + 8);
+  });
   return out;
 }

@@ -1,6 +1,7 @@
 import { blackbodyTable } from "../../bh/blackbody";
 import { FLOW_ROWS, HUES, flowTable, synchrotronTable } from "../../bh/flow";
 import { JET_ROWS, jetTable } from "../../bh/jet";
+import { KNOT_COUNT, knotTable } from "../../bh/knots";
 import { kerrShader } from "../../bh/shaders";
 import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
 import type { View } from "../../shell/split-world";
@@ -39,6 +40,7 @@ interface Stage {
   readonly wall: GPUBuffer;
   readonly gas: GPUBuffer;
   readonly hues: GPUBuffer;
+  readonly knots: GPUBuffer;
 }
 
 /** The knobs that the disc's temperatures depend on. */
@@ -71,8 +73,10 @@ export class BhView implements View<BhSim> {
     const wall = buffer(JET_ROWS * 48, GPUBufferUsage.STORAGE);
     const gas = buffer(FLOW_ROWS * 32, GPUBufferUsage.STORAGE);
     const hues = buffer(HUES * 16, GPUBufferUsage.STORAGE);
+    const knots = buffer(KNOT_COUNT * 16, GPUBufferUsage.STORAGE);
     device.queue.writeBuffer(colours, 0, table);
     device.queue.writeBuffer(hues, 0, synchrotronTable());
+    device.queue.writeBuffer(knots, 0, knotTable());
     // Specialisations of one shader: a = 0 folds the Kerr field down to Schwarzschild's at compile
     // time, and only a hole with jets or a thick flow pays for them. All draw straight into the
     // single-sampled target: every pixel is one ray, so MSAA would only store the same colour four
@@ -92,7 +96,7 @@ export class BhView implements View<BhSim> {
       });
       const bindings = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
-        entries: [uniforms, colours, disc, wall, gas, hues].map((b, binding) => ({
+        entries: [uniforms, colours, disc, wall, gas, hues, knots].map((b, binding) => ({
           binding,
           resource: { buffer: b },
         })),
@@ -119,6 +123,7 @@ export class BhView implements View<BhSim> {
       wall,
       gas,
       hues,
+      knots,
     };
   }
 
@@ -193,5 +198,6 @@ export class BhView implements View<BhSim> {
     this.stage?.wall.destroy();
     this.stage?.gas.destroy();
     this.stage?.hues.destroy();
+    this.stage?.knots.destroy();
   }
 }

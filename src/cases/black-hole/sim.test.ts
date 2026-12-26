@@ -96,6 +96,27 @@ describe("black hole: a pose from a link", () => {
   });
 });
 
+describe("black hole: the clock far away", () => {
+  it("runs on while the ship hovers, faster than the ship's own", () => {
+    const c = new BhSim();
+    const k = { ...defaultsOf(BH_KNOBS), timeScale: 6 };
+    c.update(0, input([0, 0, 0]), k);
+    const start = c.time;
+    c.update(10, input([0, 0, 0]), k);
+    // At 30 M, 60 M of the ship's time are 60 / √(1 − 2/30) far away.
+    expect(c.time - start).toBeCloseTo(60 / Math.sqrt(1 - 2 / 30), 2);
+  });
+
+  it("goes with the ship's worldline in free fall", () => {
+    const { c, k } = falling({ timeScale: 6 });
+    c.update(0, input([0, 0, 0]), k);
+    const [start, t] = [c.time, c.state[0]];
+    c.update(0.1, input([0, 0, 0]), k);
+    expect(c.time - start).toBeCloseTo(c.state[0] - t, 9);
+    expect(c.time - start).toBeGreaterThan(0.6);
+  });
+});
+
 describe("black hole: hovering", () => {
   const hover = (some: Partial<BhKnobs> = {}): { c: BhSim; k: BhKnobs } =>
     falling({ motion: "hover", ...some });

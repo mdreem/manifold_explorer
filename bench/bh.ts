@@ -17,6 +17,8 @@ interface Job {
   frames: number;
   /** Hover this far (M) towards the hole from the benchmark view. */
   forward?: number;
+  /** Seconds that pass before the picture. */
+  wait?: number;
   /** A ship pose as in the app's links (the part after `at=p1_`), instead of the benchmark view. */
   pose?: string;
 }
@@ -53,6 +55,7 @@ async function run(job: Job) {
   const k = { ...defaultsOf(BH_KNOBS), ...(job.knobs ?? {}) } as BhKnobs;
   sim.update(0, IDLE_INPUT, k);
   sim.benchmark();
+  sim.update(job.wait ?? 0, IDLE_INPUT, k);
   const fwd = job.forward ?? 0;
   sim.update(fwd * 2, { ...IDLE_INPUT, move: [0, 0, fwd ? 1 : 0] }, k);
   if (job.pose !== undefined && !sim.setPose(job.pose)) throw new Error("pose refused");
