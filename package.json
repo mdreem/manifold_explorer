@@ -2,6 +2,12 @@
   "name": "manifold-explorer",
   "private": true,
   "version": "0.1.0",
+  "description": "Realtime curved spaces in the browser: S³, closed universes, black holes, a wormhole and a city near light speed.",
+  "homepage": "https://dreevich.dev/manifold_explorer/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mdreem/manifold_explorer.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -15,8 +15,9 @@ Its weak spots:
    material would be the better design, and would fit into the same tables.
 2. **Two walking simulations.** [The world inside the 3-sphere](curved-spaces.md) has its own
    walker, the other walking worlds share one (`src/cases/ground-walk/`).
-3. **Large case files.** `city-case.ts`, `walk-case.ts` and `world-case.ts` have around 900 lines
-   each and mix knobs, simulation and drawing.
+3. **Large case files.** `walk-case.ts` and `world-case.ts` have around 900 lines each and mix
+   knobs, simulation and drawing. The city is split already, the other worlds follow: see
+   [Two parts of a world](#two-parts-of-a-world).
 
 ## The parts
 
@@ -33,6 +34,33 @@ A case declares its knobs and controls as data, and implements `init`, `update`,
 `dispose` (`src/shell/case.ts`). From that the shell builds the panel, the legend, the links and the
 comparison view, so a new world needs no code there. The folder list is in the
 [main README](../README.md#layout).
+
+## Two parts of a world
+
+What happens in a world is kept apart from how it is drawn, so that tests can run a world without
+a browser or a graphics card. `splitWorld` (`src/shell/split-world.ts`) joins the parts to the one
+`Case` that the shell runs. The city was the first world built this way:
+
+| File        | What it does                                                                      | May use                     |
+| ----------- | --------------------------------------------------------------------------------- | --------------------------- |
+| `knobs.ts`  | The knobs as data. The type of their values is derived from them.                 | —                           |
+| `sim.ts`    | `CitySim`: takes a time step, the input and the knobs, and moves the world on.    | No GPU, page, clock, chance |
+| `scene.ts`  | Works out from the simulation what is in the picture. Only where that takes work. | The same                    |
+| `view.ts`   | `CityView`: hands the scene to the graphics card. Reads the simulation only.      | Everything                  |
+| `*-case.ts` | The text about the world, and the two parts joined.                               | —                           |
+
+The simulation is an object that keeps its own state, and not a function from an old state to a new
+one: whole crowds would have to be copied at every step for nothing. What makes it testable
+is that the same input always gives the same result.
+
+This is known as _functional core, imperative shell_ (Gary Bernhardt) for the whole, and _humble
+object_ (Gerard Meszaros) for the view: what is hard to test is made so simple that little can go
+wrong in it.
+
+**Rules that are checked** by `npm run lint` (`eslint.config.js`): a world imports no other world,
+nothing outside `src/cases` imports a world, and a simulation or scene takes only types from the
+drawing code. Such checks are called _architecture fitness functions_. Files that do not keep the
+rules yet are listed there by name, and leave the list when their world is split.
 
 ## Decisions, and why
 
