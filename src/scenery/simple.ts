@@ -1,5 +1,5 @@
-import type { Space } from "../../math/space";
-import { type MeshData, fromEuclidean, fromEuclideanIn } from "../../render/curved/mesh-data";
+import type { Space } from "../math/space";
+import { type MeshData, fromEuclidean, fromEuclideanIn } from "../render/curved/mesh-data";
 
 /** Flat-shaded Euclidean triangles (metres) mapped into a space of radius R (S³ by default). */
 function flat(tris: number[][][], R: number, space?: Space): MeshData {

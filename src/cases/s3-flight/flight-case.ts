@@ -1,3 +1,9 @@
+import { hsv, hexToRgb } from "../../render/colour";
+import {
+  FLOATS_PER_INSTANCE,
+  MATERIAL_EMISSIVE,
+  MATERIAL_LIT,
+} from "../../render/curved/instances";
 import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
 import { travelReadout } from "../speed-readout";
 import { flySpeedKnob, flyTarget } from "../../shell/motion";
@@ -22,30 +28,17 @@ import { sphere, ship } from "../../render/curved/mesh-data";
 import {
   CurvedRenderer,
   type DrawItem,
-  FLOATS_PER_INSTANCE,
   type GpuMesh,
   type InstanceSet,
 } from "../../render/curved/renderer";
 import { exportForGrRaytracer } from "./export";
-import { applyLook, flyStep } from "./flight-step";
-import {
-  MATERIAL_EMISSIVE,
-  MATERIAL_LIT,
-  SCENES,
-  type Scene,
-  type SceneId,
-  buildScene,
-  hsv,
-} from "./scenes";
+import { applyLook, flyStep } from "../../shell/flight-step";
+import { SCENES, type Scene, type SceneId, buildScene } from "./scenes";
 
 /** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
 const SIM_STEP = 1 / 120;
 
 const TRAIL_CAPACITY = 4000;
-
-function hexToRgb(hex: string): [number, number, number] {
-  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
-}
 
 /** Knobs that change geometry; when one changes, the scene's meshes are rebuilt. */
 const GEOMETRY_KEYS = [

@@ -22,10 +22,10 @@ side of anything.
 
 - **Quotients.** A closed space is S³, E³ or H³ divided by a group G of isometries. From inside, it
   looks like the whole space filled with copies of one cell, one per element of G. Each object is
-  drawn once per copy, with the matrix g · model. (`src/cases/closed/quotients.ts`)
+  drawn once per copy, with the matrix g · model. (`src/quotient/quotients.ts`)
 - **Dirichlet domains.** In S³ the cell is the set of points nearer to the origin than to any image
   of it. Its faces lie half-way to the nearest images.
-- **No jumps at the walls** (`src/cases/closed/cover.ts`). What is drawn depends only on where the
+- **No jumps at the walls** (`src/quotient/cover.ts`). What is drawn depends only on where the
   camera is in the whole space, not on which copy counts as the first. A walk over the group's
   _Cayley graph_ finds the copies in sight. Everything fades out by the view distance. The dimming
   for each wall that light has crossed is a smooth function of distance, exp(−c·d), with c from the

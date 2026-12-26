@@ -1,9 +1,18 @@
+import { seeded } from "../math/random";
 import { describe, expect, it } from "vitest";
-import { determinant, orthogonalityError } from "../../math/mat4";
-import * as S3 from "../../math/s3";
-import { vec4 } from "../../math/vec4";
-import { type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
-import { SphereWall, type WallPose, dot3, poseFromFrame, turn, walk, wallFrame } from "./wall";
+import { determinant, orthogonalityError } from "../math/mat4";
+import * as S3 from "../math/s3";
+import { vec4 } from "../math/vec4";
+import { type Walker, spawnWalker, stepCrowd } from "./ground";
+import {
+  SphereWall,
+  type WallPose,
+  dot3,
+  poseFromFrame,
+  turn,
+  walk,
+  wallFrame,
+} from "./sphere-wall";
 
 const C = vec4(0, 0, 0, 1) as S3.S3Point;
 const RHOS = [0.1, 0.3, 0.5, 0.7, 0.95].map((f) => f * Math.PI);

@@ -1,4 +1,4 @@
-import { seeded } from "../ground/ground";
+import { seeded } from "../math/random";
 import type { V3 } from "../relativity/worldline";
 import { CORNERS, LOT, ROWS } from "./building";
 import { BLOCK, KERB, type BlockKind, PITCH } from "./street";

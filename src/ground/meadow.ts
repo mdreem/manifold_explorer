@@ -1,3 +1,4 @@
+import { FLOATS_PER_INSTANCE } from "../render/curved/instances";
 import { type Mat4, column } from "../math/mat4";
 import type { Space } from "../math/space";
 import { GroundPipeline, type LookedMesh, TUFT_RANGE, lookBuffer } from "../render/curved/ground";
@@ -5,7 +6,6 @@ import type { MeshData } from "../render/curved/mesh-data";
 import {
   type CurvedRenderer,
   type DrawItem,
-  FLOATS_PER_INSTANCE,
   type GpuMesh,
   type InstanceSet,
   type PassDrawer,

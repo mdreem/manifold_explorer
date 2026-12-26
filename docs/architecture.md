@@ -25,6 +25,7 @@ Its weak spots:
 shell ──► case ──► its own simulation and renderer
                      │
                      ├─ math/        S³, E³ and H³ behind one interface; boosts
+                     ├─ quotient/    closed spaces: gluings, and the copies in sight
                      ├─ render/      projective rasterizer, stars, light
                      ├─ relativity/  motion and colour near light speed
                      └─ bh/ wormhole/ thurston/ ground/ city/ scenery/ people/
@@ -58,9 +59,9 @@ object_ (Gerard Meszaros) for the view: what is hard to test is made so simple t
 wrong in it.
 
 **Rules that are checked** by `npm run lint` (`eslint.config.js`): a world imports no other world,
-nothing outside `src/cases` imports a world, and a simulation or scene takes only types from the
-drawing code. Such checks are called _architecture fitness functions_. Files that do not keep the
-rules yet are listed there by name, and leave the list when their world is split.
+nothing outside `src/cases` imports a world, mathematics and physics import nothing that draws, and a
+simulation or scene takes only types and plain data (meshes, colours) from the drawing code. Such
+checks are called _architecture fitness functions_.
 
 ## Decisions, and why
 

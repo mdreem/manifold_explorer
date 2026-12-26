@@ -1,4 +1,4 @@
-import { seeded } from "../ground/ground";
+import { seeded } from "../math/random";
 import { type LayerName, layer } from "./layers";
 import {
   type P3,

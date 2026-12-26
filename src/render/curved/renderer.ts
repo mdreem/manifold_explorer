@@ -1,3 +1,4 @@
+import { FLOATS_PER_INSTANCE } from "./instances";
 import type { Mat4 } from "../../math/mat4";
 import type { Space } from "../../math/space";
 import type { Gpu, RenderTarget } from "../../shell/case";
@@ -8,9 +9,6 @@ import { movingTexture, shiftSampler, shiftTexture } from "../../relativity/shif
 import { type MotionLaws, type ShadowPart, SunShadows } from "./sun-shadows";
 import type { V3 } from "../../relativity/worldline";
 import { curvedShader, skyShader } from "./shaders";
-
-/** Floats per instance: model matrix (16) + colour/material (4). */
-export const FLOATS_PER_INSTANCE = 20;
 
 export interface GpuMesh {
   readonly vertexBuffer: GPUBuffer;

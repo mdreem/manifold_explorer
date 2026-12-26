@@ -1,10 +1,11 @@
+import { sightTest } from "../math/sight";
 import { describe, expect, it } from "vitest";
-import { aberrate, lightBoost } from "../../math/boost";
-import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
-import * as S3 from "../../math/s3";
-import { FLAT } from "../../math/space";
-import { vec4 } from "../../math/vec4";
-import { Cover, sightTest } from "./cover";
+import { aberrate, lightBoost } from "../math/boost";
+import { type Mat4, identity, multiply, transformVec } from "../math/mat4";
+import * as S3 from "../math/s3";
+import { FLAT } from "../math/space";
+import { vec4 } from "../math/vec4";
+import { Cover } from "./cover";
 import { type SpaceId, buildQuotient, copies, wrap } from "./quotients";
 
 const VIEW = { fovY: 1.2, aspect: 1.6 };

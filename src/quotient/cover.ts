@@ -1,9 +1,7 @@
-import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
-import { type Sight, sightTest } from "../../math/sight";
-import { vec4 } from "../../math/vec4";
+import { type Mat4, identity, multiply, transformVec } from "../math/mat4";
+import { type Sight, sightTest } from "../math/sight";
+import { vec4 } from "../math/vec4";
 import { type Copy, type Quotient, copies } from "./quotients";
-
-export { type Sight, sightTest };
 
 interface Cell {
   readonly g: Mat4;

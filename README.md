@@ -157,6 +157,7 @@ src/shell/          thin shared shell: WebGPU device, frame loop, case switcher 
 src/math/           pure, tested math: vec4/mat4/quaternions, S³ and H³ (points, tangents,
                     isometries, exp/log, distance, Gram–Schmidt), gr_raytracer's chart, and
                     `space.ts`, one interface over S³, E³ and H³
+src/quotient/       closed spaces: how they are glued, and which copies a camera sees
 src/render/curved/  projective rasterizer for S³, E³ and H³ (direct + antipodal pass in S³,
                     geodesic depth, instancing) and mesh builders
 src/character/      the gr_raytracer character, decimated and split into rigid parts

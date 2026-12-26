@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { determinant, identity, multiply, transformVec } from "../../math/mat4";
+import { determinant, identity, multiply, transformVec } from "../math/mat4";
 import { type SpaceId, buildQuotient, copies, outside, wrap } from "./quotients";
 
 const OPTS = { size: 4, p: 5 };

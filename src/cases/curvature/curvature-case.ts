@@ -1,3 +1,9 @@
+import { hexToRgb } from "../../render/colour";
+import {
+  FLOATS_PER_INSTANCE,
+  MATERIAL_EMISSIVE,
+  MATERIAL_LIT,
+} from "../../render/curved/instances";
 import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
 import { travelReadout } from "../speed-readout";
 import { splitRects } from "../../shell/split";
@@ -18,7 +24,6 @@ import { vec4 } from "../../math/vec4";
 import { MeshBuilder, type MeshData, ball, geodesicTube } from "../../render/curved/mesh-data";
 import {
   CurvedRenderer,
-  FLOATS_PER_INSTANCE,
   type GpuMesh,
   type InstanceSet,
   type Pane,
@@ -34,8 +39,7 @@ import type {
 import { substeps } from "../../shell/substeps";
 import type { InputFrame } from "../../shell/input";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
-import { applyLook } from "../s3-flight/flight-step";
-import { MATERIAL_EMISSIVE, MATERIAL_LIT } from "../s3-flight/scenes";
+import { applyLook } from "../../shell/flight-step";
 
 /** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
 const SIM_STEP = 1 / 120;
@@ -52,10 +56,6 @@ const AXIS_COLOURS: [number, number, number][] = [
   [0.36, 0.8, 0.38],
   [0.33, 0.55, 0.96],
 ];
-
-function hexToRgb(hex: string): [number, number, number] {
-  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
-}
 
 /** Curvature K (1/m²) for a dial value κ in −1..1: K = κ / RADIUS_AT_ONE². */
 export function curvatureOf(kappa: number): number {

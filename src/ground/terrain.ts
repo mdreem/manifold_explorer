@@ -1,10 +1,10 @@
+import { seeded } from "../math/random";
 import type { Mat4 } from "../math/mat4";
 import { column, multiply } from "../math/mat4";
 import type { Space } from "../math/space";
 import { type Vec4, combine, scale, vec4 } from "../math/vec4";
 import { MeshBuilder, type MeshData } from "../render/curved/mesh-data";
 import { type P3, add, cross, unit } from "../render/curved/textured-mesh";
-import { seeded } from "./ground";
 import { type Band, type Field, type Wave, field } from "./relief";
 
 /**

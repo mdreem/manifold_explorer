@@ -1,6 +1,6 @@
-import * as S3 from "../../math/s3";
-import type { InputFrame } from "../../shell/input";
-import { easeVelocity } from "../../shell/motion";
+import * as S3 from "../math/s3";
+import type { InputFrame } from "./input";
+import { easeVelocity } from "./motion";
 
 /** Rotation from this frame's look input: yaw, pitch, roll in the frame's own axes. */
 export function applyLook(f: S3.S3Isometry, look: InputFrame["look"]): S3.S3Isometry {

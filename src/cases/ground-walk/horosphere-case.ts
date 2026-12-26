@@ -1,3 +1,4 @@
+import { MATERIAL_GRID } from "../../render/curved/instances";
 import type { About } from "../../shell/controls";
 import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
 import { horosphere, horosphereCopies } from "../../ground/frame-ground";
@@ -8,7 +9,6 @@ import { Terrain, flatChart } from "../../ground/terrain";
 import { type Vec4, combine, vec4 } from "../../math/vec4";
 import { MeshBuilder, type MeshData } from "../../render/curved/mesh-data";
 import type { KnobDef, KnobValues } from "../../shell/case";
-import { MATERIAL_GRID } from "../s3-flight/scenes";
 import { scatterProps } from "./props";
 import { GroundWalkCase, type WorldSetup, walkKnobs } from "./walk-case";
 

@@ -1,3 +1,10 @@
+import { type Sight, sightTest } from "../../math/sight";
+import { hexToRgb } from "../../render/colour";
+import {
+  FLOATS_PER_INSTANCE,
+  MATERIAL_EMISSIVE,
+  MATERIAL_LIT,
+} from "../../render/curved/instances";
 import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
 import { travelReadout } from "../speed-readout";
 import { easeVelocity, flySpeedKnob, flyTarget } from "../../shell/motion";
@@ -19,7 +26,6 @@ import {
 import {
   CurvedRenderer,
   type DrawItem,
-  FLOATS_PER_INSTANCE,
   type GpuMesh,
   type InstanceSet,
 } from "../../render/curved/renderer";
@@ -32,13 +38,12 @@ import type {
   CaseContext,
   SpeedReadout,
 } from "../../shell/case";
-import { Cover, type Sight, sightTest } from "./cover";
+import { Cover } from "../../quotient/cover";
 import { drawClosedDiagram } from "./diagram";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { substeps } from "../../shell/substeps";
 import type { InputFrame } from "../../shell/input";
-import { applyLook } from "../s3-flight/flight-step";
-import { MATERIAL_EMISSIVE, MATERIAL_LIT } from "../s3-flight/scenes";
+import { applyLook } from "../../shell/flight-step";
 import {
   type Copy,
   type Quotient,
@@ -47,7 +52,7 @@ import {
   buildQuotient,
   copies,
   wrap,
-} from "./quotients";
+} from "../../quotient/quotients";
 
 /** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
 const SIM_STEP = 1 / 120;
@@ -70,10 +75,6 @@ const GEOMETRY_KEYS = ["space", "R", "RH", "size", "p", "thickness"];
 const COARSE_METRES = 12;
 /** No part of you is farther than this from your eyes, in metres. */
 const FIGURE_METRES = 2;
-
-function hexToRgb(hex: string): [number, number, number] {
-  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
-}
 
 interface Item {
   mesh: GpuMesh;

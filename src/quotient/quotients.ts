@@ -1,7 +1,7 @@
-import { type Mat4, identity, multiply, transformVec, transpose } from "../../math/mat4";
-import { leftMultiplication } from "../../math/quat";
-import { FLAT, HYPERBOLIC, SPHERICAL, type Space } from "../../math/space";
-import { type Vec4, normalize, sub, vec4 } from "../../math/vec4";
+import { type Mat4, identity, multiply, transformVec, transpose } from "../math/mat4";
+import { leftMultiplication } from "../math/quat";
+import { FLAT, HYPERBOLIC, SPHERICAL, type Space } from "../math/space";
+import { type Vec4, normalize, sub, vec4 } from "../math/vec4";
 
 /**
  * Closed spaces as quotients of S³, E³ (and later H³) by a discrete group of isometries, after

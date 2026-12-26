@@ -4,7 +4,7 @@ import { transformVec } from "../../math/mat4";
 import { FLAT } from "../../math/space";
 import { type Vec4, vec4 } from "../../math/vec4";
 import { FLOATS_PER_VERTEX, type MeshData } from "../../render/curved/mesh-data";
-import { type SpaceId, buildQuotient, copies } from "../closed/quotients";
+import { type SpaceId, buildQuotient, copies } from "../../quotient/quotients";
 import { edge, letter, onPlate, plates, trays } from "./plates";
 
 const L = 16;

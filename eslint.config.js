@@ -15,24 +15,19 @@ const noOtherWorld = {
   message: "A world must not import another one. Move what they share out of src/cases.",
 };
 const noDrawing = {
-  regex: "(/render/|/(view|diagram|drawer)$|/shell/(gpu|compositor|app|hud)$)",
+  // What only makes data for the graphics card (meshes, instances, colours) is no drawing yet.
+  regex:
+    "(/render/(?!(curved/(mesh-data|instances|textured-mesh)|colour)$)|/(view|diagram|drawer)$|/shell/(gpu|compositor|app|hud)$)",
   allowTypeImports: true,
   message: "A simulation knows nothing about drawing; only types may come from there.",
+};
+const noRenderer = {
+  regex: "/render/",
+  message: "Mathematics and physics come before drawing: src/render may use them, not the reverse.",
 };
 const imports = (...patterns) => ({
   "@typescript-eslint/no-restricted-imports": ["error", { patterns }],
 });
-
-/** Worlds that still import others, until each is split; take them off the list then. */
-const NOT_YET_SEALED = [
-  "src/cases/closed/closed-case.ts",
-  "src/cases/curvature/curvature-case.ts",
-  "src/cases/ground-walk/*.ts",
-  "src/cases/s3-world/world-case.ts",
-  // Not worlds, but they take from one.
-  "src/character/appearance.ts",
-  "src/ground/{frame-ground,terrain}.test.ts",
-];
 
 export default tseslint.config(
   { ignores: ["dist/", "node_modules/"] },
@@ -50,12 +45,17 @@ export default tseslint.config(
   },
   {
     files: ["src/**/*.ts"],
-    ignores: ["src/main.ts", "src/cases/**", ...NOT_YET_SEALED],
+    ignores: ["src/main.ts", "src/cases/**"],
     rules: imports(noWorlds),
   },
   {
+    files: ["src/{math,quotient,relativity,bh}/**/*.ts"],
+    // Shader sources are put together from the snippets of several folders.
+    ignores: ["**/*.test.ts", "**/shaders.ts"],
+    rules: imports(noWorlds, noRenderer),
+  },
+  {
     files: ["src/cases/*/**/*.ts"],
-    ignores: NOT_YET_SEALED,
     rules: imports(noOtherWorld),
   },
   {
