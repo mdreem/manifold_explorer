@@ -1,5 +1,6 @@
 import type { KnobDef, KnobValues } from "../shell/case";
-import { type ObserverBoost, lightBoost, lorentzFactor } from "../math/boost";
+import { type ObserverBoost, lightBoost } from "../math/boost";
+import type { V3 } from "../relativity/worldline";
 
 const FOLDER = "Observer boost";
 const moving = (v: KnobValues) => v.beta !== 0;
@@ -16,7 +17,7 @@ export function boostKnobs(directions: Record<string, string>, ownMotion: string
       key: "beta",
       hint: `See the view of an observer flashing past your position at this fraction of light speed. Negative is the opposite direction. Light from ahead bunches up, turns blue and brightens; behind, it spreads out, reddens and fades. ${ownMotion}`,
       folder: FOLDER,
-      label: "Speed β (c)",
+      label: "View boost β (c)",
       min: -0.99,
       max: 0.99,
       step: 0.01,
@@ -52,7 +53,7 @@ export const DOPPLER_KNOB: KnobDef = {
 };
 
 /** Directions of STATIC_BOOST_KNOBS in the camera's axes (right, up, back). */
-const DIRECTIONS: Record<string, readonly number[]> = {
+const DIRECTIONS: Record<string, V3> = {
   view: [0, 0, -1],
   right: [1, 0, 0],
   up: [0, 1, 0],
@@ -74,17 +75,18 @@ export const STATIC_BOOST_KNOBS: readonly KnobDef[] = [
   },
 ];
 
+const directionOf = (k: KnobValues): V3 => DIRECTIONS[k.boostDir as string] ?? DIRECTIONS.view;
+
 /** The boost set by STATIC_BOOST_KNOBS, in camera axes, or undefined at rest. */
 export function boostOf(k: KnobValues): ObserverBoost | undefined {
   const beta = (k.beta as number) ?? 0;
   if (!beta) return undefined;
-  const dir = DIRECTIONS[k.boostDir as string] ?? DIRECTIONS.view;
-  return { ...lightBoost(dir, beta), doppler: k.doppler !== false };
+  return { ...lightBoost(directionOf(k), beta), doppler: k.doppler !== false };
 }
 
-/** A short status note for the boost, or "" at rest. */
-export function boostStatus(k: KnobValues): string {
-  const b = (k.beta as number) ?? 0;
-  if (!b) return "";
-  return ` · boosted β ${b.toFixed(2)} (γ ${lorentzFactor(b).toFixed(2)})`;
+/** The same boost as a velocity in units of c. */
+export function boostVelocity(k: KnobValues): V3 {
+  const beta = (k.beta as number) ?? 0;
+  const [x, y, z] = directionOf(k);
+  return [beta * x, beta * y, beta * z];
 }

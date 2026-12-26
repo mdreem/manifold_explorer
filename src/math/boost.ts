@@ -40,7 +40,7 @@ export function lorentzFactor(beta: number): number {
 
 /**
  * A speed as text, in units of c. It never rounds up to 1: near light speed it shows as many
- * nines as it takes, and γ, which says more there.
+ * nines as it takes.
  */
 export function speedText(gamma: number): string {
   const g = Math.max(1, gamma);
@@ -49,7 +49,7 @@ export function speedText(gamma: number): string {
   // 1 − β ≈ 1 / 2γ², computed without cancellation.
   const digits = Math.ceil(-Math.log10(1 / (g * g * (1 + beta))));
   const cut = 10 ** digits;
-  return `${(Math.floor(beta * cut) / cut).toFixed(digits)} c (γ ${g.toFixed(g < 100 ? 1 : 0)})`;
+  return `${(Math.floor(beta * cut) / cut).toFixed(digits)} c`;
 }
 
 /**

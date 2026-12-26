@@ -1,4 +1,5 @@
-import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
+import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
+import { travelReadout } from "../speed-readout";
 import { flySpeedKnob, flyTarget } from "../../shell/motion";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { type Mat4, transformVec } from "../../math/mat4";
@@ -10,6 +11,7 @@ import type {
   KnobValues,
   RenderTarget,
   CaseContext,
+  SpeedReadout,
 } from "../../shell/case";
 import { drawFlightDiagram } from "./diagram";
 import { FixedStep } from "../../shell/fixed-step";
@@ -384,7 +386,11 @@ export class S3FlightCase implements Case {
     if (!this.scene || !this.ship) return "";
     const R = this.knobs_.R as number;
     const d = this.fromStart() * Math.PI * R;
-    return `${d.toFixed(1)} m from the start${boostStatus(this.knobs_)}`;
+    return `${d.toFixed(1)} m from the start`;
+  }
+
+  speed(): SpeedReadout {
+    return travelReadout(Math.hypot(...this.velocity), this.knobs_);
   }
 
   private readonly reached: string[] = [];

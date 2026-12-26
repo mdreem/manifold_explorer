@@ -22,12 +22,14 @@ import type {
   KnobValues,
   RenderTarget,
   CaseContext,
+  SpeedReadout,
 } from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
 import { drawWormholeDiagram } from "./diagram";
 import { boostFrame } from "../../math/boost";
 import { blackbodyTable } from "../../bh/blackbody";
-import { DOPPLER_KNOB, boostKnobs, boostStatus } from "../observer-boost";
+import { DOPPLER_KNOB, boostKnobs } from "../observer-boost";
+import { travelReadout } from "../speed-readout";
 
 type Vec3 = [number, number, number];
 
@@ -349,6 +351,8 @@ export class WormholeCase implements Case {
 
   readonly mapOnStart = true;
   private velocity = [0, 0, 0];
+  /** Units of ℓ per second at velocity 1: smaller near the throat. */
+  private pace = 0;
   private readonly sim = new FixedStep(1 / 60);
   private readonly news: string[] = [];
   private side = 1;
@@ -359,7 +363,15 @@ export class WormholeCase implements Case {
     if (!this.ship) return "";
     const l = this.ship.l;
     const where = l >= 0 ? "home side" : "far side";
-    return `${Math.abs(l).toFixed(2)} from the throat · ${where}${boostStatus(this.k)}`;
+    return `${Math.abs(l).toFixed(2)} from the throat · ${where}`;
+  }
+
+  speed(): SpeedReadout {
+    const beta = (this.k.beta as number) ?? 0;
+    return travelReadout(this.pace * Math.hypot(...this.velocity), this.k, {
+      unit: "units/s",
+      view: this.boostDirection().map((x) => beta * x) as Vec3,
+    });
   }
 
   private readonly reached: string[] = [];
@@ -437,11 +449,11 @@ export class WormholeCase implements Case {
       if (len < 1e-4) return;
       // Capped: an uncapped quarter of r grows exponentially once you head out, and an empty
       // sky shows no motion at all, so you would race off with nothing to see.
-      const scale = Math.max(
+      this.pace = Math.max(
         s.rho,
         Math.min(0.25 * radius(s, this.ship.l)[0], MAX_SCALE * (s.rho + s.a)),
       );
-      this.ship = move(s, this.ship, norm(v), len * h * scale);
+      this.ship = move(s, this.ship, norm(v), len * h * this.pace);
     });
     this.watchSide();
     this.trailClock += dt;
@@ -463,23 +475,25 @@ export class WormholeCase implements Case {
     });
   }
 
+  /** The way the boost goes, in the camera's axes (right, up, back). */
+  private boostDirection(): number[] {
+    if (this.k.boostDir !== "throat") return [0, 0, -1]; // forward = −back
+    // −n, the direction of decreasing ℓ: towards the throat from home, and on away from it
+    // once through, so the boost does not flip as you cross.
+    const { axes, n } = this.ship;
+    return axes.map((a) => -(a[0] * n[0] + a[1] * n[1] + a[2] * n[2]));
+  }
+
   /**
    * The camera's tetrad as (x, y, z; t) in the picture: at rest, (0, 0, 0, 1) and the ship's
    * axes; boosted by the Observer boost knobs. The ship itself does not move with the boost.
    */
   private cameraFrame(): Float64Array[] {
-    const { axes, n } = this.ship;
+    const { axes } = this.ship;
     const e = [[0, 0, 0, 1], ...axes.map((a) => [...a, 0])];
     const beta = (this.k.beta as number) ?? 0;
     if (!beta) return e.map((v) => Float64Array.from(v));
-    let dir = [0, 0, -1]; // forward = −back
-    if (this.k.boostDir === "throat") {
-      // −n, the direction of decreasing ℓ: towards the throat from home, and on away from it
-      // once through, so the boost does not flip as you cross.
-      const towards = n.map((c) => -c);
-      dir = axes.map((a) => a[0] * towards[0] + a[1] * towards[1] + a[2] * towards[2]);
-    }
-    return boostFrame(e, dir, beta);
+    return boostFrame(e, this.boostDirection(), beta);
   }
 
   render(encoder: GPUCommandEncoder, target: RenderTarget): void {

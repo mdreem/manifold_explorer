@@ -1,4 +1,5 @@
-import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
+import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
+import { travelReadout } from "../speed-readout";
 import { easeVelocity, flySpeedKnob, flyTarget } from "../../shell/motion";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { ROCKETBOX } from "../../shell/credits";
@@ -29,6 +30,7 @@ import type {
   KnobValues,
   RenderTarget,
   CaseContext,
+  SpeedReadout,
 } from "../../shell/case";
 import { Cover, type Sight, sightTest } from "./cover";
 import { drawClosedDiagram } from "./diagram";
@@ -412,7 +414,11 @@ export class ClosedCase implements Case {
   private readonly news: string[] = [];
 
   status(): string {
-    return `${this.crossed} ${this.crossed === 1 ? "wall" : "walls"} crossed${boostStatus(this.k)}`;
+    return `${this.crossed} ${this.crossed === 1 ? "wall" : "walls"} crossed`;
+  }
+
+  speed(): SpeedReadout {
+    return travelReadout(Math.hypot(...this.velocity), this.k);
   }
 
   private readonly reached: string[] = [];

@@ -1,4 +1,5 @@
-import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
+import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
+import { travelReadout } from "../speed-readout";
 import { RUN_BOOST, WALK_SPEED_KNOBS, flyTarget } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
@@ -20,6 +21,7 @@ import type {
   KnobValues,
   RenderTarget,
   CaseContext,
+  SpeedReadout,
 } from "../../shell/case";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
@@ -418,7 +420,14 @@ export class S3WorldCase implements Case {
     const rho = this.k.rho as number;
     const shape = Math.abs(rho - 0.5) < 0.02 ? "flat" : rho < 0.5 ? "bowl" : "planet";
     const where = this.flying ? ` · ${this.heightM.toFixed(0)} m up` : "";
-    return `ρ = ${rho.toFixed(2)} πR · ${shape}${where}${boostStatus(this.k)}`;
+    return `ρ = ${rho.toFixed(2)} πR · ${shape}${where}`;
+  }
+
+  speed(): SpeedReadout {
+    const speed = this.flying
+      ? Math.hypot(...this.flightVel)
+      : Math.hypot(this.playerSpeed, this.vh);
+    return travelReadout(speed, this.k);
   }
 
   readonly poseVersion = 1;

@@ -34,6 +34,7 @@ async function main(): Promise<void> {
       loading: byId("loading"),
       notice: byId("notice"),
       status: byId("status"),
+      speed: byId("speed"),
       objective: byId("objective"),
       gallery: byId("gallery"),
       tour: byId("tour"),

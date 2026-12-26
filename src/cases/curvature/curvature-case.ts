@@ -1,4 +1,5 @@
-import { STATIC_BOOST_KNOBS, boostOf, boostStatus } from "../observer-boost";
+import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
+import { travelReadout } from "../speed-readout";
 import { splitRects } from "../../shell/split";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import { easeVelocity, flySpeedKnob, flyTarget } from "../../shell/motion";
@@ -20,7 +21,14 @@ import {
   type InstanceSet,
   type Pane,
 } from "../../render/curved/renderer";
-import type { Case, CaseContext, KnobDef, KnobValues, RenderTarget } from "../../shell/case";
+import type {
+  Case,
+  CaseContext,
+  KnobDef,
+  KnobValues,
+  RenderTarget,
+  SpeedReadout,
+} from "../../shell/case";
 import { FixedStep } from "../../shell/fixed-step";
 import type { InputFrame } from "../../shell/input";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
@@ -415,11 +423,15 @@ export class CurvatureCase implements Case {
 
   status(): string {
     const kappa = this.k.kappa as number;
-    if (this.k.layout === "compare") return `H³ · E³ · S³ side by side${boostStatus(this.k)}`;
+    if (this.k.layout === "compare") return `H³ · E³ · S³ side by side`;
     const s = spaceOfCurvature(curvatureOf(kappa));
-    if (s.space.curvature === 0) return `κ = 0 · flat${boostStatus(this.k)}`;
+    if (s.space.curvature === 0) return `κ = 0 · flat`;
     const name = s.space.curvature > 0 ? "S³" : "H³";
-    return `κ = ${kappa.toFixed(2)} · ${name}, R = ${s.unit.toFixed(1)} m${boostStatus(this.k)}`;
+    return `κ = ${kappa.toFixed(2)} · ${name}, R = ${s.unit.toFixed(1)} m`;
+  }
+
+  speed(): SpeedReadout {
+    return travelReadout(Math.hypot(...this.velocity), this.k);
   }
 
   readonly poseVersion = 1;

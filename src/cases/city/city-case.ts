@@ -7,7 +7,7 @@ import { PITCH } from "../../city/street";
 import { type Car, type LightState, carsInSight, lightState, walkersOf } from "../../city/traffic";
 import { EYE, keepOut } from "../../city/walk";
 import { type Mat4, identity } from "../../math/mat4";
-import { type LightBoost, dopplerOf, speedText } from "../../math/boost";
+import { type LightBoost, dopplerOf } from "../../math/boost";
 import { FLAT } from "../../math/space";
 import { sightTest } from "../closed/cover";
 import { PeopleLoader, type WalkingPerson } from "../../people/people";
@@ -32,6 +32,7 @@ import type {
   KnobDef,
   KnobValues,
   RenderTarget,
+  SpeedReadout,
 } from "../../shell/case";
 import { type About, type ControlSet, FLY_LINES } from "../../shell/controls";
 import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
@@ -40,6 +41,7 @@ import type { InputFrame } from "../../shell/input";
 import { easeVelocity } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { boostKnobs } from "../observer-boost";
+import { cityReadout } from "../speed-readout";
 import { drawCityMap } from "./diagram";
 
 /** Eight kinds of tree (see src/scenery/scenery.ts). */
@@ -145,7 +147,7 @@ export class CityCase implements Case {
       key: "speed",
       basic: true,
       hint: "How fast you go when you press W, as a share of c. Shift doubles your rapidity, which brings you closer to c but never to it.",
-      label: "Your speed (c)",
+      label: "Walk / fly speed (c)",
       min: 0.05,
       max: 0.95,
       step: 0.01,
@@ -414,9 +416,19 @@ export class CityCase implements Case {
   }
 
   status(): string {
-    const v = this.observer();
-    if (Math.hypot(...v) < 0.005) return "At rest in the city";
-    return `${speedText(gammaOf(v))} · light ahead ×${dopplerSeen(v, [0, 0, -1]).toFixed(2)}`;
+    if (this.flying) return `Flying, ${this.eye[1].toFixed(0)} m up`;
+    return Math.hypot(...this.ownVelocity()) < 0.005 ? "Standing still" : "Walking";
+  }
+
+  speed(): SpeedReadout {
+    const { beta, c, doppler } = this.k;
+    return cityReadout(
+      this.ownVelocity(),
+      this.observer(),
+      beta as number,
+      c as number,
+      doppler as boolean,
+    );
   }
 
   achieved(): string[] {
