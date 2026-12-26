@@ -7,7 +7,7 @@ import { PEOPLE_KNOB, PeopleLoader } from "../../people/people";
 import { EYE_POINT, characterPieces } from "../../character/character";
 import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
-import { type Space, rotationTowards } from "../../math/space";
+import { type Space, parseFrame, rotationTowards } from "../../math/space";
 import { vec4 } from "../../math/vec4";
 import {
   type MeshData,
@@ -35,7 +35,7 @@ import type {
 import { Cover, type Sight, sightTest } from "./cover";
 import { drawClosedDiagram } from "./diagram";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
-import { FixedStep } from "../../shell/fixed-step";
+import { substeps } from "../../shell/substeps";
 import type { InputFrame } from "../../shell/input";
 import { applyLook } from "../s3-flight/flight-step";
 import { MATERIAL_EMISSIVE, MATERIAL_LIT } from "../s3-flight/scenes";
@@ -48,6 +48,9 @@ import {
   copies,
   wrap,
 } from "./quotients";
+
+/** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
+const SIM_STEP = 1 / 120;
 
 /** One colour per pair of glued faces, as in gr_raytracer's domain lattices. */
 const PAIR_COLOURS: [number, number, number][] = [
@@ -286,7 +289,6 @@ export class ClosedCase implements Case {
   private geometryKey = "";
   private camera: Mat4 = identity();
   private velocity = [0, 0, 0];
-  private readonly sim = new FixedStep(1 / 120);
   private time = 0;
   private k: KnobValues = {};
   private scratch = new Float32Array(0);
@@ -440,8 +442,8 @@ export class ClosedCase implements Case {
   setPose(pose: string): boolean {
     const xs = decodeNumbers(pose, 16);
     if (!xs || !this.quotient) return false;
-    const frame = this.quotient.space.reorthonormalize(Float64Array.from(xs));
-    if (!frame.every(Number.isFinite)) return false;
+    const frame = parseFrame(this.quotient.space, xs);
+    if (!frame) return false;
     this.camera = wrap(this.quotient, frame).frame;
     this.velocity = [0, 0, 0];
     return true;
@@ -461,7 +463,7 @@ export class ClosedCase implements Case {
     // Rotations of the camera's own axes are the same matrices in all three models.
     let f = applyLook(this.camera as S3.S3Isometry, input.look) as Mat4;
     const target = flyTarget(input, k.speed as number);
-    this.sim.advance(dt, (h) => {
+    substeps(dt, SIM_STEP, (h) => {
       easeVelocity(this.velocity, target, h);
       const [vr, vu, vf] = this.velocity;
       if (vr || vu || vf) {

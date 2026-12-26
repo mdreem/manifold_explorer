@@ -246,6 +246,78 @@ export function circularVelocity(
   return v.map((c) => c * ut);
 }
 
+/**
+ * 4-velocity of the orbit of constant r through `pos` that heads along `dir`: a circle in the
+ * equatorial plane or without spin, otherwise a "spherical" orbit that keeps its r while its plane
+ * turns (Wilkins 1972). `dir` is first made tangent to the surface r = const, which gives
+ * dr/dτ = 0; the speed is then the one root of d²r/dτ² = 0, found by bisection between rest and
+ * the speed of light. Null where no such orbit exists (inside the light orbit for that direction).
+ */
+export function sphericalVelocity(
+  a: number,
+  pos: ArrayLike<number>,
+  dir: ArrayLike<number>,
+): Float64Array | null {
+  const [x, y, z] = [pos[0], pos[1], pos[2]];
+  const { dr } = fieldGradient(a, x, y, z);
+  const dr2 = dr[0] * dr[0] + dr[1] * dr[1] + dr[2] * dr[2];
+  const along = (dir[0] * dr[0] + dir[1] * dr[1] + dir[2] * dr[2]) / dr2;
+  const t = [dir[0] - along * dr[0], dir[1] - along * dr[1], dir[2] - along * dr[2]];
+  const len = Math.hypot(t[0], t[1], t[2]);
+  if (!(len > 1e-9)) return null;
+  for (let i = 0; i < 3; i++) t[i] /= len;
+
+  // v = (1, ω t) is timelike between the roots of g(v, v) = A + 2Bω + Cω² = 0.
+  const g = metric(a, x, y, z);
+  const A = g[0];
+  const B = g[1] * t[0] + g[2] * t[1] + g[3] * t[2];
+  let C = 0;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C += g[4 * (i + 1) + j + 1] * t[i] * t[j];
+  const disc = B * B - A * C;
+  if (!(disc > 0) || !(C > 0)) return null;
+  const hi0 = (-B + Math.sqrt(disc)) / C;
+  const lo0 = Math.max(0, (-B - Math.sqrt(disc)) / C);
+  if (!(hi0 > lo0)) return null;
+
+  // d²r/dλ² along the geodesic with dx/dλ = v: the rate of ∂r·ẋ, by a central difference along
+  // the flow. Its sign does not depend on how v is normalised.
+  const k = new Float64Array(8);
+  const probe = new Float64Array(8);
+  const rate = (s: Float64Array): number => {
+    derivatives(a, s, k);
+    const d = fieldGradient(a, s[1], s[2], s[3]).dr;
+    return d[0] * k[1] + d[1] * k[2] + d[2] * k[3];
+  };
+  const s = new Float64Array(8);
+  const flow = new Float64Array(8);
+  const accel = (omega: number): number => {
+    const p = lower(g, [1, omega * t[0], omega * t[1], omega * t[2]]);
+    s.set([0, x, y, z, p[0], p[1], p[2], p[3]]);
+    derivatives(a, s, flow);
+    const eps = 1e-4 * Math.hypot(x, y, z);
+    for (let i = 0; i < 8; i++) probe[i] = s[i] + eps * flow[i];
+    const plus = rate(probe);
+    for (let i = 0; i < 8; i++) probe[i] = s[i] - eps * flow[i];
+    return (plus - rate(probe)) / (2 * eps);
+  };
+
+  const span = hi0 - lo0;
+  let lo = lo0 + 1e-9 * span;
+  let hi = hi0 - 1e-9 * span;
+  // Too slow falls in, fast enough flies out; without that change of sign there is no orbit.
+  if (!(accel(lo) < 0) || !(accel(hi) > 0)) return null;
+  for (let i = 0; i < 60; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (accel(mid) < 0) lo = mid;
+    else hi = mid;
+  }
+  const omega = 0.5 * (lo + hi);
+  const v = Float64Array.of(1, omega * t[0], omega * t[1], omega * t[2]);
+  const n = dot(g, v, v);
+  if (!(n < 0)) return null;
+  return v.map((c) => c / Math.sqrt(-n));
+}
+
 /** 4-velocity of the observer at rest in the coordinates (along ∂_t); needs f < 1. */
 export function staticVelocity(a: number, x: number, y: number, z: number): Float64Array {
   const g = metric(a, x, y, z);

@@ -1,6 +1,6 @@
 import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
 import { travelReadout } from "../speed-readout";
-import { RUN_BOOST, WALK_SPEED_KNOBS, flyTarget } from "../../shell/motion";
+import { RUN_BOOST, WALK_SPEED_KNOBS, flyTarget, parseAxes } from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
 import { type Mat4, column, identity, transformVec } from "../../math/mat4";
@@ -23,7 +23,7 @@ import type {
   CaseContext,
   SpeedReadout,
 } from "../../shell/case";
-import { FixedStep } from "../../shell/fixed-step";
+import { substeps } from "../../shell/substeps";
 import type { InputFrame } from "../../shell/input";
 import { applyLook, flyStep } from "../s3-flight/flight-step";
 import {
@@ -47,7 +47,7 @@ import { PEOPLE_KNOB, PeopleLoader, type PlayerMotion, easeWalk } from "../../pe
 import { GROUND_KNOBS, MeadowDrawer, bumpsOf } from "../../ground/meadow";
 import { spaceWaves } from "../../ground/relief";
 import { type Shadow, Terrain, sphereChart } from "../../ground/terrain";
-import { SPHERICAL } from "../../math/space";
+import { SPHERICAL, parseFrame } from "../../math/space";
 import { MaterialsLoader } from "../../scenery/materials";
 import { plantHouses, plantTrees, rockShadow, shadowOf } from "../../scenery/plant";
 import { type Planted, SCENERY_KNOB, SceneryLoader } from "../../scenery/scenery";
@@ -56,6 +56,9 @@ import { agentColour, bobAcceleration } from "../../character/appearance";
 import { drawWorldDiagram } from "./diagram";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "./props";
 import { SphereWall, type Vec3, type WallPose, cross, norm3, turn, walk, wallFrame } from "./wall";
+
+/** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
+const SIM_STEP = 1 / 60;
 
 type Agent = Walker<WallPose>;
 
@@ -302,6 +305,7 @@ export class S3WorldCase implements Case {
   private rocks: Shadow[] = [];
   private world: DrawItem[] = [];
   private pieces: PieceDraw[] = [];
+  private piecesR = NaN;
   private meshKey = "";
   /** The simple houses and trees, and where the realistic ones stand. */
   private houses: DrawItem[] = [];
@@ -311,7 +315,6 @@ export class S3WorldCase implements Case {
   private treesKey = "";
   private k: KnobValues = {};
   private ctx?: CaseContext;
-  private readonly sim = new FixedStep(1 / 60);
   private readonly rnd = seeded(42);
   private agents: Agent[] = [];
   private player: WallPose = { u: [0, 0, 1], t: [1, 0, 0], h: 0 };
@@ -345,10 +348,6 @@ export class S3WorldCase implements Case {
     for (const d of [...this.world, ...this.houses]) {
       r.destroyMesh(d.mesh);
       d.instances.destroy();
-    }
-    for (const p of this.pieces) {
-      r.destroyMesh(p.mesh);
-      p.instances.destroy();
     }
     const add = (mesh: MeshData, w: InstanceWriter, to = this.world): void => {
       const instances = r.createInstances(w.count);
@@ -402,6 +401,18 @@ export class S3WorldCase implements Case {
     }
     add(rock(0.5 / R, seeded(3)), rocks);
 
+    this.rebuildPieces(R);
+  }
+
+  /** The simple walkers' meshes depend on the scale alone, so a change of ρ leaves them be. */
+  private rebuildPieces(R: number): void {
+    if (R === this.piecesR) return;
+    this.piecesR = R;
+    const r = this.renderer!;
+    for (const p of this.pieces) {
+      r.destroyMesh(p.mesh);
+      p.instances.destroy();
+    }
     this.pieces = characterPieces.map((piece) => ({
       piece,
       mesh: r.createMesh(pieceMesh(piece, R)),
@@ -441,9 +452,9 @@ export class S3WorldCase implements Case {
   setPose(pose: string): boolean {
     const fly = decodeNumbers(pose, 18);
     if (fly && fly[0] === 1) {
-      const f = S3.reorthonormalize(Float64Array.from(fly.slice(1, 17)));
-      if (!f.every(Number.isFinite)) return false;
-      this.flightFrame = f;
+      const f = parseFrame(SPHERICAL, fly.slice(1, 17));
+      if (!f) return false;
+      this.flightFrame = f as S3.S3Isometry;
       this.flightVel = [0, 0, 0];
       this.flying = true;
       this.camPitch = Math.max(-0.5, Math.min(1.3, fly[17]));
@@ -451,11 +462,10 @@ export class S3WorldCase implements Case {
     }
     const walk = decodeNumbers(pose, 9);
     if (!walk || walk[0] !== 0) return false;
-    const u = norm3([walk[1], walk[2], walk[3]]);
-    const t0: [number, number, number] = [walk[4], walk[5], walk[6]];
-    const d = t0[0] * u[0] + t0[1] * u[1] + t0[2] * u[2];
-    const t = norm3([t0[0] - d * u[0], t0[1] - d * u[1], t0[2] - d * u[2]]);
-    if (![...u, ...t].every(Number.isFinite)) return false;
+    // A place on the wall and a heading along it: two directions that are not parallel.
+    const axes = parseAxes([walk[4], walk[5], walk[6]], [walk[1], walk[2], walk[3]]);
+    if (!axes) return false;
+    const [, t, u] = axes;
     this.player = { u, t, h: 0 };
     this.heightM = Math.max(0, walk[7]);
     this.vh = 0;
@@ -586,19 +596,23 @@ export class S3WorldCase implements Case {
     if (this.flying) {
       let f = applyLook(this.flightFrame, input.look);
       const target = flyTarget(input, k.flySpeed as number);
-      this.sim.advance(dt, (h) => {
+      let landed: WallPose | undefined;
+      substeps(dt, SIM_STEP, (h) => {
+        if (landed) return;
         f = flyStep(f, this.flightVel, target, R, h);
         stepCrowd(this.ground(), this.agents, [], this.crowdParams(R), h, this.rnd);
         this.stepAgentHair(h);
         this.easeWalk(h);
         // Flying, the air stream blows the hair back.
         this.playerHair.step(h, 0.6 * this.flightVel[2], 0.6 * this.flightVel[0], 0);
+        // Touching the ground lands, but not while still rising from a take-off: that starts
+        // at height 0. Checked every step, so a fast dive cannot pass through the ground.
+        const under = this.ground().settle(f);
+        if (under.h <= 0 && this.flightVel[1] <= 0.5) landed = under;
       });
       this.flightFrame = S3.reorthonormalize(f);
-      // Touching the ground lands.
-      const under = this.ground().settle(this.flightFrame);
-      if (under.h <= 0) {
-        this.player = { ...under, h: 0 };
+      if (landed) {
+        this.player = { ...landed, h: 0 };
         this.heightM = 0;
         this.vh = 0;
         this.flying = false;
@@ -612,7 +626,7 @@ export class S3WorldCase implements Case {
     const speed = (k.walkSpeed as number) * run;
     const [mr, mu, mf] = input.move;
     if (mu > 0 && this.heightM <= 0 && g > 0) this.vh = JUMP_SPEED;
-    this.sim.advance(dt, (h) => {
+    substeps(dt, SIM_STEP, (h) => {
       walk(this.player, (mf * speed * h) / R, (mr * speed * h) / R, rho);
       this.heightM += this.vh * h;
       this.vh -= g * h;

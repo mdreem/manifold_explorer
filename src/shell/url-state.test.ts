@@ -4,6 +4,7 @@ import {
   decodeKnobs,
   decodeKnobsWithPresets,
   decodeNumbers,
+  parseNumber,
   decodePose,
   encodeHash,
   encodeNumbers,
@@ -126,5 +127,33 @@ describe("hashFor", () => {
       scene: "b",
       R: 3,
     });
+  });
+});
+
+describe("numbers from a link", () => {
+  it("reads what a link writes", () => {
+    for (const x of [0, 12, -0.5, 1e-7, -3.25e21, 0.1 + 0.2])
+      expect(parseNumber(String(x))).toBe(x);
+    expect(parseNumber("+2")).toBe(2);
+    expect(parseNumber(".5")).toBe(0.5);
+    expect(parseNumber("5.")).toBe(5);
+  });
+
+  it("does not read a missing or foreign value as a number", () => {
+    for (const raw of ["", " ", "0x10", "1e", "1e999", "Infinity", "NaN", "1 2", "12px", "--1"])
+      expect(parseNumber(raw)).toBeUndefined();
+  });
+
+  it("keeps a knob's default when its value is empty", () => {
+    expect(decodeKnobs(readHash("#r="), defs).r).toBe(2);
+    expect(decodeKnobs(readHash("#r=0x5"), defs).r).toBe(2);
+    expect(decodeKnobs(readHash("#r=5"), defs).r).toBe(5);
+  });
+
+  it("refuses a pose with a gap in it", () => {
+    expect(decodeNumbers("", 1)).toBeUndefined();
+    expect(decodeNumbers("1__2", 3)).toBeUndefined();
+    expect(decodeNumbers("1_0x10_2", 3)).toBeUndefined();
+    expect(decodeNumbers("1_-2.5_3e-4", 3)).toEqual([1, -2.5, 3e-4]);
   });
 });

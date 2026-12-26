@@ -17,6 +17,7 @@ import { prefs } from "./prefs";
 import { settings } from "./settings";
 import { splitRects } from "./split";
 import { TourPlayer } from "./tour-player";
+import { UrlWriter } from "./url-writer";
 import {
   decodeKnobs,
   decodeKnobsWithPresets,
@@ -100,6 +101,7 @@ export class App {
   private last = 0;
   private bench = false;
   private readonly input: Input;
+  private readonly url = new UrlWriter();
   private readonly fps: FpsOverlay;
   private readonly hud: Hud;
   private readonly gallery: Gallery;
@@ -172,7 +174,7 @@ export class App {
         if (!r) return;
         Object.assign(r.values, values);
         this.panel?.refresh();
-        this.writeUrl();
+        this.writeUrlSoon();
       },
       current: (key) => this.running?.values[key],
       onEnd: (finished) => {
@@ -347,6 +349,8 @@ export class App {
     // A first-time visitor without a link starts at the gallery, over the default world.
     if (firstVisit && this.running) this.gallery.open(this.running.entry.id, devMode(), true);
     window.addEventListener("hashchange", () => this.followLink());
+    // A link that is still waiting to be written must not be lost with the page.
+    window.addEventListener("pagehide", () => this.url.flush());
     requestAnimationFrame(this.frame);
   }
 
@@ -494,7 +498,7 @@ export class App {
     this.panel = new KnobPanel(this.ui.panel, entry.title, instance.knobs, values, {
       onChange: () => {
         this.attract = false;
-        this.writeUrl();
+        this.writeUrlSoon();
       },
       onButton: (key) => {
         this.attract = false;
@@ -613,13 +617,20 @@ export class App {
    * The URL is a projection of the view state (`hashFor`). A new world is a new history
    * entry (Back returns to the previous one); knob changes replace the current entry.
    */
+  /** Writes the state's link at once: for a single change (a new world, a toggle, a pose). */
   private writeUrl(push = false, pose?: string): void {
     const r = this.running;
     if (!r) return;
     const hash = this.hashOf(r, false, pose);
-    if (push) history.pushState(null, "", hash);
-    else history.replaceState(null, "", hash);
+    if (push) this.url.push(hash);
+    else this.url.replaceNow(hash);
     // The URL is written when what is drawn changes; do not average over the change.
+    this.fps.restart();
+  }
+
+  /** The same for a change that may come on every frame (a slider drag, a tour's glide). */
+  private writeUrlSoon(): void {
+    this.url.replace(() => (this.running ? this.hashOf(this.running, false) : undefined));
     this.fps.restart();
   }
 

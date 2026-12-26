@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Axes, cross3, dot3, easeVelocity, inAxes, lookAxes } from "./motion";
+import { type Axes, cross3, dot3, easeVelocity, inAxes, lookAxes, parseAxes } from "./motion";
 
 const start: Axes = [
   [1, 0, 0],
@@ -27,5 +27,22 @@ describe("shared flight controller", () => {
     for (let i = 0; i < 60; i++) easeVelocity(v, [0, 0, 5], 1 / 60);
     expect(v[2]).toBeGreaterThan(4.9);
     expect(v[2]).toBeLessThanOrEqual(5);
+  });
+});
+
+describe("axes from a link", () => {
+  it("takes an up and a back direction, of any length", () => {
+    const axes = parseAxes([0, 2, 0.5], [0, 0, 3])!;
+    expect(axes[2]).toEqual([0, 0, 1]);
+    expect(axes[1]).toEqual([0, 1, 0]);
+    expect(axes[0]).toEqual([1, 0, 0]);
+  });
+
+  it("refuses directions that span no axes", () => {
+    expect(parseAxes([0, 0, 0], [0, 0, 1])).toBeUndefined();
+    expect(parseAxes([0, 1, 0], [0, 0, 0])).toBeUndefined();
+    expect(parseAxes([0, 0, 2], [0, 0, 1])).toBeUndefined();
+    expect(parseAxes([0, 0, -1], [0, 0, 1])).toBeUndefined();
+    expect(parseAxes([0, NaN, 0], [0, 0, 1])).toBeUndefined();
   });
 });

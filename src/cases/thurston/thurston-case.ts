@@ -1,7 +1,14 @@
 import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
 import { travelReadout } from "../speed-readout";
-import { FixedStep } from "../../shell/fixed-step";
-import { easeVelocity, flySpeedKnob, flyTarget, inAxes, lookAxes } from "../../shell/motion";
+import { substeps } from "../../shell/substeps";
+import {
+  easeVelocity,
+  flySpeedKnob,
+  flyTarget,
+  inAxes,
+  lookAxes,
+  parseAxes,
+} from "../../shell/motion";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY } from "../../shell/controls";
 import {
@@ -25,6 +32,9 @@ import type {
   SpeedReadout,
 } from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
+
+/** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
+const SIM_STEP = 1 / 60;
 
 const cross = (u: Vec3, v: Vec3): Vec3 => [
   u[1] * v[2] - u[2] * v[1],
@@ -245,7 +255,6 @@ export class ThurstonCase implements Case {
   }
 
   private velocity = [0, 0, 0];
-  private readonly sim = new FixedStep(1 / 60);
 
   readonly poseVersion = 1;
 
@@ -257,15 +266,8 @@ export class ThurstonCase implements Case {
     const xs = decodeNumbers(pose, 12);
     if (!xs) return false;
     const v = (i: number): Vec3 => [xs[i], xs[i + 1], xs[i + 2]];
-    const b = norm(v(9));
-    const u0 = v(6);
-    const u = norm([
-      u0[0] - dot(u0, b) * b[0],
-      u0[1] - dot(u0, b) * b[1],
-      u0[2] - dot(u0, b) * b[2],
-    ]);
-    const axes: [Vec3, Vec3, Vec3] = [cross(u, b), u, b];
-    if (!axes.flat().every(Number.isFinite)) return false;
+    const axes = parseAxes(v(6), v(9));
+    if (!axes) return false;
     this.p = wrap(this.lattice(), v(0)).p;
     this.axes = axes;
     return true;
@@ -302,7 +304,7 @@ export class ThurstonCase implements Case {
     this.time += dt;
     this.axes = lookAxes(this.axes, input.look);
     const target = flyTarget(input, (k.speed as number) * 0.6);
-    this.sim.advance(dt, (h) => {
+    substeps(dt, SIM_STEP, (h) => {
       easeVelocity(this.velocity, target, h);
       const v = inAxes(this.axes, this.velocity);
       const len = Math.hypot(...v);

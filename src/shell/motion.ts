@@ -73,6 +73,22 @@ export function orthonormalAxes(up: Vec3, back: Vec3): Axes {
   return [cross3(u, b), u, b];
 }
 
+/**
+ * The axes that an up and a back direction from outside (a link) describe, or undefined if they
+ * describe none: a direction without length, or the two along each other. Parsing, not repairing:
+ * `orthonormalAxes` would return axes of length 0 for these, and a view of nothing.
+ */
+export function parseAxes(up: ArrayLike<number>, back: ArrayLike<number>): Axes | undefined {
+  const [u, b] = [up, back].map((v) => [v[0], v[1], v[2]] as Vec3);
+  if (![...u, ...b].every(Number.isFinite)) return undefined;
+  const [lu, lb] = [Math.hypot(...u), Math.hypot(...b)];
+  if (!(lu > 1e-6) || !(lb > 1e-6)) return undefined;
+  // The sine of the angle between them: a link's rounding is 1e-6, a real pose has 1.
+  const across = Math.hypot(...cross3(u, b)) / (lu * lb);
+  if (!(across > 1e-3)) return undefined;
+  return orthonormalAxes(u, b);
+}
+
 /** World direction of a velocity given in the axes' frame (right, up, forward). */
 export function inAxes(axes: Axes, v: readonly number[]): Vec3 {
   const [r, u, b] = axes;
