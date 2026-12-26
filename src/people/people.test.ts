@@ -76,6 +76,20 @@ describe("people", () => {
     }
   });
 
+  it.each(infos)("$id swings no part more than 4.2 times as fast as they walk", (info) => {
+    // With light at 10 m/s and people at up to 1.7 m/s, no foot may outrun light.
+    let last = skinned(info, info.frames - 1);
+    let fastest = 0;
+    for (let f = 0; f < info.frames; f++) {
+      const now = skinned(info, f);
+      now.forEach((p, i) => {
+        fastest = Math.max(fastest, Math.hypot(...p.map((x, k) => x - last[i][k])));
+      });
+      last = now;
+    }
+    expect((fastest * info.frames) / info.stride).toBeLessThan(4.2);
+  });
+
   it("puts the player's camera at eye height, just in front of the face, moving smoothly", () => {
     const players = infos.filter((i) => i.player);
     expect(players).toHaveLength(1);

@@ -28,8 +28,13 @@ export class SkyDrawer implements PassDrawer {
     this.pipeline = device.createRenderPipeline({
       label: "day sky",
       layout: device.createPipelineLayout({ bindGroupLayouts: [renderer.frameLayout, layout] }),
-      vertex: { module, entryPoint: "vs" },
-      fragment: { module, entryPoint: "fs", targets: [{ format: gpu.format }] },
+      vertex: { module, entryPoint: "vs", constants: renderer.constants },
+      fragment: {
+        module,
+        entryPoint: "fs",
+        constants: renderer.constants,
+        targets: [{ format: gpu.format }],
+      },
       primitive: { topology: "triangle-list" },
       // At the far plane: only where nothing else has been or will be drawn.
       depthStencil: {

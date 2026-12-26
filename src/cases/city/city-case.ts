@@ -1,5 +1,6 @@
 import { CityDrawer, type CityThings } from "../../city/drawer";
 import { CITY_BANDS, CITY_LAYERS } from "../../city/layers";
+import { VEHICLES } from "../../city/vehicle";
 import { type Block, PAINTS, type Placed, planBlock } from "../../city/plan";
 import { scaled } from "../../city/draft";
 import { SIGNAL } from "../../city/furniture";
@@ -14,7 +15,7 @@ import { sightTest } from "../closed/cover";
 import { PeopleLoader, type WalkingPerson } from "../../people/people";
 import { SkyDrawer } from "../../relativity/sky";
 import { addVelocity, dopplerSeen, gammaOf } from "../../relativity/observer";
-import { shiftOf } from "../../relativity/spectrum";
+import { luminance, shiftOf } from "../../relativity/spectrum";
 import type { V3 } from "../../relativity/worldline";
 import { FLOATS_PER_VERTEX, type MeshData, sphere } from "../../render/curved/mesh-data";
 import {
@@ -73,6 +74,7 @@ const TREE_TOP = 20;
 const ON_THE_ROOF = 6;
 const PERSON: Bounds = { radius: 0.9, top: 2.1 };
 const NONE: readonly Box[] = [];
+const WHEELS = Object.values(VEHICLES).map((v) => v.wheel);
 
 /** A block with what it takes up and what it hides. */
 interface Cell {
@@ -104,12 +106,18 @@ function flatBall(radius: number): MeshData {
   return { vertices: flat, indices };
 }
 
-/** Brightness of a white wall in light shifted by D, at rest 1; steps of 2 % in D are enough. */
+/**
+ * Brightness of a white wall in light shifted by D, at rest 1, with what it gives off by its own
+ * warmth; steps of 2 % in D are enough.
+ */
 const whites = new Map<number, number>();
 function whiteAt(D: number): number {
   const step = Math.round(50 * Math.log(D));
   let w = whites.get(step);
-  if (w === undefined) whites.set(step, (w = Math.exp(shiftOf(Math.exp(step / 50)).logWhite)));
+  if (w === undefined) {
+    const { columns, logWhite } = shiftOf(Math.exp(step / 50));
+    whites.set(step, (w = Math.exp(logWhite) * (1 + Math.max(0, luminance(columns[6])))));
+  }
   return w;
 }
 
@@ -285,7 +293,10 @@ export class CityCase implements Case {
       "Drag β slowly from 0 to 0.9: the houses beside you, then those behind you, move into the picture.",
       "Look at a red traffic light and raise β to about 0.2: it turns green.",
       "At β = 0.3 the trees ahead glow: you see them by their infrared, which leaves reflect strongly.",
-      "Set β to 0 and the cars to 0.8 c, and watch one pass: you see its back while it is still beside you.",
+      "At β = 0.9 look ahead: the coloured rings are gaps in sunlight's infrared, where water vapour in the air has swallowed it, shifted into view.",
+      "At β = 0.97 you see the city's own heat: at 22 °C everything glows in far infrared, and ahead that is now visible light.",
+      "Set β to 0 and the cars to 0.8 c, and watch one pass: you see its back while it is still beside you, and its two ends in different colours.",
+      "Set light to 10 m/s and look at the people: the foot that swings forward moves at up to 0.7 c, so those who come towards you have bluer legs than heads, and those who leave have darker ones.",
       "Press W and look at the end of the street: when you speed up, it first seems to move away.",
       "Turn off the brightness change to see the colours behind you, which would be too faint.",
     ],
@@ -488,14 +499,14 @@ export class CityCase implements Case {
     const c = k.c as number;
     const inCamera = (v: V3): V3 =>
       axes.map((a) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2]) as unknown as V3;
-    /** Where something stands, in camera coordinates; `squeeze` shortens it along its length. */
-    const frameAt = (at: V3, turn: number, squeeze = 1): Mat4 => {
+    /** Where something stands, in camera coordinates. */
+    const frameAt = (at: V3, turn: number): Mat4 => {
       const a = (Math.PI / 2) * turn;
       const [co, si] = [Math.cos(a), Math.sin(a)];
       const m = identity();
       m.set(inCamera([co, 0, -si]), 0);
       m.set(inCamera([0, 1, 0]), 4);
-      m.set(inCamera([si * squeeze, 0, co * squeeze]), 8);
+      m.set(inCamera([si, 0, co]), 8);
       m.set(inCamera([at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]), 12);
       return m;
     };
@@ -637,7 +648,8 @@ export class CityCase implements Case {
       if (!inPicture(bounds)(car.seen)) continue;
       find(car.seen, bounds, () =>
         put(kind, {
-          frame: frameAt(car.seen, car.turn, squeeze),
+          frame: frameAt(car.seen, car.turn),
+          rolled: this.rolled(car, traffic),
           tint: PAINTS[car.paint],
           scale: 1,
           velocity: inCamera(car.velocity),
@@ -690,6 +702,13 @@ export class CityCase implements Case {
         this.sky!,
       ],
     );
+  }
+
+  /** The angle of a car's wheels when the light left that shows it; the street is shorter to it. */
+  private rolled(car: Car, traffic: number): number {
+    const ago = Math.hypot(...car.seen.map((x, i) => x - this.eye[i]));
+    const metres = (this.driven - traffic * ago) * Math.sqrt(1 - traffic ** 2);
+    return (metres / WHEELS[car.style] + car.paint) % (2 * Math.PI);
   }
 
   private readonly bulbData = new Float32Array(FLOATS_PER_INSTANCE * 4096);

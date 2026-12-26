@@ -1,4 +1,4 @@
-import type { Bands } from "../../relativity/spectrum";
+import { type Bands, WARM } from "../../relativity/spectrum";
 import type { Gpu } from "../../shell/case";
 
 /** As in textured.wgsl. */
@@ -18,10 +18,7 @@ export class Materials {
   constructor(
     { device }: Gpu,
     mips: readonly (readonly ImageBitmap[])[],
-    /**
-     * Brightness of each layer in the near infrared and ultraviolet, relative to the visible; a 1
-     * after them marks the ground.
-     */
+    /** How each layer looks beyond the visible. */
     bands: readonly Bands[],
   ) {
     this.bands = device.createBuffer({
@@ -29,7 +26,9 @@ export class Materials {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     const data = new Float32Array(4 * MAX_LAYERS);
-    bands.forEach((b, i) => data.set(b, 4 * i));
+    bands.forEach((b, i) =>
+      data.set([b.infrared, b.ultraviolet, b.kelvin / WARM, b.ground ? 1 : 0], 4 * i),
+    );
     device.queue.writeBuffer(this.bands, 0, data);
     this.layout = device.createBindGroupLayout({
       entries: [

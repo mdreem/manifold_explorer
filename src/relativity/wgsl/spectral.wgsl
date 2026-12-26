@@ -1,5 +1,6 @@
 // The colours and brightness of shifted sunlight, from the table of src/relativity/spectrum.ts.
-// The shader that includes this declares `shifts: texture_2d<f32>` and `shifts_sampler`.
+// The shader that includes this declares `shifts` and `moving_shifts`, both texture_2d<f32>, and
+// `shifts_sampler`.
 
 const SHIFT_LOG_MIN = -SHIFT_LOG_MAX;
 const LUMINANCE = vec3f(0.2126, 0.7152, 0.0722);
@@ -23,8 +24,7 @@ fn to_screen(light: vec3f) -> vec3f {
 // Light in the five bands (rgb, and infrared and ultraviolet in `beyond`), and `blue` of the
 // blue of the sky, shifted by d. `beaming` 0 leaves out the change in brightness.
 fn shifted_light(rgb: vec3f, beyond: vec2f, blue: f32, d: f32, beaming: f32) -> vec3f {
-  let at = clamp((log(d) - SHIFT_LOG_MIN) / (SHIFT_LOG_MAX - SHIFT_LOG_MIN), 0.0, 1.0);
-  let u = (at * (SHIFT_STEPS - 1.0) + 0.5) / SHIFT_STEPS;
+  let u = shift_place(d);
   let r = shift_row(u, 0.0);
   let g = shift_row(u, 1.0);
   let b = shift_row(u, 2.0);
@@ -35,6 +35,49 @@ fn shifted_light(rgb: vec3f, beyond: vec2f, blue: f32, d: f32, beaming: f32) -> 
     out += shift_row(u, 4.0).rgb * blue;
   }
   return max(out, vec3f(0.0)) * exp(beaming * r.a);
+}
+
+// Light that has been shifted twice: by `got` when it reached a surface that moves, and by d when
+// it left that surface for the eye. `beam` is the light's own shift of irradiance per wavelength
+// beyond the cube of `got`, which is what a beam has.
+fn moving_light(rgb: vec3f, beyond: vec2f, d: f32, got: f32, beam: f32, beaming: f32) -> vec3f {
+  let both = clamp((log(d * got) - SHIFT_LOG_MIN) / (SHIFT_LOG_MAX - SHIFT_LOG_MIN), 0.0, 1.0);
+  let u = (both * (MOVING_STEPS - 1.0) + 0.5) / MOVING_STEPS;
+  let way_in = clamp(0.5 + 0.5 * log(got) / MOVING_IN_LOG_MAX, 0.0, 1.0);
+  let v = way_in * (MOVING_IN_STEPS - 1.0) + 0.5;
+  let r = moving_row(u, v, 0.0);
+  let g = moving_row(u, v, 1.0);
+  let b = moving_row(u, v, 2.0);
+  let uv = moving_row(u, v, 3.0);
+  let out = r.rgb * rgb.r + g.rgb * rgb.g + b.rgb * rgb.b + vec3f(g.a, b.a, uv.a) * beyond.x +
+    uv.rgb * beyond.y;
+  return max(out, vec3f(0.0)) * exp(beaming * r.a) * select(1.0, beam, beaming > 0.5);
+}
+
+fn moving_row(u: f32, v: f32, row: f32) -> vec4f {
+  let at = vec2f(u, (row * MOVING_IN_STEPS + v) / (4.0 * MOVING_IN_STEPS));
+  return textureSampleLevel(moving_shifts, shifts_sampler, at, 0.0);
+}
+
+// The light that things give off by themselves because they are warm, in the same units: `warmth` is
+// their temperature over WARM (src/relativity/spectrum.ts). Shifted light of a warm body is the
+// light of a warmer one. Below D = 2.5 it is less than a millionth of daylight.
+fn heat_light(warmth: f32, d: f32, beaming: f32) -> vec3f {
+  if (d < 2.5) {
+    return vec3f(0.0);
+  }
+  let row = shift_row(shift_place(d * warmth), 5.0);
+  var white = row.a;
+  if (beaming < 0.5) {
+    white -= shift_row(shift_place(d), 0.0).a;
+  }
+  return max(row.rgb, vec3f(0.0)) * exp(white);
+}
+
+// Where the shift d is in the table.
+fn shift_place(d: f32) -> f32 {
+  let at = clamp((log(d) - SHIFT_LOG_MIN) / (SHIFT_LOG_MAX - SHIFT_LOG_MIN), 0.0, 1.0);
+  return (at * (SHIFT_STEPS - 1.0) + 0.5) / SHIFT_STEPS;
 }
 
 fn shift_row(u: f32, row: f32) -> vec4f {

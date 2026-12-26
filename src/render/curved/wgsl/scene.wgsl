@@ -10,9 +10,9 @@ struct Frame {
   geom: vec4f,       // curvature K (+1, 0, −1), depth per unit distance, dimming per unit distance,
                      // distance where the drawn world ends (0: nowhere)
   boost: vec4f,      // the observer's motion past the camera: γβ along its direction, γ
-  shift: vec4f,      // x: 1 to shift the colours of light by that motion, 2 to do so with the
-                     // spectral model: then y: 1 with the change in brightness, z: exposure,
-                     // w: 1 with any shift at all
+  shift: vec4f,      // x: 1 to shift the colours of light by that motion; for the spectral model
+                     // y: 1 with the change in brightness, z: exposure, w: 1 with any shift
+  screen: vec4f,     // the picture's corner and size in pixels
 };
 
 struct PassInfo {
@@ -28,6 +28,10 @@ struct PassInfo {
 
 @group(0) @binding(4) var shifts: texture_2d<f32>;
 @group(0) @binding(5) var shifts_sampler: sampler;
+@group(0) @binding(6) var moving_shifts: texture_2d<f32>;
+
+// Whether colours go through the spectral model (src/relativity/spectrum.ts).
+override SPECTRAL: bool = false;
 
 // The curvature K if it never changes: the compiler then drops all that is for other spaces.
 override CURVATURE: f32 = 9.0;
@@ -63,13 +67,23 @@ fn unit_normal(p: vec4f, v: vec4f) -> vec4f {
 
 // Light arriving at a surface point p (on the model) with unit normal n.
 fn surface_light(p: vec4f, n: vec4f) -> vec3f {
+  return fill_light(p, n) + lamp_light(p, n);
+}
+
+// The part that comes from all around.
+fn fill_light(p: vec4f, n: vec4f) -> f32 {
   let k = curvature();
   // Headlight: light arrives from the camera along the geodesic through p. The tangent at p
   // pointing to the camera (0,0,0,1) is e_w − p_w·p. Both arcs carry light, hence abs().
   // The same formula holds in all three models: it is e_w projected onto the tangent space.
   let to_cam = vec4f(0.0, 0.0, 0.0, 1.0) - p.w * p;
   let head = abs(gdot(n, to_cam, k)) / sqrt(max(gdot(to_cam, to_cam, k), 1e-10));
-  let light = frame.light.y + frame.light.x * head;
+  return frame.light.y + frame.light.x * head;
+}
+
+// The part that comes from the lamp.
+fn lamp_light(p: vec4f, n: vec4f) -> vec3f {
+  let k = curvature();
   var lamp_rgb = vec3f(0.0);
   if (frame.lamp_color.w > 0.5) {
     // A point lamp: its light spreads over spheres of area 4πR²·sin_K²(d), so irradiance
@@ -105,7 +119,7 @@ fn surface_light(p: vec4f, n: vec4f) -> vec3f {
     let lambert = abs(gdot(n, t, k)) / sqrt(max(gdot(t, t, k), 1e-10));
     lamp_rgb = frame.lamp_color.rgb * lambert / s2;
   }
-  return light + lamp_rgb;
+  return lamp_rgb;
 }
 
 // The colour after dimming and haze over the distance chi. Where the drawn world ends, it has
@@ -127,22 +141,22 @@ fn clearness(chi: f32) -> f32 {
 // What reaches the observer from the surface point p at the distance chi: dimming and haze on the
 // way, then the Doppler shift of light from that direction, γ + γβ·d.
 fn arriving(rgb: vec3f, p: vec4f, chi: f32) -> vec3f {
-  return arriving_from(rgb, vec2f(1.0), 1.0, p, chi);
+  return arriving_from(rgb, vec3f(1.0), p, chi);
 }
 
 // The same for a surface with a known look beyond the visible: `beyond` is its brightness in the
-// near infrared and ultraviolet, relative to the visible. `sent` is the shift from its own motion.
-// Only the spectral model takes note of either.
-fn arriving_from(rgb: vec3f, beyond: vec2f, sent: f32, p: vec4f, chi: f32) -> vec3f {
-  if (frame.shift.x > 1.5) {
+// near infrared and ultraviolet, relative to the visible, and its temperature relative to WARM.
+// Only the spectral model takes note of it.
+fn arriving_from(rgb: vec3f, beyond: vec3f, p: vec4f, chi: f32) -> vec3f {
+  if (SPECTRAL) {
     let surface = to_linear(rgb) * exp(-frame.geom.z * chi);
     let fog = to_linear(frame.fog.rgb);
     let seen = clearness(chi);
     let light = mix(fog, surface, seen);
-    let more = mix(HAZE_BEYOND * dot(fog, LUMINANCE), beyond * dot(surface, LUMINANCE), seen);
-    // The haze is at rest, so far cars take on its shift; near ones have their own.
-    let d = shift_from(p) * mix(1.0, sent, seen);
-    return spectral_picture(light, more, 0.0, select(1.0, d, frame.shift.w > 0.5));
+    let more = mix(HAZE_BEYOND * dot(fog, LUMINANCE), beyond.xy * dot(surface, LUMINANCE), seen);
+    let d = select(1.0, shift_from(p), frame.shift.w > 0.5);
+    // Haze is as warm as what it hides, so it takes nothing away from the light of warmth.
+    return spectral_picture(light, more, 0.0, d, beyond.z);
   }
   let light = haze(rgb, chi);
   if (frame.shift.x < 0.5) {
@@ -151,8 +165,50 @@ fn arriving_from(rgb: vec3f, beyond: vec2f, sent: f32, p: vec4f, chi: f32) -> ve
   return shift_display(light, shift_from(p));
 }
 
+// How the light of a moving surface is shifted: on its way from there to a camera at rest, on its
+// way there from the lamp, and there from all around.
+struct Shifts {
+  sent: f32,
+  lamp: f32,
+  around: f32,
+};
+
+// The same for a surface that moves: `around` and `lamp` are its looks in the light from all around
+// and in that of the lamp alone. Things in motion only exist in worlds with the spectral model.
+fn arriving_moving(
+  around: vec3f, lamp: vec3f, beyond: vec3f, by: Shifts, p: vec4f, chi: f32,
+) -> vec3f {
+  let shown = frame.shift.w > 0.5;
+  let still = select(1.0, shift_from(p), shown);
+  let d = select(1.0, still * by.sent, shown);
+  let beaming = frame.shift.y;
+  var light = moving_light(lamp, beyond.xy * dot(lamp, LUMINANCE), d,
+    select(1.0, by.lamp, shown), 1.0, beaming);
+  // Light from everywhere is radiance, whose fifth power counts, two more than for a beam.
+  let got = select(1.0, by.around, shown);
+  light += moving_light(around, beyond.xy * dot(around, LUMINANCE), d, got, got * got, beaming);
+  light += heat_light(beyond.z, d, beaming);
+  let fog = to_linear(frame.fog.rgb);
+  let air = shifted_light(fog, HAZE_BEYOND * dot(fog, LUMINANCE), 0.0, still, beaming);
+  return to_screen(frame.shift.z * mix(air, light, clearness(chi)));
+}
+
+// The direction in which the observer sees the pixel being drawn. Between the corners of a triangle
+// it is not quite that of the point p that is drawn there, since aberration bends straight lines,
+// and shifted light has bands of colour fine enough to show that.
+var<private> looking: vec3f;
+
+fn look_at_pixel(position: vec4f) {
+  let at = (position.xy - frame.screen.xy) / frame.screen.zw;
+  looking = normalize(vec3f((2.0 * at.x - 1.0) / frame.proj.x, (1.0 - 2.0 * at.y) / frame.proj.y,
+    -1.0));
+}
+
 // Doppler factor of light from a point at rest.
 fn shift_from(p: vec4f) -> f32 {
+  if (SPECTRAL) {
+    return 1.0 / (frame.boost.w - dot(frame.boost.xyz, looking));
+  }
   let d = pass_info.sign * p.xyz / max(length(p.xyz), 1e-9);
   return frame.boost.w + dot(frame.boost.xyz, d);
 }
@@ -160,8 +216,10 @@ fn shift_from(p: vec4f) -> f32 {
 // Haze scatters short waves a little better.
 const HAZE_BEYOND = vec2f(0.8, 1.1);
 
-fn spectral_picture(rgb: vec3f, more: vec2f, blue: f32, d: f32) -> vec3f {
-  return to_screen(frame.shift.z * shifted_light(rgb, more, blue, d, frame.shift.y));
+fn spectral_picture(rgb: vec3f, more: vec2f, blue: f32, d: f32, warmth: f32) -> vec3f {
+  let light = shifted_light(rgb, more, blue, d, frame.shift.y) +
+    heat_light(warmth, d, frame.shift.y);
+  return to_screen(frame.shift.z * light);
 }
 
 // A lamp of one wavelength (nm): unlike paint it has a spectrum we know exactly.

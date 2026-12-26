@@ -1,5 +1,5 @@
 /**
- * Bytes per vertex: position f32×3, normal snorm8×4, uv f32×2, then layer, shade, tint and rank
+ * Bytes per vertex: position f32×3, normal and 1 for a part of a wheel snorm8×4, uv f32×2, then layer, shade, tint and rank
  * u8×4, and root f32×3.
  */
 export const TEXTURED_VERTEX_BYTES = 40;
@@ -66,7 +66,13 @@ export interface Prunable {
   readonly root: P3;
 }
 
-const FLOATS = 15;
+/** A part of a wheel that turns about the axis x through `root`, which is its radius above the road. */
+export interface Turning {
+  readonly wheel: true;
+  readonly root: P3;
+}
+
+const FLOATS = 16;
 
 export class TexturedMeshBuilder {
   private readonly v: number[] = [];
@@ -76,9 +82,10 @@ export class TexturedMeshBuilder {
     return this.i.length / 3;
   }
 
-  vertex(p: P3, n: P3, u: number, v: number, s: Surface, prune?: Prunable): number {
+  vertex(p: P3, n: P3, u: number, v: number, s: Surface, on?: Prunable | Turning): number {
     this.v.push(...p, ...n, u, v, s.layer, s.shade ?? 1, s.tint ?? 0);
-    this.v.push(prune?.rank ?? 0, ...(prune?.root ?? p));
+    const wheel = on !== undefined && "wheel" in on;
+    this.v.push(on && !wheel ? (on as Prunable).rank : 0, ...(on?.root ?? p), wheel ? 1 : 0);
     return this.v.length / FLOATS - 1;
   }
 
@@ -92,18 +99,16 @@ export class TexturedMeshBuilder {
     const out = new DataView(vertices.buffer);
     for (let k = 0; k < count; k++) {
       const at = k * TEXTURED_VERTEX_BYTES;
-      const [px, py, pz, nx, ny, nz, u, v, layer, shade, tint, rank, ...root] = this.v.slice(
-        FLOATS * k,
-        FLOATS * (k + 1),
-      );
+      const [px, py, pz, nx, ny, nz, u, v, layer, shade, tint, rank, rx, ry, rz, wheel] =
+        this.v.slice(FLOATS * k, FLOATS * (k + 1));
       [px, py, pz].forEach((x, j) => out.setFloat32(at + 4 * j, x, true));
-      [nx, ny, nz].forEach((x, j) => out.setInt8(at + 12 + j, Math.round(127 * x)));
+      [nx, ny, nz, wheel].forEach((x, j) => out.setInt8(at + 12 + j, Math.round(127 * x)));
       out.setFloat32(at + 16, u, true);
       out.setFloat32(at + 20, v, true);
       [layer, 255 * shade, 255 * tint, 255 * rank].forEach((x, j) =>
         out.setUint8(at + 24 + j, Math.round(x)),
       );
-      root.forEach((x, j) => out.setFloat32(at + 28 + 4 * j, x, true));
+      [rx, ry, rz].forEach((x, j) => out.setFloat32(at + 28 + 4 * j, x, true));
     }
     return { vertices, indices: new Uint32Array(this.i) };
   }

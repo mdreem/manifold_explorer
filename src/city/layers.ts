@@ -11,7 +11,7 @@ const MATERIALS = {
   concrete: [2, MATERIAL_BANDS.mineral],
   slate: [2, MATERIAL_BANDS.mineral],
   gravel: [4, MATERIAL_BANDS.mineral],
-  asphalt: [4, [...MATERIAL_BANDS.asphalt, 1]],
+  asphalt: [4, { ...MATERIAL_BANDS.asphalt, ground: true }],
   paving: [2, MATERIAL_BANDS.mineral],
   sash: [1, MATERIAL_BANDS.glass],
   office: [1, MATERIAL_BANDS.glass],

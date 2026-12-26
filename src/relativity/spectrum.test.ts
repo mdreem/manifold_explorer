@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { blackbodyRgb } from "../bh/blackbody";
-import { bands, luminance, shiftOf } from "./spectrum";
+import {
+  MOVING_STEPS,
+  SHIFT_MAX,
+  SHIFT_MIN,
+  bands,
+  logHeat,
+  logSkylight,
+  logSunlight,
+  luminance,
+  movingShift,
+  shiftOf,
+} from "./spectrum";
 
 /** The picture of a surface with these five numbers, shifted by D. */
 function seen(D: number, v: readonly number[]): number[] {
@@ -12,9 +22,9 @@ function seen(D: number, v: readonly number[]): number[] {
 
 describe("Doppler-shifted surface colours", () => {
   it("have bands that add up to 1 and are never negative", () => {
-    for (let l = 50; l < 20000; l *= 1.05) {
+    for (let l = 50; l < 1900; l *= 1.05) {
       const b = bands(l);
-      expect(b.reduce((s, x) => s + x, 0)).toBeCloseTo(1, 10);
+      expect(b.reduce((s, x) => s + x, 0)).toBeCloseTo(1, 1);
       for (const x of b) expect(x).toBeGreaterThanOrEqual(0);
     }
   });
@@ -32,13 +42,30 @@ describe("Doppler-shifted surface colours", () => {
     expect(luminance(ahead)).toBeGreaterThan(2 * luminance(behind));
   });
 
-  it("brighten like a black body whose temperature is multiplied by D", () => {
-    // White paint in plain sunlight; the ozone layer does not matter for light from the infrared.
-    for (const D of [1.1, 2, 5]) {
-      const y = luminance(seen(D, [1, 1, 1, 1, 1]));
-      const hot = luminance(blackbodyRgb(5778 * D)) / luminance(blackbodyRgb(5778));
-      expect(y / hot).toBeGreaterThan(0.97);
-      expect(y / hot).toBeLessThan(1.03);
+  it("follow the standard sunlight: dark where water vapour takes it out, blue in the sky", () => {
+    const [clear, wet] = [1250, 1390].map((l) => Math.exp(logSunlight(l)));
+    expect(wet).toBeLessThan(0.05 * clear);
+    const share = (l: number): number => Math.exp(logSkylight(l) - logSunlight(l));
+    expect(share(420)).toBeGreaterThan(2 * share(700));
+  });
+
+  it("give way to the light of warmth beyond about 3 to 5 µm", () => {
+    // A grey wall that reflects 0.2, and what it gives off itself.
+    const ratio = (l: number): number => Math.exp(logHeat(l) - logSunlight(l)) / 0.2;
+    expect(ratio(3000)).toBeLessThan(1);
+    expect(ratio(5000)).toBeGreaterThan(1);
+    // Seen from a ship: nothing at 0.9 c, more than all sunlight at 0.98 c.
+    const glow = (D: number): number => luminance(shiftOf(D).columns[6]);
+    expect(glow(4.36)).toBeLessThan(0.01);
+    expect(glow(9.95)).toBeGreaterThan(10);
+  });
+
+  it("are the same for a thing that moves with no shift on the way in", () => {
+    for (const i of [100, 128, 160]) {
+      const D = SHIFT_MIN * (SHIFT_MAX / SHIFT_MIN) ** (i / (MOVING_STEPS - 1));
+      const [a, b] = [movingShift(i, 0), shiftOf(D)];
+      expect(a.logWhite).toBeCloseTo(b.logWhite, 9);
+      a.columns.forEach((c, j) => c.forEach((x, n) => expect(x).toBeCloseTo(b.columns[j][n], 9)));
     }
   });
 

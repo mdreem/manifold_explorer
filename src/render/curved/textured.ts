@@ -11,7 +11,7 @@ import type { CurvedRenderer, PassDrawer } from "./renderer";
 import { texturedShader } from "./shaders";
 import { type Viewpoint, apparentDistance } from "./skinned";
 
-/** Model matrix (16), tint and brightness (4), scale, share of leaves and depth (4, one unused), velocity (4). */
+/** Model matrix (16), tint and brightness (4), scale, share of leaves, depth and wheels (4), velocity (4). */
 const FLOATS_PER_THING = 28;
 
 const AT_REST = [0, 0, 0] as const;
@@ -30,9 +30,11 @@ export interface Thing {
   readonly brightness?: number;
   /**
    * Velocity in units of c, in camera axes, for things that move (flat space only). `frame` is then
-   * where it was when the light left its origin.
+   * where it was when the light left its origin, and `rolled` the angle (rad) of its wheels then.
+   * Its frame and its mesh are those of the thing at rest: the shader shortens it.
    */
   readonly velocity?: readonly [number, number, number];
+  readonly rolled?: number;
 }
 
 /** When to draw less of a kind of thing, and when none of it. */
@@ -192,6 +194,7 @@ export class TexturedPipeline implements PassDrawer {
             data[at + 20] = t.scale;
             data[at + 21] = keep;
             data[at + 22] = t.nearer ?? 0;
+            data[at + 23] = t.rolled ?? 0;
             data.set(t.velocity ?? AT_REST, at + 24);
             at += FLOATS_PER_THING;
           }
