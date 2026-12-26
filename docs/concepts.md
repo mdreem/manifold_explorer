@@ -1,0 +1,69 @@
+# Concepts
+
+The ideas behind the worlds, each in a sentence or two, and where to see them. Those marked ★ carry the
+most: once you know them, much of the code reads easily.
+
+## Space
+
+- **Geodesic.** The straightest possible line in a curved space. Light and coasting ships follow them.
+- **★ Projective model.** A picture of a curved space in which all geodesics are straight lines. S³, E³
+  and H³ have one, so ordinary graphics cards can draw them. → _The 3-sphere_
+- **Antipode.** The point opposite to you in S³, where all geodesics from you meet again. → _The 3-sphere_, antipodal lamp
+- **Parallel transport.** Carrying a direction along a path without turning it. In a curved space it can
+  come back turned.
+- **Exponential map.** Goes from a flat drawing around a point into the curved space: direction and
+  distance become the point that you reach.
+- **Horosphere.** A sphere in H³ with its centre infinitely far away. Flat inside, bent from outside.
+  → _Flat ground in hyperbolic space_
+- **Parabolic isometry.** A motion of H³ that turns about a point at infinity. It slides a horosphere
+  along itself.
+- **★ Quotient.** A closed space is a big space with points identified by a group. You see the big space
+  with copies. → _Closed universes_
+- **Dirichlet domain.** All points nearer to you than to any copy of you: the natural room of a closed space.
+- **Cayley graph.** The map of a group: which copy lies behind which wall.
+- **Orbifold.** Like a closed space, but with mirrors or axes. → _Mirror room_
+- **Orientability.** Whether left and right survive every trip. On a Klein bottle they do not. → _The endless floor_
+- **Thurston geometry.** One of the eight kinds of space that all closed 3-manifolds are pieced together from.
+  → _Twisted spaces_
+
+## Gravity
+
+- **Metric.** The rule that says how long each small step is, and how much time passes.
+- **Tetrad.** An observer's own clock and three axes. It turns directions on the screen into light rays.
+- **★ Constants of motion.** Symmetry gives numbers that never change along a path. With them, a ray's fate can be
+  known without following it.
+- **Carter's constant.** The third such number near a spinning hole. No visible symmetry explains it.
+- **Mino time.** A clock for which distance and height angle of a path no longer influence each other.
+- **ISCO.** The innermost circular orbit that is stable. The disc ends there. → _Black hole_
+- **Shadow.** From far away the dark region of a hole without spin has a radius of √27 M, not 2 M: rays aimed closer than that fall in.
+- **Critical curve, magnification.** The line on the sky where lensing enlarges things without limit. A star that crosses it flares up.
+- **Limb darkening.** Glowing gas looks darker at a grazing angle, like the edge of the sun.
+
+## Light speed
+
+- **★ Rest frame.** Solve a problem where the thing stands still, then change to your view. Contraction and
+  delay come out by themselves. → _Relativistic city_
+- **Retarded position.** Where a thing was when the light left it that you see now.
+- **Aberration.** Light seems to come from further ahead when you move, as rain does.
+- **Doppler factor.** By how much the frequency of light grows or shrinks. Brightness per wavelength goes with
+  its fifth power.
+- **Penrose–Terrell rotation.** A fast thing looks turned, not flattened.
+- **Rapidity.** The measure of speed that simply adds up. At the speed of light it is infinite.
+- **Reflectance spectrum.** How much of each wavelength a surface sends back. Three colour numbers are only its shadow,
+  so different surfaces can look alike at rest (_metamerism_) and different at speed.
+- **Kirchhoff's law.** What absorbs a wavelength well also glows well in it.
+
+## Graphics
+
+- **Ray differentials.** How far neighbouring rays drift apart. They tell how large a pixel is on what it sees.
+- **Occlusion horizon.** For every direction, how high the houses so far block the view.
+- **Backward error.** Instead of "how wrong is the answer?": "for which slightly different question is it right?"
+  → tests of the _Wormhole_
+- **Space colonization, pipe model, shape grammar.** Three ways to grow trees and houses from rules.
+- **Triplanar mapping, height blending.** Pictures on a ground that has no flat map, and mixing them so that
+  grass sticks out of earth.
+
+## Architecture
+
+- **Microkernel.** A small core that knows nothing of its plug-ins. → [Architecture](architecture.md)
+- **Vertical slice.** All that one feature needs in one folder, instead of one folder per technical layer.

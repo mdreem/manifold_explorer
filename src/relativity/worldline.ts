@@ -10,8 +10,9 @@ const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /**
  * How long ago (in metres of light travel, ≥ 0) a thing now at x, moving evenly at velocity v
  * (units of c, |v| < 1), sent out the light that reaches the origin now: the positive root of
- * |x − v·s| = s. The shader does the same for every vertex (`retarded` in motion.wgsl), so a fast
- * thing comes out turned and stretched as it should (Penrose and Terrell).
+ * |x − v·s| = s. The shader finds the same for every vertex, in the thing's rest frame
+ * (`sets_out` in motion.wgsl), so a fast thing comes out turned and stretched as it should
+ * (Penrose and Terrell).
  */
 export function lookBack(x: V3, v: V3): number {
   const a = 1 - dot(v, v);

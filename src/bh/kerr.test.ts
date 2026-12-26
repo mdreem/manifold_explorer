@@ -149,6 +149,32 @@ describe("Kerr–Schild geodesics", () => {
         expect(dot(g, e[i], e[j])).toBeCloseTo(i === j ? (i === 0 ? -1 : 1) : 0, 10);
   });
 
+  it("Page–Thorne flux is the integral of the law, for any spin", () => {
+    // Energy, angular momentum and angular velocity of circular orbits, and the flux
+    // F = −Ω′ / (r (E − ΩL)²) ∫ (E − ΩL) L′ dr from the ISCO outwards.
+    for (const a of [0, 0.5, 0.9, 0.998]) {
+      const norm = (r: number) => Math.sqrt(1 - 3 / r + (2 * a) / r ** 1.5);
+      const E = (r: number) => (1 - 2 / r + a / r ** 1.5) / norm(r);
+      const L = (r: number) =>
+        (Math.sqrt(r) * (1 - (2 * a) / r ** 1.5 + (a * a) / (r * r))) / norm(r);
+      const omega = (r: number) => 1 / (r ** 1.5 + a);
+      const slope = (f: (r: number) => number, r: number) =>
+        (f(r * (1 + 1e-5)) - f(r * (1 - 1e-5))) / (2e-5 * r);
+      const r0 = isco(a);
+      for (const r of [1.2 * r0, 3 * r0, 20 * r0]) {
+        const n = 4000;
+        const h = (r - r0) / n;
+        let sum = 0;
+        for (let i = 0; i < n; i++) {
+          const x = r0 + (i + 0.5) * h;
+          sum += (E(x) - omega(x) * L(x)) * slope(L, x) * h;
+        }
+        const flux = (-slope(omega, r) * sum) / (r * (E(r) - omega(r) * L(r)) ** 2);
+        expect(pageThorneFlux(a, r) / flux).toBeCloseTo(1, 3);
+      }
+    }
+  });
+
   it("Page–Thorne flux vanishes at the ISCO and peaks a few radii out", () => {
     expect(pageThorneFlux(0, 6)).toBe(0);
     let best = 0,

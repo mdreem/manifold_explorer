@@ -310,7 +310,7 @@ export function shipTetrad(
 
 /**
  * Page–Thorne flux of a thin disc (M = 1), up to a constant: zero at the ISCO, peaking a few
- * radii out. Page & Thorne (1974), eq. 15n, in the form of Agol & Krolik.
+ * radii out. The closed form of the integral of Page & Thorne (1974); kerr.test.ts integrates it.
  */
 export function pageThorneFlux(a: number, r: number): number {
   const r0 = isco(a);
