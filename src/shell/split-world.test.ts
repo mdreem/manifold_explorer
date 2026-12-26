@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { type KnobDef, type RenderTarget, isMapped, isPosable, isResettable } from "./case";
+import {
+  type KnobDef,
+  type KnobValues,
+  type RenderTarget,
+  isMapped,
+  isPosable,
+  isResettable,
+} from "./case";
 import { IDLE_INPUT } from "./case-host";
 import type { ControlSet } from "./controls";
 import { type KnobsOf, defaultsOf } from "./knobs";
@@ -62,6 +69,18 @@ describe("a world in two parts", () => {
     world.render(encoder, target);
     expect(view.drawn).toEqual([8]);
     expect(world.achieved!()).toEqual(["done", "seen"]);
+  });
+
+  it("lets the simulation see that a knob has changed, though the shell changes it in place", () => {
+    const sim = new Sim();
+    const world = splitWorld({ knobs: KNOBS, about, sim, view: new Picture() });
+    const values = { ...defaultsOf(KNOBS) } as KnobValues;
+    world.update(0, IDLE_INPUT, values);
+    const before = sim.k;
+    values.size = 5;
+    expect(before.size).toBe(3);
+    world.update(0, IDLE_INPUT, values);
+    expect(sim.k.size).toBe(5);
   });
 
   it("has only the roles of its parts", () => {

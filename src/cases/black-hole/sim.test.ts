@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { hamiltonian, lower, metric, radius, staticVelocity } from "../../bh/kerr";
+import type { Case, KnobValues, Posable } from "../../shell/case";
+import { IDLE_INPUT } from "../../shell/case-host";
 import type { InputFrame } from "../../shell/input";
 import { defaultsOf } from "../../shell/knobs";
+import { blackHoleCase } from "./bh-case";
 import { BH_KNOBS, type BhKnobs } from "./knobs";
 import { BhSim } from "./sim";
 
@@ -138,5 +141,29 @@ describe("black hole: a star", () => {
       if (c.events().length > 0) return expect(radius(0, ...at(c))).toBeCloseTo(30, 6);
     }
     expect.unreachable("the ship never came down");
+  });
+});
+
+describe("black hole: a knob that the panel changes", () => {
+  it("sends the ship to the start for another spin, and ends an orbit for another motion", () => {
+    const world = blackHoleCase();
+    // One object, changed in place, as the shell does it.
+    const values = { ...defaultsOf(BH_KNOBS) } as KnobValues;
+    const pose = (): string => (world as Case & Posable).getPose();
+    const placeIn = (p: string): string[] => p.split("_").slice(1, 4);
+    world.update(0, IDLE_INPUT, values);
+    const start = pose();
+    world.update(1, { ...IDLE_INPUT, move: [0, 0, 1] }, values);
+    expect(pose()).not.toBe(start);
+    values.spin = 0.5;
+    world.update(0, IDLE_INPUT, values);
+    expect(placeIn(pose())).toEqual(placeIn(start));
+    world.onButton!("orbit");
+    expect(world.status!()).toMatch(/free fall/);
+    values.motion = "fall";
+    world.update(0, IDLE_INPUT, values);
+    values.motion = "hover";
+    world.update(0, IDLE_INPUT, values);
+    expect(world.status!()).toMatch(/hovering/);
   });
 });

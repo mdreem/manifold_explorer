@@ -25,6 +25,7 @@ export interface Simulation<K extends KnobValues>
   /** The knob values of the last update, and the defaults before the first. */
   readonly k: K;
   controls(): ControlSet;
+  /** `k` is this update's own: it does not change afterwards. */
   update(dt: number, input: InputFrame, k: K): void;
   /** A button knob was pressed. */
   onButton?(key: string): void;
@@ -65,8 +66,9 @@ export function splitWorld<K extends KnobValues, S extends Simulation<K>>({
     controls: () => sim.controls(),
     init: (ctx) => view.init(ctx),
     update: (dt, input, values) => {
-      // The shell makes the values from the definitions that K is derived from.
-      sim.update(dt, input, values as K);
+      // The shell makes the values from the definitions that K is derived from. It changes them in
+      // place, so the simulation gets a copy: it may keep it to see what has changed since.
+      sim.update(dt, input, { ...values } as K);
       updated = true;
     },
     render: (encoder, target) => {
