@@ -1,6 +1,9 @@
+import { JET_P } from "../../bh/jet";
 import { type State, field, horizon, isco, photonOrbit, radius, rk4 } from "../../bh/kerr";
 import { legend, title } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
+
+const JET_COLOUR = "rgba(150,200,255,0.9)";
 
 type Vec3 = [number, number, number];
 
@@ -15,6 +18,7 @@ export interface BhDiagramState {
   discIn: number;
   discOut: number;
   star: number; // star radius, 0 for a hole
+  jets: boolean;
 }
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -140,6 +144,26 @@ export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
     if (a > 0) surface((c) => 1 + Math.sqrt(1 - a * a * c * c), "#7060a0", "rgba(80,60,140,0.25)");
     surface(() => horizon(a), "#555", "#000");
   }
+  if (s.jets) {
+    // The jets' walls, r₊ (1 − |cos θ|)^(−1/p), as far as the map reaches.
+    const wall = (c: number) => horizon(a) * Math.pow(Math.max(1 - Math.abs(c), 1e-9), -1 / JET_P);
+    ctx.strokeStyle = JET_COLOUR;
+    ctx.beginPath();
+    let drawing = false;
+    for (let i = 0; i <= 720; i++) {
+      const t = (2 * Math.PI * i) / 720;
+      const dd = inPlane(Math.cos(t), Math.sin(t));
+      const near = wall(dd[2]) < 1.5 * extent;
+      if (near) {
+        const rho = along(a, dd, wall);
+        const p = toScreen([rho * dd[0], rho * dd[1], rho * dd[2]]);
+        if (drawing) ctx.lineTo(...p);
+        else ctx.moveTo(...p);
+      }
+      drawing = near;
+    }
+    ctx.stroke();
+  }
   const circle = (r: number, style: string, dash: number[]) => {
     ctx.setLineDash(dash);
     ctx.strokeStyle = style;
@@ -180,11 +204,12 @@ export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
   ctx.beginPath();
   ctx.arc(...toScreen(pos), 4, 0, 2 * Math.PI);
   ctx.fill();
-  legend(ctx, 10, height - 60, [
+  legend(ctx, 10, height - (s.jets ? 74 : 60), [
     ["#ff7a50", `ship, r = ${rShip.toFixed(1)} M`],
     ["#e0e0e0", "photon orbit (prograde, equator)"],
     ["#7fc47f", "ISCO"],
     ["rgba(255,210,90,0.8)", "free fall from here"],
     ["rgba(255,170,80,0.9)", "disc"],
+    ...(s.jets ? [[JET_COLOUR, "jets"] as [string, string]] : []),
   ]);
 }

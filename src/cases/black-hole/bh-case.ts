@@ -12,6 +12,7 @@ const about: About = {
   tryThis: [
     "Set Ship to free fall and press Circular orbit here.",
     "Turn up Spin a and watch the shadow flatten on one side.",
+    "With some spin, switch on Jets. Then turn the spin down: the jets fade, because the spin drives them.",
     "Switch the centre to a compact star: light still bends, but there is no horizon.",
     "Under Effects, switch Light bending off and on: this is how much of the picture gravity makes.",
     "Switch Limb darkening off and on: light bending makes you see the disc's near parts at another angle than its far parts, so it dims them differently.",

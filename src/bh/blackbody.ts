@@ -28,25 +28,35 @@ function planck(lnm: number, T: number): number {
   return 1 / (l ** 5 * Math.expm1(c2 / (l * T)));
 }
 
-/** Linear sRGB of black-body light at temperature T (kelvin), absolute up to one constant. */
-export function blackbodyRgb(T: number): [number, number, number] {
+/** Linear sRGB of light with the spectral radiance `spectrum` per wavelength (nm). */
+function spectrumRgb(spectrum: (l: number) => number): [number, number, number] {
   let X = 0,
     Y = 0,
     Z = 0;
   for (let l = 380; l <= 780; l += 2) {
-    const b = planck(l, T);
+    const b = spectrum(l);
     const [x, y, z] = cie(l);
     X += b * x;
     Y += b * y;
     Z += b * z;
   }
-  const s = 1e-20;
-  [X, Y, Z] = [X * s, Y * s, Z * s];
   return [
     3.2406 * X - 1.5372 * Y - 0.4986 * Z,
     -0.9689 * X + 1.8758 * Y + 0.0415 * Z,
     0.0557 * X - 0.204 * Y + 1.057 * Z,
   ];
+}
+
+/** Linear sRGB of black-body light at temperature T (kelvin), absolute up to one constant. */
+export function blackbodyRgb(T: number): [number, number, number] {
+  return spectrumRgb((l) => 1e-20 * planck(l, T));
+}
+
+/** Linear sRGB of a power law in frequency, F_ν ∝ ν^−α (so F_λ ∝ λ^(α−2)), with luminance 1. */
+export function powerLawRgb(alpha: number): [number, number, number] {
+  const [r, g, b] = spectrumRgb((l) => Math.pow(l / 550, alpha - 2));
+  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return [r / y, g / y, b / y];
 }
 
 export const LUT_MIN_T = 500;

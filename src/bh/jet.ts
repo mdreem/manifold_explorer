@@ -205,3 +205,34 @@ export function wallEmission(a: number, plasma: (r: number) => WallPlasma): (r: 
   const scale = jetPower(a) / jetPower(0.94) / raw(10);
   return (r) => scale * raw(r) * Math.exp(-((r / FADE) ** 2));
 }
+
+/** Rows of `jetTable`, and the radii (M) it covers besides the horizon. */
+export const JET_ROWS = 256;
+const TABLE_END = 3 * FADE;
+
+/** Where the table's rows lie: ln r of the first, and rows per unit of ln r. */
+export function jetGrid(a: number): [number, number] {
+  const first = Math.log(horizon(a) * 1.005);
+  return [first, (JET_ROWS - 1) / (Math.log(TABLE_END) - first)];
+}
+
+/**
+ * The wall's plasma for the shader (`JetRow` in wgsl/kerr.wgsl), evenly in ln r. The t and φ parts of
+ * u and of the unit vector along b grow as 1/Δ at the horizon, so they are stored times Δ.
+ */
+export function jetTable(a: number, gammaMax: number): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(JET_ROWS * 12);
+  const [first, density] = jetGrid(a);
+  const plasma = wallPlasma(a, gammaMax);
+  const light = wallEmission(a, plasma);
+  for (let i = 0; i < JET_ROWS; i++) {
+    const r = Math.exp(first + i / density);
+    const { u, b } = plasma(r);
+    const delta = r * r - 2 * r + a * a;
+    const size = Math.sqrt(wallNorm2(a, r, b));
+    out.set([u[0] * delta, u[1], u[2], u[3] * delta], 12 * i);
+    out.set([(b[0] * delta) / size, b[1] / size, b[2] / size, (b[3] * delta) / size], 12 * i + 4);
+    out[12 * i + 8] = light(r);
+  }
+  return out;
+}
