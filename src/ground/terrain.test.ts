@@ -104,7 +104,7 @@ describe("walkers on bumps", () => {
       const p = { ...ground.spawn(rnd), h: 0.3 };
       const body = ground.bodyFrame(p);
       expect(body[13]).toBeCloseTo(0.3 + terrain.rise(column(p.frame, 3)), 9);
-      const back = ground.fromBody(body);
+      const back = ground.settle(ground.wrap(body));
       expect(back.h).toBeCloseTo(0.3, 9);
       for (let k = 0; k < 16; k++) expect(back.frame[k]).toBeCloseTo(p.frame[k], 9);
     }

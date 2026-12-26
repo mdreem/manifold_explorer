@@ -28,7 +28,7 @@ export const cases: readonly CaseEntry[] = [
       { id: "planet", text: "Turn the bowl into a planet (ρ above 0.5)." },
       { id: "flew", text: "Take off with F and see the whole world from above." },
     ],
-    create: async () => new (await import("./s3-world/world-case")).S3WorldCase(),
+    create: async () => (await import("./s3-world/world-case")).s3World(),
   },
   {
     id: "horosphere",
@@ -38,7 +38,7 @@ export const cases: readonly CaseEntry[] = [
       "A horosphere in H³: perfectly flat underfoot, yet it curves up like a bowl that never closes.",
     mode: "walk",
     challenges: [{ id: "flew", text: "Take off with F and look down at the horosphere." }],
-    create: async () => new (await import("./ground-walk/horosphere-case")).HorosphereCase(),
+    create: async () => (await import("./ground-walk/horosphere-case")).horosphereWorld(),
   },
   {
     id: "curvature",
@@ -75,7 +75,7 @@ export const cases: readonly CaseEntry[] = [
       { id: "mirrored", text: "In the Klein-bottle floor, walk until you come back mirrored." },
       { id: "flew", text: "Take off with F and fly into the copy above." },
     ],
-    create: async () => new (await import("./ground-walk/torus-case")).TorusFloorCase(),
+    create: async () => (await import("./ground-walk/torus-case")).torusFloor(),
   },
   {
     id: "city",

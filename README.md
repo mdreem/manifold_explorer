@@ -166,7 +166,7 @@ src/scenery/        generated trees and houses: growth, house grammar, looks, pl
 src/bh/             Kerr–Schild geodesics (CPU f64 and WGSL), black-body colours
 src/wormhole/       wormhole geometry, ship transport, and the ray-table shaders
 src/thurston/       Nil and Sol as Lie groups: geodesic flow, parallel transport, lattices
-src/ground/         walking on a ground in any space: the Ground interface, the crowd,
+src/ground/         walking on a ground in any space: you and the crowd, the Ground interface,
                     planes and horospheres (frame · slide), closed up by lattices; bumpy terrain
 src/relativity/     special relativity for the city: spectra of shifted light, motion in the rest
                     frame, adding velocities, and their WGSL

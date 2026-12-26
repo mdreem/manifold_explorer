@@ -7,7 +7,7 @@ import {
   houseCount,
   treeCount,
   wallArea,
-} from "./world-case";
+} from "./land";
 
 describe("trees knob", () => {
   it("keeps the old default of one tree per 25 m²", () => {

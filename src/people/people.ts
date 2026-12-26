@@ -1,5 +1,5 @@
 import type { CurvedRenderer, PassDrawer } from "../render/curved/renderer";
-import type { Gpu, KnobDef } from "../shell/case";
+import type { Gpu } from "../shell/case";
 import { type Lease, share } from "../shell/shared";
 import {
   type ClipPose,
@@ -234,22 +234,6 @@ export class People {
   eye(motion: PlayerMotion): [number, number, number] {
     return eyePosition(this.player.info, this.player.data, motion);
   }
-}
-
-/** Realistic or simple people, for every world that has some. */
-export const PEOPLE_KNOB: KnobDef = {
-  kind: "select",
-  key: "people",
-  basic: true,
-  hint: "Realistic: Microsoft Rocketbox people with recorded walks, you among them. Simple: the plain figures.",
-  label: "People",
-  options: { Realistic: "realistic", Simple: "simple" },
-  default: "realistic",
-};
-
-/** Eases the player between standing (0) and walking (1), so the avatar does not snap. */
-export function easeWalk(walk: number, target: number, h: number): number {
-  return walk + (target - walk) * (1 - Math.exp(-h / 0.08));
 }
 
 /**

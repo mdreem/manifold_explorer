@@ -62,7 +62,7 @@ describe("horosphere", () => {
     it(`${side}: settle undoes the lift`, () => {
       const p = ground.spawn(seeded(5));
       for (const h of [-0.7, 0.2, 1.3]) {
-        const s = ground.fromBody(ground.bodyFrame({ ...p, h }));
+        const s = ground.settle(ground.wrap(ground.bodyFrame({ ...p, h })));
         expect(s.h).toBeCloseTo(h, 9);
         for (let k = 0; k < 16; k++) expect(s.frame[k]).toBeCloseTo(p.frame[k], 8);
       }
@@ -117,7 +117,7 @@ describe("floor of a flat closed universe", () => {
     it(`${kind}: jumping through the ceiling comes back up through the floor`, () => {
       const p = ground.spawn(seeded(6));
       const body = ground.bodyFrame({ ...p, h: L * 0.7 });
-      const back = ground.fromBody(body);
+      const back = ground.settle(ground.wrap(body));
       expect(back.h).toBeCloseTo(L * 0.7 - L, 9);
       // Half-turn turns the walker about the vertical, mirror-flip reflects it.
       const det = Math.sign(determinant(back.frame));

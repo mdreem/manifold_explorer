@@ -8,8 +8,8 @@ import type { Vec4 } from "../../math/vec4";
 import { rock } from "../../render/curved/mesh-data";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "../../scenery/simple";
 import { plantHouses, plantTrees, rockShadow, shadowOf } from "../../scenery/plant";
-import type { Planted } from "../../scenery/scenery";
-import type { Prop } from "./walk-case";
+import type { Planted } from "../../scenery/look";
+import type { Prop } from "./world";
 
 /** Where things may stand on a ground that does not cover its whole domain. */
 export interface Sites {
