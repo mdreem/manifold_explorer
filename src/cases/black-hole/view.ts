@@ -1,4 +1,5 @@
 import { blackbodyTable } from "../../bh/blackbody";
+import { FLOW_ROWS, HUES, flowTable, synchrotronTable } from "../../bh/flow";
 import { JET_ROWS, jetTable } from "../../bh/jet";
 import { kerrShader } from "../../bh/shaders";
 import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
@@ -10,7 +11,9 @@ import {
   UNIFORMS,
   discRadii,
   discTemperatures,
+  flowOn,
   jetsOn,
+  thinDiscOn,
   writeUniforms,
 } from "./scene";
 import { type BhSim, spinOf } from "./sim";
@@ -27,15 +30,19 @@ interface Stage {
   readonly kerr: Program;
   readonly schwarzschild: Program;
   readonly jets: Program;
+  readonly flow: Program;
+  readonly flowAndJets: Program;
   readonly uniforms: GPUBuffer;
   readonly disc: GPUBuffer;
   readonly colours: GPUBuffer;
   readonly wall: GPUBuffer;
+  readonly gas: GPUBuffer;
+  readonly hues: GPUBuffer;
 }
 
 /** The knobs that the disc's temperatures depend on. */
 const discKey = (k: BhKnobs): string =>
-  [k.spin, k.body, k.starRadius, k.discIn, k.discOut, k.discT].join("|");
+  [k.spin, k.body, k.starRadius, k.discIn, k.discOut, k.discT, k.discPull].join("|");
 
 /** Draws what the ship sees: one ray per pixel, traced in the fragment shader. */
 export class BhView implements View<BhSim> {
@@ -45,6 +52,8 @@ export class BhView implements View<BhSim> {
   private disc = "";
   /** The jets whose plasma is on the graphics card. */
   private jets = "";
+  /** The thick flow whose gas is on the graphics card. */
+  private flow = "";
 
   /** A benchmark may try another shader. */
   constructor(private readonly shader = kerrShader) {}
@@ -59,10 +68,14 @@ export class BhView implements View<BhSim> {
     const colours = buffer(table.byteLength, GPUBufferUsage.STORAGE);
     const disc = buffer(DISC_SAMPLES * 4, GPUBufferUsage.STORAGE);
     const wall = buffer(JET_ROWS * 48, GPUBufferUsage.STORAGE);
+    const gas = buffer(FLOW_ROWS * 32, GPUBufferUsage.STORAGE);
+    const hues = buffer(HUES * 16, GPUBufferUsage.STORAGE);
     device.queue.writeBuffer(colours, 0, table);
-    // Three specialisations of one shader: a = 0 folds the Kerr field down to Schwarzschild's at
-    // compile time, and only a hole with jets pays for them. Both draw straight into the single-sampled target: every pixel is one ray,
-    // so MSAA would only store the same colour four times.
+    device.queue.writeBuffer(hues, 0, synchrotronTable());
+    // Specialisations of one shader: a = 0 folds the Kerr field down to Schwarzschild's at compile
+    // time, and only a hole with jets or a thick flow pays for them. All draw straight into the
+    // single-sampled target: every pixel is one ray, so MSAA would only store the same colour four
+    // times.
     const program = async (label: string, constants: Record<string, number>): Promise<Program> => {
       const pipeline = await device.createRenderPipelineAsync({
         label,
@@ -78,24 +91,39 @@ export class BhView implements View<BhSim> {
       });
       const bindings = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
-        entries: [uniforms, colours, disc, wall].map((b, binding) => ({
+        entries: [uniforms, colours, disc, wall, gas, hues].map((b, binding) => ({
           binding,
           resource: { buffer: b },
         })),
       });
       return { pipeline, bindings };
     };
-    const [kerr, schwarzschild, jets] = await Promise.all([
+    const [kerr, schwarzschild, jets, flow, flowAndJets] = await Promise.all([
       program("kerr", {}),
       program("schwarzschild", { SCHWARZSCHILD: 1 }),
       program("kerr with jets", { JETS: 1 }),
+      program("kerr with thick flow", { FLOW: 1 }),
+      program("kerr with thick flow and jets", { FLOW: 1, JETS: 1 }),
     ]);
-    this.stage = { queue: device.queue, kerr, schwarzschild, jets, uniforms, disc, colours, wall };
+    this.stage = {
+      queue: device.queue,
+      kerr,
+      schwarzschild,
+      jets,
+      flow,
+      flowAndJets,
+      uniforms,
+      disc,
+      colours,
+      wall,
+      gas,
+      hues,
+    };
   }
 
   render(sim: BhSim, encoder: GPUCommandEncoder, target: RenderTarget): void {
     if (!this.stage) return;
-    const { queue, uniforms, disc, wall } = this.stage;
+    const { queue, uniforms, disc, wall, gas } = this.stage;
     const key = discKey(sim.k);
     if (key !== this.disc) {
       this.disc = key;
@@ -106,6 +134,12 @@ export class BhView implements View<BhSim> {
     if (withJets && jetKey !== this.jets) {
       this.jets = jetKey;
       queue.writeBuffer(wall, 0, jetTable(spinOf(sim.k), sim.k.jetGamma));
+    }
+    const withFlow = flowOn(sim.k);
+    const flowKey = `${sim.k.spin}|${sim.k.flowT}`;
+    if (withFlow && flowKey !== this.flow) {
+      this.flow = flowKey;
+      queue.writeBuffer(gas, 0, flowTable(spinOf(sim.k), sim.k.flowT * 1e9));
     }
     writeUniforms(this.data, sim, target.width, target.height);
     queue.writeBuffer(uniforms, 0, this.data);
@@ -120,12 +154,17 @@ export class BhView implements View<BhSim> {
       ],
       timestampWrites: target.timestampWrites,
     });
-    const { kerr, schwarzschild, jets } = this.stage;
-    const { pipeline, bindings } = withJets ? jets : spinOf(sim.k) === 0 ? schwarzschild : kerr;
+    const { pipeline, bindings } = this.program(this.stage, sim.k);
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, bindings);
     pass.draw(3);
     pass.end();
+  }
+
+  private program(stage: Stage, k: BhKnobs): Program {
+    if (flowOn(k)) return jetsOn(k) ? stage.flowAndJets : stage.flow;
+    if (jetsOn(k)) return stage.jets;
+    return spinOf(k) === 0 ? stage.schwarzschild : stage.kerr;
   }
 
   diagram(sim: BhSim, d: DiagramContext): void {
@@ -137,7 +176,8 @@ export class BhView implements View<BhSim> {
       forward: sim.forward,
       falling: sim.falling,
       trail: sim.trail,
-      disc: k.disc,
+      disc: thinDiscOn(k),
+      flow: flowOn(k),
       discIn,
       discOut,
       jets: jetsOn(k),
@@ -150,5 +190,7 @@ export class BhView implements View<BhSim> {
     this.stage?.disc.destroy();
     this.stage?.colours.destroy();
     this.stage?.wall.destroy();
+    this.stage?.gas.destroy();
+    this.stage?.hues.destroy();
   }
 }

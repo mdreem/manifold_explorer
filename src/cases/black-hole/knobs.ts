@@ -3,6 +3,10 @@ import type { KnobsOf } from "../../shell/knobs";
 import { effectKnob } from "../effects";
 import { boostKnobs } from "../observer-boost";
 
+const thin: NonNullable<KnobDef["visible"]> = (v) =>
+  v.disc === true && (v.discKind !== "thick" || v.body === "star");
+const thick: NonNullable<KnobDef["visible"]> = (v) => v.disc === true && !thin(v);
+
 export const BH_KNOBS = [
   {
     kind: "number",
@@ -52,11 +56,21 @@ export const BH_KNOBS = [
   },
   { kind: "boolean", key: "disc", basic: true, label: "Accretion disc", default: true },
   {
+    kind: "select",
+    key: "discKind",
+    basic: true,
+    hint: "Thin: dense gas that glows by its own heat, round a hole that is fed fast. Such holes mostly have no strong jets. Thick: thin, very hot gas that you can see through, round a hole that is fed slowly, as in the galaxy M87. That is where strong jets come from.",
+    visible: (v) => v.disc === true && v.body !== "star",
+    label: "Kind of disc",
+    options: { "Thin and dense": "thin", "Thick, hot, see-through": "thick" },
+    default: "thin",
+  },
+  {
     kind: "number",
     key: "discT",
     basic: true,
     hint: "Temperature of the hottest part of the disc. A cool disc glows orange and gets dark quickly further out; a hot one is blue-white all over.",
-    visible: (v) => v.disc === true,
+    visible: thin,
     label: "Temperature (K)",
     min: 2000,
     max: 30000,
@@ -92,13 +106,13 @@ export const BH_KNOBS = [
     "discLimb",
     "Limb darkening",
     "Light that leaves the disc straight up comes from deeper, hotter gas than light that leaves at a grazing angle, which is up to 2.5 times fainter. Off sends out the same in all directions.",
-    (v) => v.disc === true,
+    thin,
   ),
   {
     kind: "number",
     key: "discIn",
-    hint: "Inner edge of the disc, as a multiple of the innermost stable circular orbit (ISCO).",
-    visible: (v) => v.disc === true,
+    hint: "Inner edge of the disc, as a multiple of the innermost stable circular orbit (ISCO). At 1, gas falls from there into the hole; a disc that ends further out has nothing inside.",
+    visible: thin,
     folder: "Disc",
     label: "Inner edge (× ISCO)",
     min: 1,
@@ -110,7 +124,7 @@ export const BH_KNOBS = [
     kind: "number",
     key: "discOut",
     hint: "Outer edge of the disc, in units of M.",
-    visible: (v) => v.disc === true,
+    visible: thin,
     folder: "Disc",
     label: "Outer edge (M)",
     min: 8,
@@ -120,8 +134,43 @@ export const BH_KNOBS = [
   },
   {
     kind: "number",
+    key: "discPull",
+    hint: "Magnetic fields tie the gas that falls in to the disc's inner edge. This is the share of its angular momentum that it hands back, which heats the edge and the falling gas. Simulations give about 1 % for a disc as thin as this. At 0 the falling gas is dark.",
+    visible: (v) => thin(v) && Number(v.discIn) <= 1,
+    folder: "Disc",
+    label: "Pull of the falling gas (%)",
+    min: 0,
+    max: 20,
+    step: 0.1,
+    default: 1,
+  },
+  {
+    kind: "number",
+    key: "flowT",
+    hint: "Temperature of the electrons at 5 M. Hotter ones shine at higher frequencies: bluer, and visible further out.",
+    visible: thick,
+    folder: "Disc",
+    label: "Electrons (billion K)",
+    min: 15,
+    max: 200,
+    step: 1,
+    default: 30,
+  },
+  {
+    kind: "number",
+    key: "flowGain",
+    visible: thick,
+    folder: "Disc",
+    label: "Disc brightness",
+    min: 0.05,
+    max: 10,
+    step: 0.05,
+    default: 0.5,
+  },
+  {
+    kind: "number",
     key: "discGain",
-    visible: (v) => v.disc === true,
+    visible: thin,
     folder: "Disc",
     label: "Disc brightness",
     min: 0.05,

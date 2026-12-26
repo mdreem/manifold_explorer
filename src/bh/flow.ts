@@ -1,0 +1,157 @@
+/**
+ * The thick, hot, see-through gas around a hole that is fed slowly (a radiatively inefficient flow),
+ * in the state in which holes have strong jets: it brings in so much magnetic field that the field
+ * holds it back (a "magnetically arrested disc"). Units of the mass (M = 1).
+ *
+ * - Motion: between orbiting and falling freely from rest, fitted to simulations of such flows
+ *   (Bhusal et al. 2026, arXiv:2607.21852, eqs. 7–9 and table 1; the simulations are those of
+ *   Narayan et al. 2022, arXiv:2108.12380). It goes down to the horizon with no edge at the ISCO.
+ * - Density: what keeps the inflow of mass the same at every radius.
+ * - Height: about 0.3 of the radius outside, half as much near the hole, where the jets' field
+ *   squeezes it (Narayan et al. 2022; Singh et al. 2026, arXiv:2605.09326).
+ * - Light: synchrotron light of electrons with a temperature (Mahadevan et al. 1996; the fit of
+ *   Dexter 2016, arXiv:1602.03184, eq. A18), θ_e ∝ r^−0.84 (Yuan et al. 2003) and B² ∝ density / r
+ *   (Broderick et al. 2011).
+ */
+import { cie, spectrumRgb } from "./blackbody";
+import { horizon, isco, keplerOmega } from "./kerr";
+import { iscoConstants } from "./plunge";
+
+/** How much of the way from falling to orbiting the gas gets, far out. */
+const ORBITING = 0.95;
+/** Fall-off of the electrons' temperature with the radius. */
+const COOLING = 0.84;
+/** Where temperature and field are given (M), and the light is normalised. */
+export const FLOW_RADIUS = 5;
+/**
+ * Magnetic field there (gauss): a hole of 10 Suns fed at about 10⁻⁶ of the Eddington rate, thin
+ * enough to see through in visible light. A heavier hole has a weaker field and glows at longer waves.
+ */
+const FIELD = 3e5;
+/** m_e c² / k (K). */
+const ELECTRON = 5.93e9;
+/** e / (2π m_e c), Hz per gauss. */
+const GYRATION = 2.8e6;
+
+/** How the gas moves at the radius r: u^r and dφ/dt (Boyer–Lindquist), the same at every height. */
+export function flowMotion(a: number, r: number): { ur: number; omega: number } {
+  const edge = isco(a);
+  const { energy, spin } = iscoConstants(a);
+  const s = r * r + a * a;
+  const delta = s - 2 * r;
+  let [ur, omega] = [0, keplerOmega(a, r)];
+  if (r < edge) {
+    const l = spin / energy;
+    const h = (2 * r - a * l) / delta;
+    ur = -Math.sqrt(2 / (3 * edge)) * Math.pow(edge / r - 1, 1.5);
+    omega = (l + a * h) / (r * r + 2 * r * (1 + h));
+  }
+  const falling = 1 - ORBITING / (1 + Math.exp(-(r - edge) / edge));
+  const urFall = -Math.sqrt(2 * r * s) / (r * r);
+  const omegaFall = (2 * a * r) / (s * s - a * a * delta);
+  return { ur: ur + falling * (urFall - ur), omega: omega + falling * (omegaFall - omega) };
+}
+
+/** 4-velocity (t, r, φ) at r and cos θ, Boyer–Lindquist: the motion above, with length −1. */
+export function flowVelocity(a: number, r: number, c: number): [number, number, number] {
+  const { ur, omega } = flowMotion(a, r);
+  const s2 = 1 - c * c;
+  const sigma = r * r + a * a * c * c;
+  const delta = r * r - 2 * r + a * a;
+  const A = (r * r + a * a) ** 2 - a * a * delta * s2;
+  const slip = omega - (2 * a * r) / A;
+  const ut = Math.sqrt(
+    (1 + (sigma / delta) * ur * ur) / ((sigma * delta) / A - ((A * s2) / sigma) * slip * slip),
+  );
+  return [ut, ur, ut * omega];
+}
+
+/** Mean height of the gas over the equator, as a share of the radius. */
+export function flowHeight(r: number): number {
+  return 0.15 * (1 + (r * r) / (r * r + 64));
+}
+
+/** Density in the equator's plane, 1 at FLOW_RADIUS. */
+export function flowDensity(a: number, r: number): number {
+  const raw = (q: number) => 1 / (q * q * -flowMotion(a, q).ur * flowHeight(q));
+  return raw(r) / raw(FLOW_RADIUS);
+}
+
+/** Critical frequency (Hz) of the electrons' light at r, for their temperature (K) at FLOW_RADIUS. */
+export function criticalFrequency(a: number, r: number, temperature: number): number {
+  const field = FIELD * Math.sqrt((flowDensity(a, r) * FLOW_RADIUS) / r);
+  const theta = (temperature / ELECTRON) * Math.pow(r / FLOW_RADIUS, -COOLING);
+  // The mean of sin θ_B over all directions is π/4.
+  return 1.5 * GYRATION * field * (Math.PI / 4) * theta * theta;
+}
+
+/** Shape of the light of electrons with a temperature, against x = ν / ν_c. */
+export function thermalSynchrotron(x: number): number {
+  const q = Math.cbrt(1 / x);
+  return 2.5651 * (1 + 1.92 * q + 0.9977 * q * q) * Math.exp(-1.8899 / q);
+}
+
+const LIGHT_NM = 2.99792458e17;
+
+/** Linear sRGB of that light, j_ν ∝ ν I(ν / ν_c), up to one constant. */
+export function synchrotronRgb(critical: number): [number, number, number] {
+  // Per wavelength: |dν/dλ| ∝ λ⁻².
+  return spectrumRgb(
+    (l) => 1e-3 * (550 / l) ** 3 * thermalSynchrotron(LIGHT_NM / l / critical),
+  ).map((c) => Math.max(c, 0)) as [number, number, number];
+}
+
+/** Luminance of the same light. */
+function luminance(critical: number): number {
+  let y = 0;
+  for (let l = 380; l <= 780; l += 5)
+    y += 2.5e-3 * cie(l)[1] * (550 / l) ** 3 * thermalSynchrotron(LIGHT_NM / l / critical);
+  return y;
+}
+
+/** Entries of `synchrotronTable`, evenly in ln ν_c, and the range they cover (Hz). */
+export const HUES = 256;
+export const HUE_RANGE = [1e12, 1e18] as const;
+
+/** Colours by critical frequency for the shader, as vec4s (rgb, 0). */
+export function synchrotronTable(): Float32Array<ArrayBuffer> {
+  const [lo, hi] = HUE_RANGE.map(Math.log);
+  const out = new Float32Array(HUES * 4);
+  for (let i = 0; i < HUES; i++)
+    out.set(synchrotronRgb(Math.exp(lo + ((hi - lo) * i) / (HUES - 1))), 4 * i);
+  return out;
+}
+
+/** Rows of `flowTable`, and where the gas is cut off (M): its light has long faded there. */
+export const FLOW_ROWS = 256;
+const FLOW_END = 80;
+
+/** Where the table's rows lie: ln r of the first, and rows per unit of ln r. */
+export function flowGrid(a: number): [number, number] {
+  const first = Math.log(horizon(a) * 1.003);
+  return [first, (FLOW_ROWS - 1) / (Math.log(FLOW_END) - first)];
+}
+
+/**
+ * The gas for the shader (`FlowRow` in wgsl/kerr.wgsl), evenly in ln r: u^r, dφ/dt, ln ν_c, the
+ * width of its density over cos θ, and light per length in the equator's plane. The light is scaled so
+ * that a stretch of length r is 1 at its brightest, once gravity has dimmed it.
+ */
+export function flowTable(a: number, temperature: number): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(FLOW_ROWS * 8);
+  const [first, density] = flowGrid(a);
+  let peak = 0;
+  for (let i = 0; i < FLOW_ROWS; i++) {
+    const r = Math.exp(first + i / density);
+    const { ur, omega } = flowMotion(a, r);
+    const critical = criticalFrequency(a, r, temperature);
+    const light = flowDensity(a, r) * Math.pow(r, 2 * COOLING);
+    const g = Math.sqrt(r * r - 2 * r + a * a) / r;
+    peak = Math.max(peak, r * light * g * luminance(g * critical));
+    // Of a normal distribution the mean distance from the middle is √(2/π) of its width.
+    const width = flowHeight(r) * Math.sqrt(Math.PI / 2);
+    out.set([ur, omega, Math.log(critical), width, light], 8 * i);
+  }
+  for (let i = 0; i < FLOW_ROWS; i++) out[8 * i + 4] /= peak;
+  return out;
+}

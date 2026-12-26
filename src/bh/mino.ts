@@ -200,8 +200,9 @@ export function traceMino(m: Mino, o: TraceOptions): Fate & { steps: number } {
   for (let n = 0; n < (o.maxSteps ?? 2000); n++) {
     const [p, pp] = s;
     const [u, up] = [s[4], s[7]];
-    // Inside the photon orbit and falling in (ρ growing): never gets back out.
-    if (p * rph > 1 && pp > 0) return { kind: "hole", steps: n };
+    // Inside the photon orbit and falling in (ρ growing): never gets back out, but it may still
+    // meet gas that falls in below the disc.
+    if (p * rph > 1 && pp > 0 && !(o.disc && p * o.disc[0] < 1)) return { kind: "hole", steps: n };
     if (p * rh * 1.01 > 1) return { kind: "hole", steps: n };
     const h = Math.min(
       o.hAngle / Math.max(omega, Math.abs(d[8])),

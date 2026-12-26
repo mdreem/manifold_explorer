@@ -29,7 +29,7 @@ function planck(lnm: number, T: number): number {
 }
 
 /** Linear sRGB of light with the spectral radiance `spectrum` per wavelength (nm). */
-function spectrumRgb(spectrum: (l: number) => number): [number, number, number] {
+export function spectrumRgb(spectrum: (l: number) => number): [number, number, number] {
   let X = 0,
     Y = 0,
     Z = 0;
