@@ -24,3 +24,17 @@ jobs:
         env:
           REQUIRE_GPU: 1
       - run: npm run build
+
+  # Opens every world of the built site in a browser (scripts/smoke/worlds.mjs).
+  worlds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run smoke

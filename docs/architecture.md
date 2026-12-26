@@ -67,6 +67,7 @@ rules yet are listed there by name, and leave the list when their world is split
 | Decision                                                       | Why                                                                                                                                                                                                                                                            |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | TypeScript and WebGPU without an engine, as a static page      | Engines assume flat space: their cameras, culling and depth would all have to be replaced. A static page needs no server. ([Plan](https://github.com/mdreem/manifold_explorer/issues/10))                                                                      |
+| Load people and pictures once, and share them between worlds   | They are several megabytes, and every walking world shows them. They are counted by their users and freed by the last one (`src/shell/shared.ts`): a _flyweight_ with _reference counting_.                                                                    |
 | Share drawing code only where it costs no time                 | Speed was put above reuse from the start. Interaction code is shared everywhere, so that all worlds handle the same way.                                                                                                                                       |
 | Rasterize where light runs straight in some model of the space | S³, E³ and H³ have such a model, so graphics cards draw them at full speed.                                                                                                                                                                                    |
 | Trace rays where there is none                                 | Black holes, Nil and Sol bend light in ways that no fixed picture of the space straightens.                                                                                                                                                                    |
@@ -91,5 +92,9 @@ rules yet are listed there by name, and leave the list when their world is split
 - **A benchmark** for the black hole measures time and error against the same shader with tiny
   steps (`bench/README.md`).
 
-CI runs types, lint, tests and build on every pull request. On master the same checks are the first
-job of the deploy, so nothing goes live without them.
+- **A smoke test** (`npm run smoke`, after `npm run build`) opens every world of the built site in a
+  headless browser with a software graphics driver. It fails if a world reports an error, stays blank
+  or does not move while W is held.
+
+CI runs types, lint, tests, build and the smoke test on every pull request. On master the same checks
+are the first job of the deploy, so nothing goes live without them.

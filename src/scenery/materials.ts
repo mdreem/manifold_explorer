@@ -2,6 +2,7 @@ import { Materials } from "../render/curved/materials";
 import { mipChain } from "../render/curved/skinned";
 import { type Bands, MATERIAL_BANDS } from "../relativity/spectrum";
 import type { Gpu } from "../shell/case";
+import { type Lease, share } from "../shell/shared";
 import { LAYERS } from "./layers";
 
 /** A file with a column of square pictures, one per layer of a texture array. */
@@ -53,19 +54,26 @@ async function load(
   return materials;
 }
 
-/** One world's materials, loaded in the background; undefined if the world closes before. */
+/** One world's share in a file of materials, loaded in the background. */
 export class MaterialsLoader {
+  /** Undefined if the world closes before they are there. */
   readonly ready: Promise<Materials | undefined>;
-  private materials?: Materials;
+  private readonly lease: Lease<Materials>;
   private disposed = false;
 
   constructor(gpu: Gpu, file = SCENERY) {
-    this.ready = load(gpu, file, () => this.disposed).then((m) => (this.materials = m));
+    this.lease = share<Materials>(
+      gpu.device,
+      file.path,
+      (cancelled) => load(gpu, file, cancelled),
+      (materials) => materials.dispose(),
+    );
+    this.ready = this.lease.ready.then((m) => (this.disposed ? undefined : m));
     this.ready.catch((e: unknown) => console.error("Could not load the materials", e));
   }
 
   dispose(): void {
     this.disposed = true;
-    this.materials?.dispose();
+    this.lease.release();
   }
 }
