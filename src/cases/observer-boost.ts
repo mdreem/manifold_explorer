@@ -1,4 +1,5 @@
-import type { KnobDef, KnobValues } from "../shell/case";
+import type { KnobValues } from "../shell/case";
+import type { BooleanKnob, NumberKnob, SelectKnob } from "../shell/knobs";
 import { type ObserverBoost, lightBoost } from "../math/boost";
 import type { V3 } from "../relativity/worldline";
 
@@ -10,7 +11,10 @@ const moving = (v: KnobValues) => v.beta !== 0;
  * ship (or walker) keeps its own motion, and the picture is what an observer passing through
  * the same point at speed β would see.
  */
-export function boostKnobs(directions: Record<string, string>, ownMotion: string): KnobDef[] {
+export function boostKnobs<const V extends string>(
+  directions: Readonly<Record<string, V>>,
+  ownMotion: string,
+): readonly [NumberKnob<"beta">, SelectKnob<"boostDir", V>] {
   return [
     {
       kind: "number",
@@ -42,7 +46,7 @@ export function boostKnobs(directions: Record<string, string>, ownMotion: string
 }
 
 /** Switches the colours of a boost off, for the worlds without other shifts of light. */
-export const DOPPLER_KNOB: KnobDef = {
+export const DOPPLER_KNOB: BooleanKnob<"doppler"> = {
   kind: "boolean",
   key: "doppler",
   hint: "Colour and brightness change from your speed (Doppler shift and beaming). Off shows aberration alone.",
@@ -64,7 +68,7 @@ const DIRECTIONS: Record<string, V3> = {
  * same everywhere (the spacetime is space × time). There a boost is pure special relativity at
  * the camera, whatever the space.
  */
-export const STATIC_BOOST_KNOBS: readonly KnobDef[] = [
+export const STATIC_BOOST_KNOBS = [
   ...boostKnobs(
     { "Where you look": "view", "To your right": "right", Up: "up" },
     "Moving with the keys only changes where you are and adds nothing to it.",
@@ -73,7 +77,7 @@ export const STATIC_BOOST_KNOBS: readonly KnobDef[] = [
     ...DOPPLER_KNOB,
     hint: "Light from ahead turns blue and brighter, from behind red and dimmer. The real change in brightness is far too large for a screen, so it is toned down here. Off shows aberration alone.",
   },
-];
+] as const;
 
 const directionOf = (k: KnobValues): V3 => DIRECTIONS[k.boostDir as string] ?? DIRECTIONS.view;
 

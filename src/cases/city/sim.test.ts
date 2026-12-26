@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { IDLE_INPUT } from "../../shell/case-host";
+import type { InputFrame } from "../../shell/input";
+import { defaultsOf } from "../../shell/knobs";
+import { EYE } from "../../city/walk";
+import { CITY_KNOBS, type CityKnobs } from "./knobs";
+import { CitySim } from "./sim";
+
+const knobs = (some: Partial<CityKnobs> = {}): CityKnobs => ({
+  ...defaultsOf(CITY_KNOBS),
+  ...some,
+});
+const FORWARD: InputFrame = { ...IDLE_INPUT, move: [0, 0, 1] };
+const TOGGLE: InputFrame = { ...IDLE_INPUT, actions: new Set(["toggleFly"]) };
+
+function run(sim: CitySim, seconds: number, input: InputFrame, k = knobs(), fps = 60): void {
+  for (let i = 0; i < seconds * fps; i++) sim.update(1 / fps, input, k);
+}
+const speedOf = (sim: CitySim): number => Math.hypot(...sim.ownVelocity());
+
+describe("city simulation", () => {
+  it("walks north at the chosen share of c", () => {
+    const sim = new CitySim();
+    const [x, , z] = sim.eye;
+    run(sim, 2, FORWARD);
+    expect(speedOf(sim)).toBeCloseTo(0.35, 3);
+    expect(sim.eye[2]).toBeLessThan(z - 10);
+    expect(sim.eye[0]).toBeCloseTo(x, 6);
+    expect(sim.eye[1]).toBeCloseTo(EYE, 6);
+  });
+
+  it("comes to the same place at any frame rate", () => {
+    const [slow, fast] = [30, 144].map((fps) => {
+      const sim = new CitySim();
+      run(sim, 1, FORWARD, knobs(), fps);
+      return sim.eye[2];
+    });
+    expect(Math.abs(slow - fast)).toBeLessThan(0.1);
+  });
+
+  it("doubles the rapidity with Shift, and stays below c", () => {
+    const sim = new CitySim();
+    run(sim, 3, { ...FORWARD, boost: true }, knobs({ speed: 0.95 }));
+    expect(Math.atanh(speedOf(sim))).toBeCloseTo(2 * Math.atanh(0.95), 3);
+    expect(speedOf(sim)).toBeLessThan(1);
+  });
+
+  it("adds the boost to your own speed by the relativistic sum", () => {
+    const sim = new CitySim();
+    run(sim, 3, FORWARD, knobs({ beta: 0.8, speed: 0.5, boostDir: "north" }));
+    expect(Math.hypot(...sim.observer())).toBeCloseTo((0.8 + 0.5) / (1 + 0.8 * 0.5), 3);
+    expect(sim.achieved()).toContain("fast");
+    expect(sim.achieved()).toEqual([]);
+  });
+
+  it("runs the city's clock faster by γ while you move", () => {
+    const [still, moving] = [IDLE_INPUT, FORWARD].map((input) => {
+      const sim = new CitySim();
+      const k = knobs({ speed: 0.6 });
+      run(sim, 3, input, k);
+      const before = sim.driven;
+      run(sim, 1, input, k);
+      return sim.driven - before;
+    });
+    expect(moving / still).toBeCloseTo(1.25, 3);
+  });
+
+  it("takes off, rises, lands and sinks back to eye height", () => {
+    const sim = new CitySim();
+    sim.update(1 / 60, TOGGLE, knobs());
+    expect(sim.controls().mode).toBe("fly");
+    expect(sim.achieved()).toEqual(["flew"]);
+    run(sim, 1, { ...IDLE_INPUT, move: [0, 1, 0] });
+    expect(sim.eye[1]).toBeGreaterThan(5);
+    sim.update(1 / 60, TOGGLE, knobs());
+    expect(sim.controls().mode).toBe("walk");
+    run(sim, 5, IDLE_INPUT);
+    expect(sim.eye[1]).toBeCloseTo(EYE, 2);
+  });
+
+  it("changes nothing on a frame without time", () => {
+    const sim = new CitySim();
+    run(sim, 1, FORWARD);
+    const before = sim.getPose();
+    sim.update(0, FORWARD, knobs());
+    expect(sim.getPose()).toBe(before);
+  });
+
+  it("comes back to a pose from a link, and refuses a broken one", () => {
+    const sim = new CitySim();
+    sim.update(0, TOGGLE, knobs());
+    run(sim, 1, { ...FORWARD, move: [0.2, 1, 1], look: [0.01, 0.002, 0] });
+    const pose = sim.getPose();
+    const other = new CitySim();
+    expect(other.setPose(pose)).toBe(true);
+    expect(other.getPose()).toBe(pose);
+    expect(other.setPose("1_2_3")).toBe(false);
+    expect(other.getPose()).toBe(pose);
+  });
+});
