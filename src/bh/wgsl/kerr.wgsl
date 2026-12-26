@@ -16,7 +16,7 @@ struct Params {
   e2: vec4f,     // up
   e3: vec4f,     // back
   proj: vec4f,   // fx, fy, pixel angle (rad), time
-  disc: vec4f,   // r_in, r_out, on (1/0), T(r) table count
+  disc: vec4f,   // r_in, r_out, disc (0 none, 1 even, 2 limb-darkened), T(r) table count
   body: vec4f,   // horizon r+, surface radius (0: black hole), surface T (K), exposure
   steps: vec4f,  // max steps, step scale, escape radius, sky (0 stars, 1 grid)
   shift: vec4f,  // redshift on (1/0), disc brightness, star brightness, sky brightness
@@ -223,20 +223,32 @@ fn star_light(x: vec3f, pt: f32, a: f32) -> vec3f {
   return bb(g * P.body.z) * P.shift.z * shade_k;
 }
 
+// Light of a disc whose gas scatters it, against the same flux sent out evenly, at an angle with
+// cosine mu from the upright: straight up you see deeper, hotter gas. Eddington's law for a grey
+// atmosphere, as in KERRBB (Li, Zimmerman, Narayan & McClintock 2005, astro-ph/0411583, eq. D20).
+fn limb_darkening(mu: f32) -> f32 {
+  return 0.5 + 0.75 * mu;
+}
+
 // The disc where a ray crosses the equator at xc (BL radius rc), for a photon with covariant
-// p_t and angular momentum L_z = (x × p)_z. The emitter is on a prograde Kepler orbit,
+// p_t, angular momentum L_z = (x × p)_z and |p_z|. The emitter is on a prograde Kepler orbit,
 // u = u^t (1, −Ω y, Ω x, 0), so p·u = u^t (p_t + Ω L_z). w = 0: no light there (gap).
-fn disc_light(xc: vec3f, rc: f32, pt: f32, lz: f32, a: f32) -> vec4f {
+fn disc_light(xc: vec3f, rc: f32, pt: f32, lz: f32, pz: f32, a: f32) -> vec4f {
   let omega = 1.0 / (pow(rc, 1.5) + a);
   let v = vec4f(1.0, -omega * xc.y, omega * xc.x, 0.0);
   let vl = lower(v, kerr_field(vec3f(xc.xy, 0.0), a));
   let norm = -dot(vl, v);
+  // The light's energy for the camera (1) over that for the gas.
   var g = 1.0;
-  if (P.shift.x > 0.5 && norm > 0.0) {
+  if (norm > 0.0) {
     g = sqrt(norm) / max(pt + omega * lz, 1e-3 * sqrt(norm));
   }
+  // On the equator ∂_z has length 1 and is upright for the gas too, which only goes round.
+  let even = P.disc.z < 1.5;
+  let share = select(limb_darkening(min(pz * g, 1.0)), 1.0, even);
   let t = disc_temperature(rc);
-  return vec4f(bb(g * t) * P.shift.y, select(0.0, 1.0, t > 1.0));
+  let seen = select(t, g * t, P.shift.x > 0.5);
+  return vec4f(bb(seen) * P.shift.y * share, select(0.0, 1.0, t > 1.0));
 }
 
 // Cubic Hermite interpolation of u over a step of length h, at offset s, from u and du/dφ.
@@ -315,7 +327,7 @@ fn trace_schwarzschild(x0: vec3f, p: vec4f) -> Seen {
         let rc = 1.0 / uc;
         if (uc > 0.0 && rc >= P.disc.x && rc <= P.disc.y) {
           let xc = rc * (cos(pc) * n0 + sin(pc) * t);
-          let d = disc_light(xc, rc, p.x, lvec.z, 0.0);
+          let d = disc_light(xc, rc, p.x, lvec.z, length(lvec.xy) / rc, 0.0);
           if (d.w > 0.5) {
             return lit(d.rgb);
           }
@@ -546,8 +558,11 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
       if (t <= hit) {
         let rc = 1.0 / herm(s.rho.x, s.rho.y, sn.rho.x, sn.rho.y, h, t);
         if (rc >= P.disc.x && rc <= P.disc.y) {
-          // The disc's light depends on r, p_t and L only (it is axisymmetric).
-          let dl = disc_light(vec3f(sqrt(rc * rc + a * a), 0.0, 0.0), rc, p.x, c.L, a);
+          // The disc's light depends on r and the constants only (it is axisymmetric). On the
+          // equator Q = p_θ², and p_θ = −r p_z.
+          let xc = vec3f(sqrt(rc * rc + a * a), 0.0, 0.0);
+          let pz = sqrt(max(c.w0 - c.L * c.L, 0.0)) / rc;
+          let dl = disc_light(xc, rc, p.x, c.L, pz, a);
           if (dl.w > 0.5) {
             return lit(dl.rgb);
           }
@@ -659,7 +674,7 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
       let rc = bl_radius(vec3f(xc.xy, 0.0), a);
       if (rc >= P.disc.x && rc <= min(P.disc.y, wall)) {
         let pc = mix(p, pn, s);
-        let d = disc_light(xc, rc, pc.x, xc.x * pc.z - xc.y * pc.y, a);
+        let d = disc_light(xc, rc, pc.x, xc.x * pc.z - xc.y * pc.y, abs(pc.w), a);
         if (d.w > 0.5) {
           return lit(d.rgb);
         }
