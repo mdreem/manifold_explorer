@@ -1,7 +1,15 @@
 # Manifold Explorer
 
-Realtime worlds in curved spaces, in the browser. TypeScript + WebGPU, deployed as a static
-site on GitHub Pages. Plan and milestones: [tracking issue #10](https://github.com/mdreem/manifold_explorer/issues/10).
+Fly and walk through curved spaces in real time, in the browser: the 3-sphere, closed universes,
+black holes, a wormhole, Nil and Sol, and a city near light speed. TypeScript + WebGPU.
+
+**[Open the app](https://dreevich.dev/manifold_explorer/)** · [Documentation](docs/README.md) ·
+[Articles](docs/articles/README.md)
+
+[![Four worlds: a floor that is a Klein bottle, a black hole with its disc, a city at 0.9 c, and the Seifert–Weber space](docs/images/overview.jpg)](https://dreevich.dev/manifold_explorer/)
+
+It needs a browser with WebGPU (see [Run it](#run-it)) and is deployed as a static site on GitHub
+Pages. Plan and milestones: [tracking issue #10](https://github.com/mdreem/manifold_explorer/issues/10).
 
 The first case is **S³ flight**: fly through the 3-sphere among regular polytopes, Hopf
 fibres, a Clifford torus with a torus knot, a dust field, or towards a lamp at your antipode.
