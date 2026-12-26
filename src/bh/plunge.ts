@@ -66,3 +66,37 @@ export function plungeHeat(a: number, r: number): number {
   const q = isco(a) / r;
   return Math.pow(q, 17 / 28) * Math.pow(Math.max(q - 1, 0) ** 1.5 / DRIFT + 1, -1 / 28);
 }
+
+/**
+ * Half width of the seam between disc and falling gas, in ln(r / r_I): an estimate. The two models
+ * joined at the ISCO itself leave a dark line, with a kink. Such cusps are "almost certainly unphysical"
+ * and simulations change smoothly there, as turbulence carries gas over the edge from up to about one
+ * ISCO radius away (Mummery, Mori & Balbus 2024, arXiv:2402.05561).
+ */
+export const SEAM = 0.2;
+
+/**
+ * Fourth root of the flux of the thin disc and of the gas that falls from it, which is proportional
+ * to the temperature. Across the seam it is the cubic that meets both sides with their slopes.
+ */
+export function discHeat(a: number, r: number, pull: number): number {
+  const edge = isco(a);
+  const side = (x: number) => {
+    const q = edge * Math.exp(x);
+    const heat = Math.pow(discFlux(a, Math.max(q, edge), pull), 0.25);
+    return x < 0 ? heat * plungeHeat(a, q) : heat;
+  };
+  const x = Math.log(r / edge);
+  // Without a pull the falling gas is dark, and the disc ends at the ISCO.
+  if (Math.abs(x) >= SEAM || pull <= 0) return side(x);
+  const d = 1e-4;
+  const slope = (at: number) => ((side(at + d) - side(at - d)) / (2 * d)) * 2 * SEAM;
+  const t = (x / SEAM + 1) / 2;
+  const [t2, t3] = [t * t, t * t * t];
+  return (
+    (2 * t3 - 3 * t2 + 1) * side(-SEAM) +
+    (t3 - 2 * t2 + t) * slope(-SEAM) +
+    (3 * t2 - 2 * t3) * side(SEAM) +
+    (t3 - t2) * slope(SEAM)
+  );
+}

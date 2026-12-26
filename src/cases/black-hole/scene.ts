@@ -2,7 +2,7 @@ import { blackbodyRgb, powerLawRgb } from "../../bh/blackbody";
 import { JET_ALPHA, JET_ROWS, jetGrid } from "../../bh/jet";
 import { FLOW_ROWS, flowGrid } from "../../bh/flow";
 import { horizon, isco } from "../../bh/kerr";
-import { discFlux, iscoConstants, plungeHeat } from "../../bh/plunge";
+import { discHeat, iscoConstants } from "../../bh/plunge";
 import type { BhKnobs } from "./knobs";
 import { type BhSim, spinOf } from "./sim";
 
@@ -66,11 +66,10 @@ export function discTemperatures(k: BhKnobs): Float32Array<ArrayBuffer> {
   const edge = isco(a);
   const pull = k.discPull / 100;
   let peak = 0;
-  for (let r = edge; r < edge * 6; r += 0.01) peak = Math.max(peak, discFlux(a, r, pull));
+  for (let r = edge; r < edge * 6; r += 0.01) peak = Math.max(peak, discHeat(a, r, pull));
   return Float32Array.from({ length: DISC_SAMPLES }, (_, i) => {
     const r = rin * Math.pow(rout / rin, i / (DISC_SAMPLES - 1));
-    const flux = discFlux(a, Math.max(r, edge), pull);
-    return k.discT * Math.pow(flux / peak, 0.25) * (r < edge ? plungeHeat(a, r) : 1);
+    return (k.discT * discHeat(a, r, pull)) / peak;
   });
 }
 
