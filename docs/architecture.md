@@ -1,0 +1,63 @@
+# Architecture
+
+## The verdict
+
+**The style is right.** It is a _microkernel_ with _vertical slices_: a thin shell (window, input,
+panel, links) and one self-contained folder per world, each with its own simulation, camera and
+renderer. It suits this app because the worlds have little in common where it matters. A space
+with straight light rays can be drawn by rasterizing triangles, a black hole can not. One general
+engine for all of them would be as slow as the slowest.
+
+Its weak spots:
+
+1. **Colour in the city.** Five broad bands stand in for a surface's reflectance. The laws around
+   them are exact, so this is now the largest error in the picture. Measured reflectance curves per
+   material would be the better design, and would fit into the same tables.
+2. **Two walking simulations.** [The world inside the 3-sphere](curved-spaces.md) has its own
+   walker, the other walking worlds share one (`src/cases/ground-walk/`).
+3. **Large case files.** `city-case.ts`, `walk-case.ts` and `world-case.ts` have around 900 lines
+   each and mix knobs, simulation and drawing.
+
+## The parts
+
+```
+shell ──► case ──► its own simulation and renderer
+                     │
+                     ├─ math/        S³, E³ and H³ behind one interface; boosts
+                     ├─ render/      projective rasterizer, stars, light
+                     ├─ relativity/  motion and colour near light speed
+                     └─ bh/ wormhole/ thurston/ ground/ city/ scenery/ people/
+```
+
+A case declares its knobs and controls as data, and implements `init`, `update`, `render` and
+`dispose` (`src/shell/case.ts`). From that the shell builds the panel, the legend, the links and the
+comparison view, so a new world needs no code there. The folder list is in the
+[main README](../README.md#layout).
+
+## Decisions, and why
+
+| Decision                                                       | Why                                                                                                                                                                                       |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript and WebGPU without an engine, as a static page      | Engines assume flat space: their cameras, culling and depth would all have to be replaced. A static page needs no server. ([Plan](https://github.com/mdreem/manifold_explorer/issues/10)) |
+| Share drawing code only where it costs no time                 | Speed was put above reuse from the start. Interaction code is shared everywhere, so that all worlds handle the same way.                                                                  |
+| Rasterize where light runs straight in some model of the space | S³, E³ and H³ have such a model, so graphics cards draw them at full speed.                                                                                                               |
+| Trace rays where there is none                                 | Black holes, Nil and Sol bend light in ways that no fixed picture of the space straightens.                                                                                               |
+| Use a symmetry before using computing power                    | The wormhole needs one table instead of a ray per pixel, a hole without spin needs one plane per ray, and a spinning one has a third constant of motion.                                  |
+| Solve moving things in their own rest frame                    | There they stand still and have their full length. One change of frame then gives contraction, light delay and shadows together, so they can not disagree.                                |
+| Keep colour in tables over the shift                           | The spectrum is summed once at the start. A pixel only looks it up.                                                                                                                       |
+| Double precision on the CPU for ships and matrices             | WGSL has only 32-bit floats. What builds up over time, or grows like cosh d, is worked out in 64 bits first.                                                                              |
+| gr_raytracer as the reference                                  | It is a separate, slower program with the same metrics and conventions, so differences show mistakes.                                                                                     |
+
+## How it is checked
+
+- **Property tests** (`fast-check`) state laws rather than examples: isometries keep distances,
+  walking round a closed path comes back, copies tile the space.
+- **Shader tests** (`*.gpu.test.ts`) run the shipped WGSL in Node, through Dawn, against a second
+  calculation. They are skipped with a warning where there is no graphics driver. CI installs a
+  software driver and fails without one.
+- **A golden picture** compares the 600-cell with gr_raytracer: see
+  [Curved spaces](curved-spaces.md#checked).
+- **A benchmark** for the black hole measures time and error against the same shader with tiny
+  steps (`bench/README.md`).
+
+CI runs types, lint, tests and build on every pull request.

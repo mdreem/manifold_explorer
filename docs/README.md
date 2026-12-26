@@ -1,0 +1,35 @@
+# How Manifold Explorer works, and where it comes from
+
+For every world, these pages say what was built, why it was built that way, how it works, what in
+it is exact and what is estimated, how it was checked, and which sources it rests on.
+
+| Page                                        | What is in it                                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [Architecture](architecture.md)             | How the program is put together, whether that is the right style, and the decisions behind it                |
+| [Curved spaces](curved-spaces.md)           | The 3-sphere, the world inside it, flat ground in hyperbolic space, the curvature dial, walking in any space |
+| [Closed universes](closed-universes.md)     | Glued spaces, the endless floor                                                                              |
+| [Twisted spaces](twisted-spaces.md)         | Nil and Sol                                                                                                  |
+| [Black hole](black-hole.md)                 | Light and ships near a Schwarzschild or Kerr hole or a compact star, the disc, the stars                     |
+| [Wormhole](wormhole.md)                     | The throat between two universes, the planet beyond                                                          |
+| [Near light speed](near-light-speed.md)     | The relativistic city, and the view boost in all worlds                                                      |
+| [Scenery and people](scenery-and-people.md) | Trees, houses, ground, city buildings and walkers                                                            |
+| [Sources](sources.md)                       | Every paper, data set and asset, what it is used for, whether it was read, and its licence                   |
+| [Concepts](concepts.md)                     | The ideas behind the worlds in a sentence or two each, and where to see them                                 |
+
+## How to read "exact" and "estimated"
+
+Each page has a table with these words:
+
+- **Exact**: follows from the equations. Only rounding and the size of the steps or triangles limit it.
+- **Approximation**: the right law, simplified in a known way.
+- **Estimate**: a number that somebody chose because it is typical. It could be measured, but was not.
+- **Choice**: not physics, but a decision about what to show.
+
+Figures under "Checked" come from the tests in this repository, or from the pull request that is
+named. Frame times are left out where nobody measured them on a real graphics card.
+
+## Keeping this true
+
+These pages are part of the code. A pull request that changes what a world shows, a constant, a
+source or an asset also changes the page about it. A new source goes into [Sources](sources.md)
+with a note on whether it was read or only found.
