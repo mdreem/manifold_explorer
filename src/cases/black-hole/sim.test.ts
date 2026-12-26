@@ -1,23 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { hamiltonian, lower, metric, radius, staticVelocity } from "../../bh/kerr";
-import type { Gpu, KnobValues } from "../../shell/case";
 import type { InputFrame } from "../../shell/input";
-import { BlackHoleCase } from "./bh-case";
+import { defaultsOf } from "../../shell/knobs";
+import { BH_KNOBS, type BhKnobs } from "./knobs";
+import { BhSim } from "./sim";
 
-function falling(knobs: KnobValues = {}): { c: BlackHoleCase; k: KnobValues } {
-  const c = new BlackHoleCase();
-  // Only the disc table is written outside render().
-  const gpu = { device: { queue: { writeBuffer: () => {} } } } as unknown as Gpu;
-  (c as unknown as { gpu: Gpu }).gpu = gpu;
-  const k: KnobValues = {};
-  for (const d of c.knobs) if ("default" in d) k[d.key] = d.default as never;
-  return { c, k: { ...k, motion: "fall", ...knobs } };
-}
+/** A simulation, and knobs with which its ship falls freely. */
+const falling = (some: Partial<BhKnobs> = {}): { c: BhSim; k: BhKnobs } => ({
+  c: new BhSim(),
+  k: { ...defaultsOf(BH_KNOBS), motion: "fall", ...some },
+});
 
 const input = (move: [number, number, number]): InputFrame =>
   ({ move, look: [0, 0, 0], boost: true, actions: new Set() }) as unknown as InputFrame;
 
-const norm = (c: BlackHoleCase, a: number) =>
+const at = (c: BhSim): [number, number, number] => [c.state[1], c.state[2], c.state[3]];
+
+const norm = (c: BhSim, a: number) =>
   hamiltonian(a, c.getPose().split("_").map(Number).slice(0, 8));
 
 describe("black hole: the ship's 4-velocity", () => {
@@ -41,7 +40,7 @@ describe("black hole: the ship's 4-velocity", () => {
 });
 
 describe("black hole: the orbit button", () => {
-  const radiusOf = (c: BlackHoleCase, a: number): number => {
+  const radiusOf = (c: BhSim, a: number): number => {
     const [, x, y, z] = c.getPose().split("_").map(Number);
     return radius(a, x, y, z);
   };
@@ -91,5 +90,53 @@ describe("black hole: a pose from a link", () => {
     expect(c.setPose(zeroAxes)).toBe(false);
     expect(c.getPose()).toBe(before);
     expect(c.setPose(before)).toBe(true);
+  });
+});
+
+describe("black hole: hovering", () => {
+  const hover = (some: Partial<BhKnobs> = {}): { c: BhSim; k: BhKnobs } =>
+    falling({ motion: "hover", ...some });
+
+  it("holds the ship in place, and the keys shift it", () => {
+    const { c, k } = hover();
+    for (let i = 0; i < 60; i++) c.update(1 / 60, input([0, 0, 0]), k);
+    expect(radius(0, ...at(c))).toBeCloseTo(30, 6);
+    // Forward for 2 s at 0.5 M per second, four times that with Shift.
+    for (let i = 0; i < 120; i++) c.update(1 / 60, input([0, 0, 1]), k);
+    expect(radius(0, ...at(c))).toBeCloseTo(26, 6);
+  });
+
+  it("ends where no rocket can hold the ship, and the fall goes through the horizon", () => {
+    const { c, k } = hover({ speed: 10 });
+    c.update(0, input([0, 0, 0]), k);
+    for (let i = 0; i < 1200 && !c.falling; i++) c.update(1 / 60, input([0, 0, 1]), k);
+    expect(c.falling).toBe(true);
+    expect(radius(0, ...at(c))).toBeGreaterThan(2);
+    expect(c.events()[0]).toMatch(/No rocket can hover/);
+    for (let i = 0; i < 600 && radius(0, ...at(c)) > 2; i++) c.update(1 / 60, input([0, 0, 0]), k);
+    expect(c.achieved()).toContain("horizon");
+    expect(c.status()).toMatch(/inside the horizon/);
+  });
+
+  it("ends when the Ship knob changes, and starts again when it changes back", () => {
+    const { c, k } = hover();
+    c.update(0, input([0, 0, 0]), k);
+    c.onButton("orbit");
+    expect(c.falling).toBe(true);
+    c.update(0, input([0, 0, 0]), { ...k, motion: "fall" });
+    c.update(0, input([0, 0, 0]), k);
+    expect(c.falling).toBe(false);
+  });
+});
+
+describe("black hole: a star", () => {
+  it("sends a ship that hits its surface back to the start", () => {
+    const { c, k } = falling({ body: "star", timeScale: 40, starRadius: 6 });
+    for (let i = 0; i < 600; i++) {
+      c.update(1 / 60, input([0, 0, 0]), k);
+      expect(radius(0, ...at(c))).toBeGreaterThan(6);
+      if (c.events().length > 0) return expect(radius(0, ...at(c))).toBeCloseTo(30, 6);
+    }
+    expect.unreachable("the ship never came down");
   });
 });

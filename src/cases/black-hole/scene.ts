@@ -1,0 +1,60 @@
+import { blackbodyRgb } from "../../bh/blackbody";
+import { horizon, isco, pageThorneFlux } from "../../bh/kerr";
+import type { BhKnobs } from "./knobs";
+import { type BhSim, spinOf } from "./sim";
+
+/** Entries of the table of the disc's temperatures. */
+export const DISC_SAMPLES = 256;
+/** Numbers in the shader's uniforms. */
+export const UNIFORMS = 48;
+/** Colour temperature of the average star (K). */
+const STARLIGHT = 6500;
+
+function luminance(c: readonly number[]): number {
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+/** Inner and outer radius of the disc (M). It ends above a star's surface. */
+export function discRadii(k: BhKnobs): [number, number] {
+  const inner = isco(spinOf(k)) * k.discIn;
+  const rin = k.body === "star" ? Math.max(inner, k.starRadius + 0.01) : inner;
+  return [rin, Math.max(rin + 0.5, k.discOut)];
+}
+
+/**
+ * Temperatures (K) of the disc from its inner to its outer edge: Page–Thorne, T ∝ F^¼, scaled so
+ * that the peak of a disc that reaches in to the ISCO is the knob's value.
+ */
+export function discTemperatures(k: BhKnobs): Float32Array<ArrayBuffer> {
+  const a = spinOf(k);
+  const [rin, rout] = discRadii(k);
+  const edge = isco(a);
+  let peak = 0;
+  for (let r = edge * 1.0001; r < edge * 6; r += 0.01) peak = Math.max(peak, pageThorneFlux(a, r));
+  return Float32Array.from({ length: DISC_SAMPLES }, (_, i) => {
+    const r = rin + ((rout - rin) * i) / (DISC_SAMPLES - 1);
+    return k.discT * Math.pow(Math.max(pageThorneFlux(a, r) / peak, 0), 0.25);
+  });
+}
+
+/** Writes the shader's uniforms (`Uniforms` in src/bh/wgsl/kerr.wgsl) for a picture this large. */
+export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height: number): void {
+  const { k, state } = sim;
+  const a = spinOf(k);
+  const [x, y, z] = state.slice(1, 4);
+  const [rin, rout] = discRadii(k);
+  const fy = 1 / Math.tan((k.fov * Math.PI) / 360);
+  d.set([x, y, z, a], 0);
+  sim.cameraFrame().forEach((e, i) => d.set(e, 4 + 4 * i));
+  d.set([(fy * height) / width, fy, 2 / (fy * height), sim.time], 20);
+  d.set([rin, rout, k.disc ? (k.discLimb ? 2 : 1) : 0, DISC_SAMPLES], 24);
+  d.set([horizon(a), k.body === "star" ? k.starRadius : 0, STARLIGHT, k.exposure], 28);
+  // Rays heading out past the escape radius keep their direction to well under a pixel, and the
+  // disc is behind them.
+  const escape = Math.max(60, 1.5 * Math.hypot(x, y, z), k.disc ? 1.02 * rout : 0);
+  d.set([k.steps, k.stepScale, escape, k.sky === "grid" ? 1 : 0], 32);
+  const discGain = k.discGain / luminance(blackbodyRgb(k.discT));
+  d.set([k.shift ? 1 : 0, discGain, 0.8 / luminance(blackbodyRgb(STARLIGHT)), 1], 36);
+  d.set(sim.frame()[0], 40);
+  d.set([k.bending ? 1 : 0, k.beaming ? 1 : 0], 44);
+}

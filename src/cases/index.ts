@@ -102,7 +102,7 @@ export const cases: readonly CaseEntry[] = [
       { id: "orbit", text: "Press “Orbit here” and ride a circular orbit." },
       { id: "horizon", text: "Switch the ship to free fall and fall through the horizon." },
     ],
-    create: async () => new (await import("./black-hole/bh-case")).BlackHoleCase(),
+    create: async () => (await import("./black-hole/bh-case")).blackHoleCase(),
   },
   {
     id: "wormhole",

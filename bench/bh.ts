@@ -1,11 +1,15 @@
 // Offline benchmark for the black-hole ray tracer: renders the case's benchmark view with a
 // given shader text and knobs into an offscreen texture, times it, and reads the pixels back.
 // Driven by bench/hill.mjs through Playwright; not part of the app build.
-import { BlackHoleCase } from "../src/cases/black-hole/bh-case";
+import { BH_KNOBS, type BhKnobs } from "../src/cases/black-hole/knobs";
+import { BhSim } from "../src/cases/black-hole/sim";
+import { BhView } from "../src/cases/black-hole/view";
 import { kerrShader } from "../src/bh/shaders";
 import { lightSnippets } from "../src/render/light";
 import { resolveIncludes } from "../src/shell/wgsl/include";
 import type { KnobValues } from "../src/shell/case";
+import { IDLE_INPUT } from "../src/shell/case-host";
+import { defaultsOf } from "../src/shell/knobs";
 
 interface Job {
   shader?: string;
@@ -29,12 +33,6 @@ async function device(): Promise<GPUDevice> {
 }
 const devP = device();
 
-function defaults(c: BlackHoleCase): KnobValues {
-  const k: KnobValues = {};
-  for (const d of c.knobs) if ("default" in d) k[d.key] = d.default as never;
-  return k;
-}
-
 async function run(job: Job) {
   const dev = await devP;
   const gpu = {
@@ -43,63 +41,24 @@ async function run(job: Job) {
     sampleCount: 4,
     depthFormat: "depth32float" as GPUTextureFormat,
   };
-  const c = new BlackHoleCase();
-  dev.pushErrorScope("validation");
-  await c.init({ gpu, settings: { reduceMotion: false } });
-  if (job.shader !== undefined && job.shader !== kerrShader) {
-    // Swap in the variant: both specialisations, like the case's own init().
-    const module = dev.createShaderModule({ code: resolveIncludes(job.shader, lightSnippets) });
-    const info = await module.getCompilationInfo();
+  const sim = new BhSim();
+  // A variant of the shader goes through the same steps as the real one.
+  const variant = job.shader !== undefined && job.shader !== kerrShader;
+  const shader = variant ? resolveIncludes(job.shader!, lightSnippets) : kerrShader;
+  if (variant) {
+    const info = await dev.createShaderModule({ code: shader }).getCompilationInfo();
     const errs = info.messages.filter((m) => m.type === "error");
     if (errs.length) throw new Error(errs.map((m) => `${m.lineNum}: ${m.message}`).join("\n"));
-    const priv = c as unknown as Record<string, GPUBuffer | GPURenderPipeline | GPUBindGroup>;
-    const bufs = [priv.uniforms, priv.lutBuffer, priv.discBuffer] as GPUBuffer[];
-    for (const a0 of [false, true]) {
-      const pipeline = await dev.createRenderPipelineAsync({
-        layout: "auto",
-        vertex: { module, entryPoint: "vs" },
-        fragment: {
-          module,
-          entryPoint: "fs",
-          targets: [{ format: FORMAT }],
-          constants: { SCHWARZSCHILD: a0 ? 1 : 0 },
-        },
-        primitive: { topology: "triangle-list" },
-      });
-      const bindGroup = dev.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
-        entries: bufs.map((buffer, i) => ({ binding: i, resource: { buffer } })),
-      });
-      priv[a0 ? "pipelineA0" : "pipeline"] = pipeline;
-      priv[a0 ? "bindGroupA0" : "bindGroup"] = bindGroup;
-    }
   }
-  const k = { ...defaults(c), ...(job.knobs ?? {}) };
-  c.update(
-    0,
-    {
-      move: [0, 0, 0],
-      look: [0, 0, 0],
-      boost: false,
-      actions: new Set(),
-      pointerLocked: false,
-    } as never,
-    k,
-  );
-  c.benchmark();
+  const view = new BhView(shader);
+  dev.pushErrorScope("validation");
+  await view.init({ gpu, settings: { reduceMotion: false } });
+  const k = { ...defaultsOf(BH_KNOBS), ...(job.knobs ?? {}) } as BhKnobs;
+  sim.update(0, IDLE_INPUT, k);
+  sim.benchmark();
   const fwd = job.forward ?? 0;
-  c.update(
-    fwd * 2,
-    {
-      move: [0, 0, fwd ? 1 : 0],
-      look: [0, 0, 0],
-      boost: false,
-      actions: new Set(),
-      pointerLocked: false,
-    } as never,
-    k,
-  );
-  if (job.pose !== undefined && !c.setPose(job.pose)) throw new Error("pose refused");
+  sim.update(fwd * 2, { ...IDLE_INPUT, move: [0, 0, fwd ? 1 : 0] }, k);
+  if (job.pose !== undefined && !sim.setPose(job.pose)) throw new Error("pose refused");
   const size = { width: job.width, height: job.height };
   const out = dev.createTexture({
     size,
@@ -133,7 +92,7 @@ async function run(job: Job) {
   const gpuTimes: number[] = [];
   for (let f = 0; f < job.frames; f++) {
     const enc = dev.createCommandEncoder();
-    c.render(enc, {
+    view.render(sim, enc, {
       colorView: ms.createView(),
       resolveView: out.createView(),
       depthView: depth.createView(),
@@ -178,7 +137,7 @@ async function run(job: Job) {
   let bin = "";
   for (let i = 0; i < px.length; i += 0x8000)
     bin += String.fromCharCode(...px.subarray(i, i + 0x8000));
-  c.dispose();
+  view.dispose();
   for (const t of [out, ms, depth]) t.destroy();
   return { wall: times, gpu: gpuTimes, pixels: btoa(bin) };
 }
