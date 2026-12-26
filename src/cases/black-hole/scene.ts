@@ -1,4 +1,5 @@
-import { blackbodyRgb } from "../../bh/blackbody";
+import { blackbodyRgb, powerLawRgb } from "../../bh/blackbody";
+import { JET_ALPHA, JET_ROWS, jetGrid } from "../../bh/jet";
 import { horizon, isco, pageThorneFlux } from "../../bh/kerr";
 import type { BhKnobs } from "./knobs";
 import { type BhSim, spinOf } from "./sim";
@@ -6,9 +7,29 @@ import { type BhSim, spinOf } from "./sim";
 /** Entries of the table of the disc's temperatures. */
 export const DISC_SAMPLES = 256;
 /** Numbers in the shader's uniforms. */
-export const UNIFORMS = 48;
+export const UNIFORMS = 60;
 /** Colour temperature of the average star (K). */
 const STARLIGHT = 6500;
+
+/** Half the thickness of the jets' glowing sheath, as a share of their radius there. */
+const JET_WIDTH = 0.05;
+/** How strongly electrons keep to the field's direction when they do: 1 not at all, 0 fully. */
+const ALONG_FIELD = 0.01;
+
+/** Only a spinning hole has jets. */
+export const jetsOn = (k: BhKnobs): boolean => k.jets && spinOf(k) > 0;
+
+/**
+ * What the light across the field has to be multiplied by so that electrons which keep to the
+ * field's direction give off as much as evenly spread ones: 1 / mean of [1 + (η − 1) μ²]^(−½−α).
+ */
+function anisotropyScale(eta: number): number {
+  const n = 2000;
+  let sum = 0;
+  for (let i = 0; i < n; i++)
+    sum += Math.pow(1 + (eta - 1) * ((i + 0.5) / n) ** 2, -0.5 - JET_ALPHA) / n;
+  return 1 / sum;
+}
 
 function luminance(c: readonly number[]): number {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -57,4 +78,10 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
   d.set([k.shift ? 1 : 0, discGain, 0.8 / luminance(blackbodyRgb(STARLIGHT)), 1], 36);
   d.set(sim.frame()[0], 40);
   d.set([k.bending ? 1 : 0, k.beaming ? 1 : 0], 44);
+  if (!jetsOn(k)) return;
+  const eta = k.jetElectrons === "along" ? ALONG_FIELD : 1;
+  const gain = k.jetGain * anisotropyScale(eta);
+  d.set([...powerLawRgb(JET_ALPHA).map((c) => c * gain), JET_ROWS], 48);
+  d.set([JET_WIDTH, JET_ALPHA, eta], 52);
+  d.set(jetGrid(a), 56);
 }

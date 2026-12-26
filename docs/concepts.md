@@ -37,6 +37,10 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 - **ISCO.** The innermost circular orbit that is stable. The disc ends there. → _Black hole_
 - **Shadow.** From far away the dark region of a hole without spin has a radius of √27 M, not 2 M: rays aimed closer than that fall in.
 - **Critical curve, magnification.** The line on the sky where lensing enlarges things without limit. A star that crosses it flares up.
+- **Blandford–Znajek process.** A magnetic field takes rotation energy out of a spinning hole and drives the jets. → _Black hole_
+- **Stagnation surface.** Where the plasma in a jet neither falls in nor flows out. It moves closer to the hole as the spin grows.
+- **Synchrotron light.** What fast electrons give off as they circle round a magnetic field. A power law: motion changes its
+  brightness but not its colour.
 - **Limb darkening.** Glowing gas looks darker at a grazing angle, like the edge of the sun.
 
 ## Light speed

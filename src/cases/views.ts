@@ -144,6 +144,19 @@ export const views: readonly StartView[] = [
   },
   {
     caseId: "black-hole",
+    title: "Jets",
+    blurb:
+      "A fast spin flings plasma out along the axis. The jet that comes towards you is the brighter one.",
+    params: {
+      spin: "0.94",
+      jets: "1",
+      discT: "6000",
+      at: "p1_0_42.8069_0_13.9058_-0.977526_0.0432297_-0.000903021_0.0140493_0_1_-0_-0.308956_0_0.951076_0.951076_0_0.308956_0",
+    },
+    thumb: "view-jets",
+  },
+  {
+    caseId: "black-hole",
     title: "Just above the horizon",
     blurb: "Hovering at r = 2.3 M and looking up: the whole sky shrinks to a bright porthole.",
     params: {
