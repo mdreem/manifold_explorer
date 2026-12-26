@@ -1,4 +1,4 @@
-import { hsv } from "../cases/s3-flight/scenes";
+import { hsv } from "../render/colour";
 import type { CharacterPiece } from "./character";
 
 /** Vertical acceleration of the step bounce, d²/dt² of bob(), in m/s². */

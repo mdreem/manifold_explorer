@@ -14,7 +14,7 @@ import type { Terrain } from "./terrain";
 /**
  * Grounds that are homogeneous surfaces with a group of isometries of the whole space acting
  * along them: a plane in E³ and a horosphere in H³ (the inner sphere wall of S³ has its own
- * code in cases/s3-world/wall.ts). A pose is the walker's frame on the ground (columns right,
+ * code in ground/sphere-wall.ts). A pose is the walker's frame on the ground (columns right,
  * up, back, position) and its height. Walking is frame ← frame · slide(forward, right), where
  * slide is a fixed isometry in local coordinates that keeps the surface; it moves along a
  * surface geodesic, so the heading is parallel-transported. After each step the frame is
@@ -134,7 +134,7 @@ function rebuild(space: Space, m: Mat4, pos: Vec4, up: Vec4): Mat4 {
 export interface FlatFloorOptions {
   /** World axis that points up (0 x, 1 y, 2 z). */
   readonly up: 0 | 1 | 2;
-  /** The closed universe's pairings, as in cases/closed/quotients.ts. */
+  /** The closed universe's pairings, as in quotient/quotients.ts. */
   readonly wrap: (m: Mat4) => Mat4;
   /** Group elements near the identity (for nearest images). */
   readonly near: readonly Mat4[];

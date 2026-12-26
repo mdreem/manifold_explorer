@@ -1,5 +1,5 @@
+import { seeded } from "../math/random";
 import { expect, it } from "vitest";
-import { seeded } from "../ground/ground";
 import { type Mat4, identity } from "../math/mat4";
 import { type Plot, plantHouses, plantTrees } from "./plant";
 

@@ -1,3 +1,12 @@
+import { seeded } from "../../math/random";
+import { hsv, hexToRgb } from "../../render/colour";
+import {
+  FLOATS_PER_INSTANCE,
+  InstanceWriter,
+  MATERIAL_EMISSIVE,
+  MATERIAL_GRID,
+  MATERIAL_LIT,
+} from "../../render/curved/instances";
 import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
 import { travelReadout } from "../speed-readout";
 import { RUN_BOOST, WALK_SPEED_KNOBS, flyTarget, parseAxes } from "../../shell/motion";
@@ -10,7 +19,6 @@ import { type MeshData, rock, sphere } from "../../render/curved/mesh-data";
 import {
   CurvedRenderer,
   type DrawItem,
-  FLOATS_PER_INSTANCE,
   type GpuMesh,
   type InstanceSet,
 } from "../../render/curved/renderer";
@@ -25,14 +33,7 @@ import type {
 } from "../../shell/case";
 import { substeps } from "../../shell/substeps";
 import type { InputFrame } from "../../shell/input";
-import { applyLook, flyStep } from "../s3-flight/flight-step";
-import {
-  InstanceWriter,
-  MATERIAL_EMISSIVE,
-  MATERIAL_GRID,
-  MATERIAL_LIT,
-  hsv,
-} from "../s3-flight/scenes";
+import { applyLook, flyStep } from "../../shell/flight-step";
 import {
   type CharacterPiece,
   type CharacterPose,
@@ -42,7 +43,7 @@ import {
   partTransforms,
   pieceMesh,
 } from "../../character/character";
-import { METRES_PER_PHASE, type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
+import { METRES_PER_PHASE, type Walker, spawnWalker, stepCrowd } from "../../ground/ground";
 import { PEOPLE_KNOB, PeopleLoader, type PlayerMotion, easeWalk } from "../../people/people";
 import { GROUND_KNOBS, MeadowDrawer, bumpsOf } from "../../ground/meadow";
 import { spaceWaves } from "../../ground/relief";
@@ -54,8 +55,17 @@ import { type Planted, SCENERY_KNOB, SceneryLoader } from "../../scenery/scenery
 import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
 import { agentColour, bobAcceleration } from "../../character/appearance";
 import { drawWorldDiagram } from "./diagram";
-import { houseRoof, houseWalls, treeCrown, treeTrunk } from "./props";
-import { SphereWall, type Vec3, type WallPose, cross, norm3, turn, walk, wallFrame } from "./wall";
+import { houseRoof, houseWalls, treeCrown, treeTrunk } from "../../scenery/simple";
+import {
+  SphereWall,
+  type Vec3,
+  type WallPose,
+  cross,
+  norm3,
+  turn,
+  walk,
+  wallFrame,
+} from "../../ground/sphere-wall";
 
 /** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
 const SIM_STEP = 1 / 60;
@@ -65,10 +75,6 @@ type Agent = Walker<WallPose>;
 const CENTRE = vec4(0, 0, 0, 1);
 const EYE_HEIGHT = 1.6;
 const JUMP_SPEED = 4.5;
-
-function hexToRgb(hex: string): [number, number, number] {
-  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
-}
 
 interface PieceDraw {
   piece: CharacterPiece;

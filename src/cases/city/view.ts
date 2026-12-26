@@ -1,18 +1,15 @@
+import { FLOATS_PER_INSTANCE } from "../../render/curved/instances";
+import { MATERIAL_SPECTRAL_LINE } from "../../render/curved/instances";
 import { CityDrawer } from "../../city/drawer";
 import { SIGNAL } from "../../city/furniture";
 import { CITY_BANDS, CITY_LAYERS } from "../../city/layers";
 import { type Car } from "../../city/traffic";
 import { identity } from "../../math/mat4";
 import { type People, PeopleLoader } from "../../people/people";
-import { SkyDrawer } from "../../relativity/sky";
+import { SkyDrawer } from "../../render/curved/spectral-sky";
 import type { V3 } from "../../relativity/worldline";
 import { FLOATS_PER_VERTEX, type MeshData, sphere } from "../../render/curved/mesh-data";
-import {
-  CurvedRenderer,
-  FLOATS_PER_INSTANCE,
-  type GpuMesh,
-  type InstanceSet,
-} from "../../render/curved/renderer";
+import { CurvedRenderer, type GpuMesh, type InstanceSet } from "../../render/curved/renderer";
 import { MaterialsLoader } from "../../scenery/materials";
 import { type Scenery, SceneryLoader } from "../../scenery/scenery";
 import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
@@ -25,8 +22,6 @@ import { type CitySim, alongAxes } from "./sim";
 
 /** Sunlight comes from here: city axes (east, up, south). */
 const SUN: V3 = unit([0.24, 0.78, 0.57]);
-/** The curved renderer's material for a lamp of one wavelength (see curved.wgsl). */
-const SPECTRAL_LINE = 3;
 /** The sky at the horizon. */
 const HAZE = [0.78, 0.84, 0.9] as const;
 const MOST_BULBS = 4096;
@@ -190,7 +185,7 @@ export class CityView implements View<CitySim> {
     for (let i = 0; i < n; i++) {
       const { frame, nm, power } = bulbs[i];
       this.bulbData.set(frame, i * FLOATS_PER_INSTANCE);
-      this.bulbData.set([nm, power, 0, SPECTRAL_LINE], i * FLOATS_PER_INSTANCE + 16);
+      this.bulbData.set([nm, power, 0, MATERIAL_SPECTRAL_LINE], i * FLOATS_PER_INSTANCE + 16);
     }
     instances.write(this.bulbData, n);
   }

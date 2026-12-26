@@ -1,13 +1,13 @@
+import { seeded } from "../math/random";
 import { describe, expect, it } from "vitest";
-import { buildQuotient, copies, wrap } from "../cases/closed/quotients";
-import { SphereWall } from "../cases/s3-world/wall";
+import { buildQuotient, copies, wrap } from "../quotient/quotients";
+import { SphereWall } from "./sphere-wall";
 import { column, transformVec } from "../math/mat4";
 import * as S3 from "../math/s3";
 import { FLAT, SPHERICAL } from "../math/space";
 import { type Vec4, vec4 } from "../math/vec4";
 import { FLOATS_PER_VERTEX } from "../render/curved/mesh-data";
 import { FrameGround, flatFloor } from "./frame-ground";
-import { seeded } from "./ground";
 import { latticeWaves, spaceWaves } from "./relief";
 import {
   FLOATS_PER_LOOK,

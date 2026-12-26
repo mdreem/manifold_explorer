@@ -1,8 +1,11 @@
+import { seeded } from "../../math/random";
+import { type Sight, sightTest } from "../../math/sight";
+import { hexToRgb } from "../../render/colour";
+import { FLOATS_PER_INSTANCE } from "../../render/curved/instances";
 import { STATIC_BOOST_KNOBS, boostOf } from "../observer-boost";
 import { travelReadout } from "../speed-readout";
-import { type Sight, sightTest } from "../closed/cover";
 import { RUN_BOOST, WALK_SPEED_KNOBS, easeVelocity, flyTarget } from "../../shell/motion";
-import { applyLook } from "../s3-flight/flight-step";
+import { applyLook } from "../../shell/flight-step";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { type About, type ControlSet, FLY_LINES, WALK } from "../../shell/controls";
 import { agentColour, bobAcceleration } from "../../character/appearance";
@@ -17,7 +20,7 @@ import {
   pieceMesh,
 } from "../../character/character";
 import { FrameGround, type FramePose, type Surface } from "../../ground/frame-ground";
-import { METRES_PER_PHASE, type Walker, seeded, spawnWalker, stepCrowd } from "../../ground/ground";
+import { METRES_PER_PHASE, type Walker, spawnWalker, stepCrowd } from "../../ground/ground";
 import { GROUND_KNOBS, MeadowDrawer } from "../../ground/meadow";
 import type { Shadow, Terrain } from "../../ground/terrain";
 import { MaterialsLoader } from "../../scenery/materials";
@@ -31,7 +34,6 @@ import { type Space, parseFrame } from "../../math/space";
 import {
   CurvedRenderer,
   type DrawItem,
-  FLOATS_PER_INSTANCE,
   type GpuMesh,
   type InstanceSet,
 } from "../../render/curved/renderer";
@@ -155,10 +157,6 @@ function inRange({ range }: Prop, m: Mat4): boolean {
 function withRoom(data: Float32Array, count: number): Float32Array {
   const need = count * FLOATS_PER_INSTANCE;
   return data.length >= need ? data : new Float32Array(Math.ceil(1.5 * need));
-}
-
-export function hexToRgb(hex: string): [number, number, number] {
-  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 }
 
 /** Knobs every ground world has. */

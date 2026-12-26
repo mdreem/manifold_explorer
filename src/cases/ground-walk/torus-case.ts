@@ -1,15 +1,15 @@
+import { MATERIAL_EMISSIVE, MATERIAL_LIT } from "../../render/curved/instances";
 import type { About } from "../../shell/controls";
 import { EZ_TREE, ROCKETBOX } from "../../shell/credits";
 import { baseFrame, flatFloor, turnRight } from "../../ground/frame-ground";
-import { Cover } from "../closed/cover";
-import { copies as quotientCopies, buildQuotient, wrap } from "../closed/quotients";
+import { Cover } from "../../quotient/cover";
+import { copies as quotientCopies, buildQuotient, wrap } from "../../quotient/quotients";
 import { bumpsOf } from "../../ground/meadow";
 import { latticeWaves } from "../../ground/relief";
 import { Terrain, flatChart } from "../../ground/terrain";
 import { column, identity, multiply } from "../../math/mat4";
 import { type Vec4, vec4 } from "../../math/vec4";
 import type { KnobDef, KnobValues } from "../../shell/case";
-import { MATERIAL_EMISSIVE, MATERIAL_LIT } from "../s3-flight/scenes";
 import {
   EDGE_COLOURS,
   drawPolygon,

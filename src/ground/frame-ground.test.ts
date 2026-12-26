@@ -1,11 +1,12 @@
+import { seeded } from "../math/random";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { buildQuotient, copies, wrap as wrapQuotient } from "../cases/closed/quotients";
+import { buildQuotient, copies, wrap as wrapQuotient } from "../quotient/quotients";
 import { type Mat4, determinant, identity, multiply, transformVec } from "../math/mat4";
 import { FLAT } from "../math/space";
 import { type Vec4, vec4 } from "../math/vec4";
 import { FrameGround, type FramePose, flatFloor, horosphere, parabolic } from "./frame-ground";
-import { type Walker, seeded, spawnWalker, stepCrowd } from "./ground";
+import { type Walker, spawnWalker, stepCrowd } from "./ground";
 
 const mink = (a: Vec4, b: Vec4) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] - a[3] * b[3];
 const col = (m: Mat4, j: number): Vec4 => vec4(m[4 * j], m[4 * j + 1], m[4 * j + 2], m[4 * j + 3]);

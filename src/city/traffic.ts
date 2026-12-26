@@ -1,5 +1,5 @@
+import { seeded } from "../math/random";
 import { type V3, lookBack, lookBackAlong } from "../relativity/worldline";
-import { seeded } from "../ground/ground";
 import { KERB, LANE, PITCH } from "./street";
 
 /**

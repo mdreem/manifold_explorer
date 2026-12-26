@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hasGpu, shaderErrors } from "../../testing/gpu";
-import { daySkyShader } from "../../relativity/sky";
+import { daySkyShader } from "./spectral-sky";
 import { curvedShader, groundShader, skinnedShader, skyShader, texturedShader } from "./shaders";
 
 describe.skipIf(!hasGpu)("shaders of the curved renderer", () => {

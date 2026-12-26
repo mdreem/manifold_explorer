@@ -1,6 +1,6 @@
+import { FLOATS_PER_INSTANCE } from "../../render/curved/instances";
 import { type Mat4, multiply } from "../../math/mat4";
 import { FLOATS_PER_VERTEX } from "../../render/curved/mesh-data";
-import { FLOATS_PER_INSTANCE } from "../../render/curved/renderer";
 import type { Scene } from "./scenes";
 
 /** Triangles closer than this (in 1 + w) to the camera's antipode are dropped: the chart is singular there. */

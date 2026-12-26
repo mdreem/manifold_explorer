@@ -1,7 +1,7 @@
+import { FLOATS_PER_INSTANCE } from "../../render/curved/instances";
 import { describe, expect, it } from "vitest";
 import { identity, orthogonalityError } from "../../math/mat4";
 import { FLOATS_PER_VERTEX } from "../../render/curved/mesh-data";
-import { FLOATS_PER_INSTANCE } from "../../render/curved/renderer";
 import { sceneToObj } from "./export";
 import { SCENES, type SceneId, buildScene } from "./scenes";
 

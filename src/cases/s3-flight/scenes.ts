@@ -1,3 +1,11 @@
+import { seeded } from "../../math/random";
+import {
+  MATERIAL_EMISSIVE,
+  MATERIAL_GRID,
+  MATERIAL_LIT,
+  InstanceWriter,
+} from "../../render/curved/instances";
+import { hsv } from "../../render/colour";
 import { type Mat4, fromColumns, identity } from "../../math/mat4";
 import { QI, QJ, QK, qconj, qmul, rotationBetween } from "../../math/quat";
 import * as S3 from "../../math/s3";
@@ -10,12 +18,7 @@ import {
   sphere,
   torus,
 } from "../../render/curved/mesh-data";
-import { FLOATS_PER_INSTANCE } from "../../render/curved/renderer";
 import { polytopes } from "./polytopes";
-
-export const MATERIAL_LIT = 0;
-export const MATERIAL_EMISSIVE = 1;
-export const MATERIAL_GRID = 2;
 
 export interface SceneObject {
   readonly mesh: MeshData;
@@ -57,28 +60,6 @@ export const SCENES = {
 } as const;
 export type SceneId = (typeof SCENES)[keyof typeof SCENES];
 
-export function hsv(h: number, s: number, v: number): [number, number, number] {
-  const f = (n: number): number => {
-    const k = (n + h * 6) % 6;
-    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
-  };
-  return [f(5), f(3), f(1)];
-}
-
-export class InstanceWriter {
-  private data: number[] = [];
-  push(m: Mat4, rgb: readonly number[], material: number): void {
-    for (let i = 0; i < 16; i++) this.data.push(m[i]);
-    this.data.push(rgb[0], rgb[1], rgb[2], material);
-  }
-  get count(): number {
-    return this.data.length / FLOATS_PER_INSTANCE;
-  }
-  build(): Float32Array {
-    return new Float32Array(this.data);
-  }
-}
-
 /** Any isometry taking the origin e_w to p (for round objects orientation does not matter). */
 export function frameAt(p: Vec4): Mat4 {
   const [pp, a, b, c] = completeBasis(normalize(p));
@@ -90,17 +71,6 @@ export function arcFrame(a: Vec4, b: Vec4): Mat4 {
   const n = normalize(orthogonalize(b, a));
   const [, , e1, e2] = completeBasis(a, n);
   return fromColumns(n, e1, e2, a);
-}
-
-function seeded(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 function gaussian(rnd: () => number): number {

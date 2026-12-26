@@ -1,9 +1,9 @@
-import type { CurvedRenderer, PassDrawer } from "../render/curved/renderer";
-import { curvedSnippets } from "../render/curved/shaders";
-import type { Gpu } from "../shell/case";
-import { resolveIncludes } from "../shell/wgsl/include";
-import type { V3 } from "./worldline";
-import source from "./wgsl/sky.wgsl?raw";
+import type { CurvedRenderer, PassDrawer } from "./renderer";
+import { curvedSnippets } from "./shaders";
+import type { Gpu } from "../../shell/case";
+import { resolveIncludes } from "../../shell/wgsl/include";
+import type { V3 } from "../../relativity/worldline";
+import source from "./wgsl/spectral-sky.wgsl?raw";
 
 export const daySkyShader = resolveIncludes(source, curvedSnippets);
 

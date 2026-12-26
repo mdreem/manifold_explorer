@@ -45,7 +45,7 @@ the same thing.
 
 - **Walking is a rotation about c.** A place on the wall is a point u of a 2-sphere, at
   cos ρ·c + sin ρ·u. Moving and turning happen there, with the heading carried by parallel
-  transport. Distances along the wall are scaled by sin ρ. (`src/cases/s3-world/wall.ts`)
+  transport. Distances along the wall are scaled by sin ρ. (`src/ground/sphere-wall.ts`)
 - **Gravity is a knob.** An S³ that does not change has no gravity of its own, so "down" is chosen.
   Jumps are arcs in the local frame, which is accurate because people are small compared with R.
 - **Daylight.** The sun at c is equally far from the whole wall. Its power is scaled by sin² ρ, so

@@ -1,11 +1,12 @@
+import { seeded } from "../../math/random";
+import { hsv } from "../../render/colour";
+import { MATERIAL_LIT } from "../../render/curved/instances";
 import type { Surface } from "../../ground/frame-ground";
-import { seeded } from "../../ground/ground";
 import type { Shadow, Terrain } from "../../ground/terrain";
 import { type Mat4, column, multiply } from "../../math/mat4";
 import type { Vec4 } from "../../math/vec4";
 import { rock } from "../../render/curved/mesh-data";
-import { MATERIAL_LIT, hsv } from "../s3-flight/scenes";
-import { houseRoof, houseWalls, treeCrown, treeTrunk } from "../s3-world/props";
+import { houseRoof, houseWalls, treeCrown, treeTrunk } from "../../scenery/simple";
 import { plantHouses, plantTrees, rockShadow, shadowOf } from "../../scenery/plant";
 import type { Planted } from "../../scenery/scenery";
 import type { Prop } from "./walk-case";

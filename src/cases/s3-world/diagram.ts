@@ -13,7 +13,7 @@ import {
 } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 import type { Walker } from "../../ground/ground";
-import { type Vec3, type WallPose, cross, dot3 } from "./wall";
+import { type Vec3, type WallPose, cross, dot3 } from "../../ground/sphere-wall";
 
 type Agent = Walker<WallPose>;
 

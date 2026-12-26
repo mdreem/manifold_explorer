@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { column } from "../math/mat4";
 import * as S3 from "../math/s3";
 import { type Vec4, dot, normalize, sub, vec4 } from "../math/vec4";
-import { applyLook, flyStep } from "./s3-flight/flight-step";
-import { type WallPose, turn, walk, wallFrame } from "./s3-world/wall";
+import { applyLook, flyStep } from "../shell/flight-step";
+import { type WallPose, turn, walk, wallFrame } from "../ground/sphere-wall";
 
 /** Direction (at the old position) in which a frame's position moved, as a unit 4-vector. */
 function moved(before: S3.S3Isometry, after: S3.S3Isometry): Vec4 {

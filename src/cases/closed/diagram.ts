@@ -11,7 +11,7 @@ import {
   toScreen,
 } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
-import type { Copy, Quotient } from "./quotients";
+import type { Copy, Quotient } from "../../quotient/quotients";
 
 const RES = 72;
 

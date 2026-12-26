@@ -1,9 +1,9 @@
-import type { Ground, Relative } from "../../ground/ground";
-import type { Terrain } from "../../ground/terrain";
-import { fromColumns } from "../../math/mat4";
-import { SPHERICAL } from "../../math/space";
-import * as S3 from "../../math/s3";
-import { cross3, scale, vec4 } from "../../math/vec4";
+import type { Ground, Relative } from "./ground";
+import type { Terrain } from "./terrain";
+import { fromColumns } from "../math/mat4";
+import { SPHERICAL } from "../math/space";
+import * as S3 from "../math/s3";
+import { cross3, scale, vec4 } from "../math/vec4";
 
 /**
  * Life on the inner wall of a geodesic sphere in S³ (unit radius; callers divide metres by R).
