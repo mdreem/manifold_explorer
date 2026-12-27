@@ -13,6 +13,7 @@ const about: About = {
     "Drag κ slowly from −1 to 1 and watch the edge of the grid.",
     "Switch the view to side by side and fly: the same moves in all three spaces.",
     "In S³, look away from the centre: you still see it, from the far side.",
+    "In S³, fly straight on: you pass the point opposite the centre and come back.",
   ],
 };
 

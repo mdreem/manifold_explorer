@@ -22,8 +22,8 @@ const AXIS_COLOURS = [
 ] as const;
 const CENTRE = [1, 0.82, 0.3, MATERIAL_EMISSIVE] as const;
 const BALL = [0.92, 0.92, 0.95, MATERIAL_LIT] as const;
-/** From one end of the leash to the farthest corner of the grid (m). */
-const REACH = Math.sqrt(3) * CELLS * SPACING + LEASH;
+/** From the centre to the farthest corner of the grid (m). */
+const CORNER = Math.sqrt(3) * CELLS * SPACING;
 
 /** What a pane has on the graphics card for one grid. */
 interface Built {
@@ -95,7 +95,8 @@ class GridPane {
         antipodal: true,
         boost: boostOf(k),
         curvature: space.curvature,
-        maxDistance: space.curvature === 1 ? 2 * Math.PI : REACH / unit,
+        maxDistance:
+          space.curvature === 1 ? 2 * Math.PI : (CORNER + Math.max(LEASH, sim.distance)) / unit,
       },
       [balls, ...rods],
       pane,
