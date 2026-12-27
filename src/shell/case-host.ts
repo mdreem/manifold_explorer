@@ -92,7 +92,7 @@ export class CaseHost {
       instance = await entry.create();
       if (stale()) return this.drop(instance);
       const v = values(instance);
-      await instance.init(this.context);
+      await this.checked(instance);
       if (stale()) return this.drop(instance);
       // Build the world now, behind the loading veil, rather than in the first visible frame.
       await this.nextFrame();
@@ -138,6 +138,26 @@ export class CaseHost {
     this._running?.instance.dispose();
     this._running = undefined;
     this._state = { kind: "idle" };
+  }
+
+  /**
+   * `init`, failing also for a pipeline or shader that the graphics card refuses. Such an error is
+   * not thrown: without a scope it only reaches the console, and the world stays blank. The scope
+   * closes before anything is awaited, because scopes nest and another load may open its own
+   * meanwhile. Pipelines made with `create…Async` reject by themselves.
+   */
+  private async checked(instance: Case): Promise<void> {
+    const { device } = this.context.gpu;
+    device.pushErrorScope("validation");
+    let refused: Promise<GPUError | null>;
+    let done: void | Promise<void>;
+    try {
+      done = instance.init(this.context);
+    } finally {
+      refused = device.popErrorScope();
+    }
+    const [error] = await Promise.all([refused, done]);
+    if (error) throw new Error(error.message);
   }
 
   private drop(instance: Case): LoadResult {

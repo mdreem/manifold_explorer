@@ -1,6 +1,7 @@
 import { FrameGround, type FramePose } from "../../ground/frame-ground";
 import { Walk, type WalkPlace } from "../../ground/walk";
-import { determinant } from "../../math/mat4";
+import { frameFromPose, parsePose, poseFromFrame, poseNumbers } from "../../math/canonical-pose";
+import { type Mat4, determinant } from "../../math/mat4";
 import { parseFrame } from "../../math/space";
 import type { SpeedReadout } from "../../shell/case";
 import type { ControlSet } from "../../shell/controls";
@@ -68,18 +69,29 @@ export class GroundWalkSim<K extends WalkingKnobs> implements Simulation<K>, Gro
 
   readonly poseVersion = 1;
 
+  /** [0, frame, height, pitch] on the ground, [2, canonical pose, pitch] in flight. */
   getPose(): string {
     const { flying, pose, height, pitch } = this.walk;
-    if (flying) return encodeNumbers([1, ...flying, 0, pitch]);
+    if (flying) {
+      const { space } = this._world.surface;
+      const canonical = poseFromFrame({ space, unit: this._world.unit }, flying);
+      return encodeNumbers([2, ...poseNumbers(canonical), pitch]);
+    }
     return encodeNumbers([0, ...pose.frame, height, pitch]);
   }
 
   setPose(pose: string): boolean {
+    const flight = this.parseFlight(pose);
+    if (flight) {
+      this.walk.fly(flight.frame, flight.pitch);
+      return true;
+    }
     const xs = decodeNumbers(pose, 19);
     const frame = xs && parseFrame(this._world.surface.space, xs.slice(1, 17));
     if (!frame) return false;
-    const [flying, height, pitch] = [xs[0] === 1, xs[17], xs[18]];
-    if (flying) {
+    const [height, pitch] = [xs[17], xs[18]];
+    // Links from before the canonical form had the frame itself in flight too.
+    if (xs[0] === 1) {
       this.walk.fly(frame, pitch);
       return true;
     }
@@ -91,6 +103,16 @@ export class GroundWalkSim<K extends WalkingKnobs> implements Simulation<K>, Gro
     this.walk.stand(inside, inside.h * unit, pitch);
     this.handed = this.handedness();
     return true;
+  }
+
+  /** A flight can lead far away, where the digits of a link do not hold a frame of H³. */
+  private parseFlight(pose: string): { frame: Mat4; pitch: number } | undefined {
+    const xs = decodeNumbers(pose, 14);
+    const canonical = xs?.[0] === 2 ? parsePose(xs.slice(1, 13)) : undefined;
+    if (!xs || !canonical) return undefined;
+    const { space } = this._world.surface;
+    const frame = frameFromPose({ space, unit: this._world.unit }, canonical);
+    return frame.every(Number.isFinite) ? { frame, pitch: xs[13] } : undefined;
   }
 
   update(dt: number, input: InputFrame, k: K): void {

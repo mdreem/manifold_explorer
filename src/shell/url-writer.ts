@@ -7,10 +7,22 @@ export interface UrlWriterEnv {
   clearTimeout(id: number): void;
 }
 
+/** Safari throws beyond its limit; a missed address must not stop what the viewer asked for. */
+function attempt(write: () => void): void {
+  try {
+    write();
+  } catch (e) {
+    console.warn("The address could not be written:", e);
+  }
+}
+
 const browser: UrlWriterEnv = {
   now: () => performance.now(),
-  replace: (hash) => history.replaceState(null, "", hash),
-  push: (hash) => history.pushState(null, "", hash),
+  replace: (hash) => attempt(() => history.replaceState(null, "", hash)),
+  // The same view again is no new step for the Back button.
+  push: (hash) => {
+    if (hash !== location.hash) attempt(() => history.pushState(null, "", hash));
+  },
   setTimeout: (fn, ms) => window.setTimeout(fn, ms),
   clearTimeout: (id) => window.clearTimeout(id),
 };
@@ -54,6 +66,7 @@ export class UrlWriter {
   /** Add a history entry, at once. A replace that was waiting is dropped: this link is newer. */
   push(hash: string): void {
     this.cancel();
+    this.last = this.env.now();
     this.env.push(hash);
   }
 

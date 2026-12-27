@@ -46,6 +46,16 @@ describe("arbitrate", () => {
     expect(a.frame.move).toEqual([0, 0, 1]);
     expect(a.frame.look).toEqual([0.1, 0.2, 0]);
   });
+  it("pauses the tour behind a dialog, but not the drift of a first visit", () => {
+    for (const modal of ["gallery", "about"] as const) {
+      let ticks = 0;
+      const counted = () => (ticks++, tour());
+      const a = arbitrate(frame(), { ...none, modal, tour: counted }, 0.1);
+      expect([ticks, a.stopTour, ...a.frame.move]).toEqual([0, false, 0, 0, 0]);
+      const drift = arbitrate(frame(), { ...none, modal, attract: { walk: false } }, 0.1);
+      expect(drift.frame.move[2]).toBeGreaterThan(0);
+    }
+  });
   it("hands over when the viewer moves or presses R", () => {
     expect(arbitrate(frame({ move: [0, 0, 1] }), { ...none, tour }, 0.1).stopTour).toBe(true);
     const r = arbitrate(frame({ actions: new Set<Trigger>(["reset"]) }), { ...none, tour }, 0.1);

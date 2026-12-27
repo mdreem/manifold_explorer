@@ -35,6 +35,9 @@ export class GpuTimer {
 
   /** Timestamp writes for one render pass; undefined if unsupported or all buffers are busy. */
   writes(): GPURenderPassTimestampWrites | undefined {
+    // A frame that failed between here and `collect` never gave its buffer back.
+    if (this.pending) this.free.push(this.pending);
+    this.pending = undefined;
     if (!this.querySet || this.free.length === 0) return undefined;
     this.pending = this.free.pop();
     return { querySet: this.querySet, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 };

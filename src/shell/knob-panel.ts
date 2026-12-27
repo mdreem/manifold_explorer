@@ -12,6 +12,8 @@ const ADVANCED_FOLDER = "Advanced";
  */
 export class KnobPanel {
   private pane: Pane;
+  /** The container outlives this panel, so its listeners must go with it. */
+  private readonly listeners = new AbortController();
   private readonly controls: {
     def: KnobDef;
     api: BladeApi;
@@ -47,9 +49,19 @@ export class KnobPanel {
     this.pane = new Pane({ container, title, expanded: !handlers.collapsed });
     // After picking from a dropdown, give the keyboard back to the view, so W/A/S/D fly
     // instead of choosing an entry by its first letter.
-    container.addEventListener("change", () => {
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    });
+    // Not after a key: somebody who steps through the entries with the arrows wants to go on.
+    let byPointer = false;
+    const { signal } = this.listeners;
+    container.addEventListener("pointerdown", () => (byPointer = true), { signal, capture: true });
+    container.addEventListener("keydown", () => (byPointer = false), { signal, capture: true });
+    container.addEventListener(
+      "change",
+      () => {
+        if (byPointer && document.activeElement instanceof HTMLElement)
+          document.activeElement.blur();
+      },
+      { signal },
+    );
     if (handlers.views.length) this.addViews(handlers.views, handlers.onView);
     const changed = (d: KnobDef) => () => {
       if (d.kind === "select" && d.presets && !this.applying) {
@@ -103,14 +115,16 @@ export class KnobPanel {
       }
       const element = api.element;
       let hintLine: HTMLElement | undefined;
-      if (d.hint) {
+      if (d.hint || d.naming) {
         // The hint shows as a line under the row while it is hovered or focused (a title
         // tooltip is slow, and touch and keyboard users never see it).
         element.classList.add("knob-hint");
         const line = document.createElement("div");
         line.className = "knob-hint-line";
-        line.textContent = d.hint;
+        line.textContent = d.hint ?? "";
         line.hidden = true;
+        line.id = `hint-${d.key}`;
+        element.querySelector("input,select,button")?.setAttribute("aria-describedby", line.id);
         element.append(line);
         hintLine = line;
         const show = (on: boolean) => () => (line.hidden = !on);
@@ -240,6 +254,7 @@ export class KnobPanel {
   }
 
   dispose(): void {
+    this.listeners.abort();
     this.pane.dispose();
   }
 }

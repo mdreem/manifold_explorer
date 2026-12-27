@@ -68,6 +68,7 @@ export class Input {
   private touchDy = 0;
   private touchUp = 0;
   private touchButtons?: HTMLElement;
+  private flightButton?: HTMLButtonElement;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener("keydown", this.onKeyDown);
@@ -112,7 +113,7 @@ export class Input {
         y: e.clientY,
         el,
       };
-    } else if (!this.lookTouch) {
+    } else if (!this.lookTouch && e.clientX >= window.innerWidth / 2) {
       this.lookTouch = { id: e.pointerId, x: e.clientX, y: e.clientY };
     }
   };
@@ -172,8 +173,25 @@ export class Input {
     };
     button("▲", "Up / jump", 1);
     button("▼", "Down", -1);
+    const flight = document.createElement("button");
+    flight.className = "touch-flight";
+    flight.hidden = true;
+    flight.addEventListener("click", () => {
+      flight.blur();
+      this.pressed.add("toggleFly");
+    });
+    box.prepend(flight);
+    this.flightButton = flight;
     document.body.append(box);
     this.touchButtons = box;
+  }
+
+  /** The touch button that takes off or lands, with what it does now; none in other worlds. */
+  offerFlight(label: string | undefined): void {
+    const b = this.flightButton;
+    if (!b) return;
+    b.hidden = label === undefined;
+    if (label !== undefined && b.textContent !== label) b.textContent = label;
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -202,6 +220,10 @@ export class Input {
   };
   private onBlur = (): void => {
     this.held.clear();
+    // A finger lifted elsewhere is never reported.
+    this.stick?.el.remove();
+    this.stick = this.lookTouch = undefined;
+    this.touchUp = 0;
   };
   /** Captures the mouse for looking around (needs a user gesture, e.g. a button click). */
   requestLock(): void {

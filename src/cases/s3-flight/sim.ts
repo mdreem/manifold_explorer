@@ -186,6 +186,8 @@ export class FlightSim implements Simulation<FlightKnobs> {
     if (!ship) return false;
     this._ship = ship as S3.S3Isometry;
     this.velocity = [0, 0, 0];
+    // The way out counts again, unless this is its end.
+    this.wentFar = this.fromStart() > 1 - THERE;
     return true;
   }
 }

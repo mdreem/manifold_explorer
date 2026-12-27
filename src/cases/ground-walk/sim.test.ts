@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { determinant } from "../../math/mat4";
+import { determinant, multiply } from "../../math/mat4";
 import { IDLE_INPUT } from "../../shell/case-host";
 import type { InputFrame } from "../../shell/input";
 import { HOROSPHERE } from "./horosphere";
@@ -65,6 +65,47 @@ describe("walking in a closed flat universe", () => {
 });
 
 describe("a link into a walking world", () => {
+  it("still finds you after a long flight in H³", () => {
+    const sim = new GroundWalkSim(HOROSPHERE);
+    sim.update(0.05, TOGGLE, sim.k);
+    const input = { ...FORWARD, move: [0, 1, 0] } as const;
+    // Long enough to reach the ceiling, beyond which the numbers would lose the place.
+    for (let i = 0; i < 60 * 8; i++) sim.update(1 / 60, input, sim.k);
+    const there = sim.walk.flying!;
+    const { space } = sim.world.surface;
+    expect(space.distanceFromOrigin(there.slice(12))).toBeGreaterThan(7.5);
+    const other = new GroundWalkSim(HOROSPHERE);
+    expect(other.setPose(sim.getPose())).toBe(true);
+    const off = multiply(space.inverse(there), other.walk.flying!);
+    for (let i = 0; i < 16; i++) expect(Math.abs(off[i] - (i % 5 ? 0 : 1))).toBeLessThan(0.1);
+    // And there is a way back.
+    const high = sim.walk.height;
+    for (let i = 0; i < 60; i++) sim.update(1 / 60, { ...FORWARD, move: [0, -1, 0] }, sim.k);
+    expect(sim.walk.height).toBeLessThan(high - 5);
+  });
+
+  it("lands where a straight line comes down again, though you fly upwards", () => {
+    const sim = new GroundWalkSim(HOROSPHERE);
+    sim.update(0.05, TOGGLE, sim.k);
+    let highest = 0;
+    for (let i = 0; i < 60 * 8 && sim.walk.flying; i++) {
+      sim.update(1 / 60, { ...FORWARD, move: [0.2, 0.5, 1] }, sim.k);
+      highest = Math.max(highest, sim.walk.height);
+    }
+    expect(highest).toBeGreaterThan(1);
+    expect(sim.walk.flying).toBeUndefined();
+    expect(sim.walk.height).toBe(0);
+  });
+
+  it("still reads a flight from before, written as a frame", () => {
+    const sim = new GroundWalkSim(TORUS_FLOOR);
+    sim.update(0.05, TOGGLE, sim.k);
+    sim.update(0.5, FORWARD, sim.k);
+    const other = new GroundWalkSim(TORUS_FLOOR);
+    expect(other.setPose(["1", ...sim.walk.flying!, 0, 0].join("_"))).toBe(true);
+    for (let i = 0; i < 16; i++) expect(other.walk.flying![i]).toBeCloseTo(sim.walk.flying![i], 9);
+  });
+
   for (const [name, make] of [
     ["torus", () => new GroundWalkSim(TORUS_FLOOR)],
     ["horosphere", () => new GroundWalkSim(HOROSPHERE)],

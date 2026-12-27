@@ -70,10 +70,12 @@ export class TourRun {
     this.t = 0;
     this.read = 0;
     this.reached = false;
-    this.glides = [];
     const s = this.stepDef;
     this.tween = s.tween ?? DEFAULT_TWEEN;
     const now: KnobValues = {};
+    // A glide cut short by "Next" ends at its goal, or its knob would stay half way for good.
+    for (const { key, to } of this.glides) if (!(key in (s.knobs ?? {}))) now[key] = to;
+    this.glides = [];
     for (const [key, to] of Object.entries(s.knobs ?? {})) {
       const from = this.current(key);
       if (typeof to === "number" && typeof from === "number" && this.tween > 0 && from !== to) {
@@ -81,6 +83,11 @@ export class TourRun {
       } else now[key] = to;
     }
     return now;
+  }
+
+  /** Forgets the running glides, for a step back. */
+  dropGlides(): void {
+    this.glides = [];
   }
 
   /** Milestones the world reported this frame. */

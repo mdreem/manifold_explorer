@@ -1,5 +1,6 @@
 import { type Avatar, Gait } from "../character/gait";
 import { type Mat4, multiply } from "../math/mat4";
+import type { Space } from "../math/space";
 import { seeded } from "../math/random";
 import { type ControlSet, FLY_LINES, WALK } from "../shell/controls";
 import { applyLook } from "../shell/flight-step";
@@ -42,6 +43,13 @@ export interface WalkKnobs {
 }
 
 /** A free body frame, moved by the space's own translations. */
+/**
+ * How far from the ground a flight may lead (curvature radii). The numbers that say where you are
+ * in H³ grow like cosh of the distance: from about 18 radii on, their digits do not hold a place
+ * any more, and the picture turns black. At 8, single precision on the graphics card still does.
+ */
+const ceilingOf = (space: Space): number => (space.curvature < 0 ? 8 : Infinity);
+
 interface Flight {
   frame: Mat4;
   /** To the right, up and forward (m/s). */
@@ -193,14 +201,21 @@ export class Walk<P extends { h: number }> {
       if (landed) return;
       easeVelocity(velocity, target, h);
       const [right, up, back] = [velocity[0], velocity[1], -velocity[2]].map((v) => (v * h) / unit);
-      f = ground.wrap(multiply(f, ground.space.translation(right, up, back)));
+      const next = ground.wrap(multiply(f, ground.space.translation(right, up, back)));
+      const before = ground.settle(f).h;
+      const under = ground.settle(next).h;
+      if (Math.abs(under) > ceilingOf(ground.space) && Math.abs(under) > Math.abs(before)) {
+        velocity.fill(0);
+        return;
+      }
+      f = next;
       this.crowd.step(ground, [], unit, h);
       this.gait.glide(h, velocity);
       // Touching the ground from above lands, but not while still rising from a take-off: that
-      // starts at height 0. Checked every step, so a fast dive cannot pass through the ground.
-      const under = ground.settle(f).h;
+      // starts at height 0. Checked every step, so a fast dive cannot pass through the ground. Your
+      // own up is no measure of rising where a straight line comes down again, as over a bowl.
       this._height = under * unit;
-      landed = under <= 0 && under > -depth && velocity[1] <= 0.5;
+      landed = under <= 0 && under > -depth && (velocity[1] <= 0.5 || before > 0);
     });
     flight.frame = ground.space.reorthonormalize(f);
     if (landed) this.stand(ground.settle(f), 0, this._pitch);

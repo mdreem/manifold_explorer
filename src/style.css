@@ -25,6 +25,13 @@ body {
   text-shadow: 0 0 3px #000;
 }
 #fps {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: calc(100vw - 20px);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(8, 10, 18, 0.72);
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -247,6 +254,7 @@ kbd {
   padding: 4px 6px;
 }
 #panel {
+  z-index: 4;
   position: fixed;
   right: 8px;
   top: 8px;
@@ -266,6 +274,7 @@ kbd {
   cursor: zoom-in;
 }
 #diagram.large {
+  z-index: 6;
   width: min(900px, 72vw);
   height: min(680px, 72vh);
   cursor: zoom-out;
@@ -324,6 +333,10 @@ kbd {
   background: rgba(10, 13, 22, 0.88);
   border: 1px solid #2a3040;
   pointer-events: none;
+}
+#loading,
+#notice {
+  z-index: 10;
 }
 #loading {
   top: 45%;
@@ -411,10 +424,12 @@ kbd {
   cursor: pointer;
   overflow: hidden;
 }
-.tile:hover,
-.tile:focus-visible {
+.tile:hover {
   border-color: #5b8cff;
-  outline: none;
+}
+.tile:focus-visible {
+  outline: 2px solid #8fb3ff;
+  outline-offset: 2px;
 }
 .tile.current {
   border-color: #3a6fd8;
@@ -469,6 +484,7 @@ kbd {
   background: rgba(200, 210, 240, 0.45);
 }
 #touch-buttons {
+  z-index: 3;
   position: fixed;
   right: 14px;
   bottom: 70px;
@@ -478,6 +494,9 @@ kbd {
 }
 #touch-buttons[hidden] {
   display: none;
+}
+#touch-buttons .touch-flight {
+  font-size: 12px;
 }
 #touch-buttons button {
   width: 56px;
@@ -739,10 +758,13 @@ body.map-open #status {
   left: calc(min(440px, 46vw) + 20px);
   transform: none;
 }
-@media (max-width: 700px) {
+/* Below this the names of the buttons would run into the panel. */
+@media (max-width: 910px) {
   .cmd-label {
     display: none;
   }
+}
+@media (max-width: 700px) {
   /* The folded panel sits under the command bar instead of beside it. */
   #panel {
     top: 56px;

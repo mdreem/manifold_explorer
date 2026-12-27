@@ -17,8 +17,9 @@ export class OffscreenTarget {
 
   /** This frame's target at w×h pixels, with the GPU timer's writes if given. */
   target(w: number, h: number, timestampWrites?: GPURenderPassTimestampWrites): RenderTarget {
-    w = Math.max(1, Math.round(w));
-    h = Math.max(1, Math.round(h));
+    const most = this.gpu.device.limits.maxTextureDimension2D;
+    w = Math.min(most, Math.max(1, Math.round(w)));
+    h = Math.min(most, Math.max(1, Math.round(h)));
     if (w !== this.width || h !== this.height || !this.resolve) {
       this.dispose();
       this.width = w;

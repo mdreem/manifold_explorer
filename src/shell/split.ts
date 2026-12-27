@@ -12,7 +12,7 @@ export function splitRects(w: number, h: number, n: number, gap = 0): Rect[] {
   for (let i = 0; i < n; i++) {
     const a = Math.floor(((wide ? w : h) * i) / n);
     const b = Math.floor(((wide ? w : h) * (i + 1)) / n);
-    const g = i > 0 ? Math.min(gap, b - a - 1) : 0;
+    const g = i > 0 ? Math.max(0, Math.min(gap, b - a - 1)) : 0;
     rects.push(wide ? [a + g, 0, b - a - g, h] : [0, a + g, w, b - a - g]);
   }
   return rects;

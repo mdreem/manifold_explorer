@@ -5,7 +5,7 @@ import type { InputFrame } from "./input";
 export interface Drivers {
   /** A modal overlay owns the keyboard: "gallery" freezes the world, "about" lets moves close it. */
   readonly modal: "gallery" | "about" | undefined;
-  /** The tour autopilot for this frame, if a tour runs. */
+  /** The tour autopilot for this frame, if a tour runs. Calling it advances the tour. */
   readonly tour: (() => Pick<InputFrame, "move" | "look" | "boost">) | undefined;
   /** Attract mode (first visit, no input yet): a slow drift. */
   readonly attract: { walk: boolean } | undefined;
@@ -54,7 +54,8 @@ export function arbitrate(user: InputFrame, d: Drivers, dt: number): Arbitration
   const stopTour =
     d.tour !== undefined && (userMoved || TAKE_OVER.some((t) => frame.actions.has(t)));
   const stopAttract = d.attract !== undefined && (userActive || frame.pointerLocked);
-  if (d.tour && !stopTour) {
+  // A dialog over the view pauses the tour; attract mode goes on, it is there to be seen behind one.
+  if (d.tour && !d.modal && !stopTour) {
     const auto = d.tour();
     // The viewer's own look adds to the autopilot's.
     const look: InputFrame["look"] = [

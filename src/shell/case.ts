@@ -120,8 +120,8 @@ export interface CaseCore {
   /** A button knob was pressed. */
   onButton?(key: string): void;
   /**
-   * Frees GPU objects. May be called while `init` is still running (a later switch won):
-   * `init` must then not leave anything behind.
+   * Frees GPU objects. Called once, after `init` has ended, also when it failed or when a later
+   * switch won meanwhile.
    */
   dispose(): void;
 }

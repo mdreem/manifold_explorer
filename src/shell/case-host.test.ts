@@ -3,7 +3,13 @@ import type { Case, CaseContext, CaseEntry, KnobDef } from "./case";
 import { CaseHost } from "./case-host";
 import { encodePose } from "./url-state";
 
-const ctx = { gpu: {}, settings: { reduceMotion: false } } as unknown as CaseContext;
+/** What the graphics card objects to since the scope was opened. */
+let refused: string | undefined;
+const device = {
+  pushErrorScope: () => (refused = undefined),
+  popErrorScope: async () => (refused === undefined ? null : { message: refused }),
+};
+const ctx = { gpu: { device }, settings: { reduceMotion: false } } as unknown as CaseContext;
 
 class Fake implements Case {
   readonly knobs: readonly KnobDef[] = [];
@@ -67,6 +73,24 @@ describe("CaseHost", () => {
     expect(b.updates).toBe(1);
     expect(h.running?.entry.id).toBe("b");
     expect(h.state.kind).toBe("ready");
+  });
+
+  it("fails a world whose pipeline the graphics card refuses, and keeps the old one", async () => {
+    const h = host();
+    const a = new Fake();
+    const b = new Fake();
+    b.init = async () => void (refused = "bad shader");
+    await h.load(
+      entry("a", () => a),
+      () => ({}),
+    );
+    const r = await h.load(
+      entry("b", () => b),
+      () => ({}),
+    );
+    expect(r).toMatchObject({ kind: "failed", error: new Error("bad shader") });
+    expect([a.disposed, b.disposed]).toEqual([false, true]);
+    expect(h.running?.entry.id).toBe("a");
   });
 
   it("lets the latest load win and disposes the superseded one", async () => {

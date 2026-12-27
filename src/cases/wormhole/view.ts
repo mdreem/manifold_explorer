@@ -44,12 +44,6 @@ export class WormholeView implements View<WormholeSim> {
 
   async init({ gpu }: CaseContext): Promise<void> {
     const { device } = gpu;
-    const buffer = (size: number, usage: number) =>
-      device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
-    const lut = blackbodyTable();
-    const uniforms = buffer(this.data.byteLength, GPUBufferUsage.UNIFORM);
-    const colours = buffer(lut.byteLength, GPUBufferUsage.STORAGE);
-    device.queue.writeBuffer(colours, 0, lut);
     const module = device.createShaderModule({ label: "wormhole view", code: viewShader });
     const [trace, draw] = await Promise.all([
       device.createComputePipelineAsync({
@@ -68,6 +62,13 @@ export class WormholeView implements View<WormholeSim> {
         primitive: { topology: "triangle-list" },
       }),
     ]);
+    // Only now: a pipeline that fails leaves nothing behind.
+    const buffer = (size: number, usage: number) =>
+      device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
+    const lut = blackbodyTable();
+    const uniforms = buffer(this.data.byteLength, GPUBufferUsage.UNIFORM);
+    const colours = buffer(lut.byteLength, GPUBufferUsage.STORAGE);
+    device.queue.writeBuffer(colours, 0, lut);
     const maps = new PlanetMaps(device, () => (this.bindings = undefined));
     this.stage = { device, trace, draw, uniforms, colours, maps };
   }

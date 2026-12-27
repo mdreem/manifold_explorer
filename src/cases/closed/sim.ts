@@ -87,8 +87,9 @@ export class ClosedSim implements Simulation<ClosedKnobs> {
   private crossedWall(): void {
     this.crossed++;
     if (this.crossed === 5) this.reached.push("five");
-    if (this.crossed > 1) return;
+    // Every time, because a tour may come back to the step that waits for it.
     this.reached.push("wall");
+    if (this.crossed > 1) return;
     this.news.push("Through a wall: you came back in through the face glued to it.");
   }
 

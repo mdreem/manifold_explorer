@@ -23,13 +23,20 @@ export class TestCase implements Case {
   private bias = 0;
   private rgb: [number, number, number] = [0, 0, 0];
 
-  init(_ctx: CaseContext): void {}
+  private settings?: CaseContext["settings"];
+
+  init(ctx: CaseContext): void {
+    this.settings = ctx.settings;
+  }
 
   update(dt: number, input: InputFrame, knobs: KnobValues): void {
     this.t += dt * (knobs.speed as number);
     this.bias = Math.max(-0.5, Math.min(0.5, this.bias + input.move[2] * dt * 0.5));
     const hex = knobs.colour as string;
-    const pulse = knobs.pulse ? 0.75 + 0.25 * Math.sin(this.t * 2 * Math.PI) : 1;
+    const pulse =
+      knobs.pulse && !this.settings?.reduceMotion
+        ? 0.75 + 0.25 * Math.sin(this.t * 2 * Math.PI)
+        : 1;
     this.rgb = [1, 3, 5].map((i) =>
       Math.max(0, Math.min(1, (parseInt(hex.slice(i, i + 2), 16) / 255) * pulse + this.bias)),
     ) as [number, number, number];
@@ -48,6 +55,7 @@ export class TestCase implements Case {
             storeOp: "discard",
           },
         ],
+        timestampWrites: target.timestampWrites,
       })
       .end();
   }
