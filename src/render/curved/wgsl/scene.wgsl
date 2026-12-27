@@ -5,7 +5,8 @@ struct Frame {
   proj: vec4f,       // fx, fy, radius R, time
   fog: vec4f,        // rgb, density per unit length
   lamp: vec4f,       // lamp position in camera coordinates
-  lamp_color: vec4f, // rgb · power, w = 1 point lamp, 2 lamp at infinity (E³, H³)
+  lamp_color: vec4f, // rgb · power, w = 1 point lamp, 2 lamp at infinity (E³, H³), 3 point lamp in
+                     // S³ whose light also comes the long way round
   light: vec4f,      // headlight, ambient, lamp falloff floor, fill light on figures
   geom: vec4f,       // curvature K (+1, 0, −1), depth per unit distance, dimming per unit distance,
                      // distance where the drawn world ends (0: nowhere)
@@ -82,13 +83,28 @@ fn laws() -> Laws {
 // The normal, projected onto the tangent space at p (in E³ it already lies there).
 fn unit_normal(p: vec4f, v: vec4f) -> vec4f {
   let k = curvature();
+  if (k < -0.5) {
+    return unit_normal_hyperbolic(p, v);
+  }
   let n = v - k * gdot(v, p, k) * p;
   return n / sqrt(max(gdot(n, n, k), 1e-12));
 }
 
+// In H³ the entries of p and v grow like cosh χ, and ⟨n, n⟩ = 1 is a difference of their squares, of
+// which 32 bits leave nothing from χ ≈ 8 on. So the normal is carried to the camera along the
+// geodesic, where it is an ordinary vector of three numbers, made a unit vector there, and carried
+// back.
+fn unit_normal_hyperbolic(p: vec4f, v: vec4f) -> vec4f {
+  // What v has along p; far out it is left out, for the reason given in to_model().
+  let off = select(0.0, gdot(v, p, -1.0), p.w < FAR_OUT);
+  let there = normalize(v.xyz + off * p.xyz - p.xyz * ((v.w + off * p.w) / (1.0 + p.w)));
+  let along = dot(there, p.xyz);
+  return vec4f(there + p.xyz * (along / (1.0 + p.w)), along);
+}
+
 // Light arriving at a surface point p (on the model) with unit normal n.
 fn surface_light(p: vec4f, n: vec4f) -> vec3f {
-  return fill_light(p, n) + lamp_light(p, n);
+  return fill_light(p, n) + lamp_light(p, n, false);
 }
 
 // The part that comes from all around.
@@ -96,49 +112,51 @@ fn fill_light(p: vec4f, n: vec4f) -> f32 {
   let k = curvature();
   // Headlight: light arrives from the camera along the geodesic through p. The tangent at p
   // pointing to the camera (0,0,0,1) is e_w − p_w·p. Both arcs carry light, hence abs().
-  // The same formula holds in all three models: it is e_w projected onto the tangent space.
-  let to_cam = vec4f(0.0, 0.0, 0.0, 1.0) - p.w * p;
-  let head = abs(gdot(n, to_cam, k)) / sqrt(max(gdot(to_cam, to_cam, k), 1e-10));
+  // The same formula holds in all three models: it is e_w projected onto the tangent space. Its
+  // length is |xyz| in all of them, and since n is tangent, its product with n is k·n_w in the
+  // curved ones; written out, both would be differences of large numbers far out in H³.
+  let across = select(k * n.w, dot(n.xyz, p.xyz), abs(k) < 0.5);
+  let head = min(abs(across) / max(length(p.xyz), 1e-5), 1.0);
   return frame.light.y + frame.light.x * head;
 }
 
-// The part that comes from the lamp.
-fn lamp_light(p: vec4f, n: vec4f) -> vec3f {
+// The part that comes from the lamp. It falls on the side of a surface that faces it, and on both
+// sides of a leaf, which lets it through.
+fn lamp_light(p: vec4f, n: vec4f, leaf: bool) -> vec3f {
   let k = curvature();
   var lamp_rgb = vec3f(0.0);
   if (frame.lamp_color.w > 0.5) {
     // A point lamp: its light spreads over spheres of area 4πR²·sin_K²(d), so irradiance
     // falls off as 1/sin²(d) in S³ (refocusing at the lamp's antipode), 1/d² in E³ and
     // 1/sinh²(d) in H³ (exponentially fast).
-    let l = frame.lamp;
-    var t: vec4f;
+    // The way to the lamp is t = l − c·p, of length² s2. As n is tangent at p, its product with t
+    // is that with l.
+    var l = frame.lamp;
     var s2: f32;
     if (k > 0.5) {
       let c = clamp(dot(p, l), -1.0, 1.0);
-      t = l - c * p;
       s2 = 1.0 - c * c;
     } else if (k < -0.5) {
       if (frame.lamp_color.w > 1.5) {
         // A lamp at an ideal point (l null): uniform on its horospheres, brighter towards it.
         let c = -gdot(p, l, k);
-        t = l - c * p;
         s2 = c * c;
       } else {
         let c = max(-gdot(p, l, k), 1.0);
-        t = l - c * p;
         s2 = c * c - 1.0;
       }
     } else if (frame.lamp_color.w > 1.5) {
       // A lamp at infinity in E³: parallel light along l.xyz.
-      t = vec4f(l.xyz, 0.0);
       s2 = 1.0;
     } else {
-      t = l / l.w - p;
-      s2 = dot(t.xyz, t.xyz);
+      l = l / l.w - p;
+      s2 = dot(l.xyz, l.xyz);
     }
-    s2 = max(s2, frame.light.z);
-    let lambert = abs(gdot(n, t, k)) / sqrt(max(gdot(t, t, k), 1e-10));
-    lamp_rgb = frame.lamp_color.rgb * lambert / s2;
+    let facing = gdot(n, l, k) / sqrt(max(s2, 1e-10));
+    // In S³ the light also arrives from behind, the long way round, just as bright.
+    let both = leaf || frame.lamp_color.w > 2.5;
+    let lambert = min(select(max(facing, 0.0), abs(facing), both), 1.0);
+    lamp_rgb = frame.lamp_color.rgb * lambert / max(s2, frame.light.z);
   }
   return lamp_rgb;
 }
@@ -186,8 +204,9 @@ fn in_sun(p: vec3f, casts: vec3f, n: vec3f) -> f32 {
       lit = mix(mix(1.0, light_past(FAR_OFF, p, n), far), lit, near);
     }
   }
-  if (lit > 0.0 && on_part(IN_MOTION, casts) > 0.0) {
-    lit *= light_past(IN_MOTION, casts, n);
+  let moving = on_part(IN_MOTION, casts);
+  if (lit > 0.0 && moving > 0.0) {
+    lit *= mix(1.0, light_past(IN_MOTION, casts, n), moving);
   }
   return lit;
 }
@@ -240,7 +259,7 @@ fn arriving_from(rgb: vec3f, beyond: vec3f, p: vec4f, chi: f32) -> vec3f {
   if (frame.shift.x < 0.5) {
     return light;
   }
-  return shift_display(light, shift_from(p));
+  return shift_encoded(light, shift_from(p));
 }
 
 // How the light of a moving surface is shifted: on its way from there to a camera at rest, on its

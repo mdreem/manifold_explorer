@@ -18,6 +18,9 @@ fn gdot(a: vec4f, b: vec4f, k: f32) -> f32 {
   return dot(a.xyz, b.xyz) + k * a.w * b.w;
 }
 
+// cosh χ in H³ from which on 32 bits are too few for differences of squares of coordinates (χ ≈ 6.4).
+const FAR_OUT = 300.0;
+
 /** Geodesic distance from the camera, in units of the curvature radius. */
 fn distance_from_camera(q: vec4f, k: f32) -> f32 {
   let r = length(q.xyz);
@@ -25,7 +28,9 @@ fn distance_from_camera(q: vec4f, k: f32) -> f32 {
     return atan2(r, q.w);
   }
   if (k < -0.5) {
-    return atanh(min(r / max(q.w, 1e-6), 0.9999999));
+    // The logarithm of cosh χ + sinh χ. As atanh(r / w) it would end at χ = 8.3, where r / w is 1
+    // to 32 bits.
+    return log(max(q.w + r, 1.0));
   }
   return r / max(q.w, 1e-6);
 }
@@ -36,7 +41,12 @@ fn to_model(p: vec4f, k: f32) -> vec4f {
     return normalize(p);
   }
   if (k < -0.5) {
-    return p / sqrt(max(-gdot(p, p, k), 1e-12));
+    // How far p is off the hyperboloid is a small difference of large squares, which far out is
+    // nothing but rounding. Meshes are fine, so there it is better left alone; w follows from the
+    // rest in any case.
+    let size = select(1.0, sqrt(max(-gdot(p, p, k), 1.0)), p.w < FAR_OUT);
+    let xyz = p.xyz / size;
+    return vec4f(xyz, sqrt(1.0 + dot(xyz, xyz)));
   }
   return p / p.w;
 }

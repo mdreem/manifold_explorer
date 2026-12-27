@@ -26,17 +26,17 @@ const horosphereUp =
 
 /**
  * The square [−L/2, L/2]² of the horosphere centred at ξ, as a mesh: each vertex is
- * T_v e_w = e_w + v + ½|v|²ξ with normal ξ − q (towards ξ), grid lines every 2 m.
+ * T_v e_w = e_w + v + ½|v|²ξ with the normal pointing up, grid lines every 2 m.
  */
 function horospherePatch(xi: Vec4, L: number, R: number, n = 64): MeshData {
   const b = new MeshBuilder();
+  const up = horosphereUp(xi);
   for (let i = 0; i <= n; i++)
     for (let j = 0; j <= n; j++) {
       const x = L * (i / n - 0.5),
         z = L * (j / n - 0.5);
       const q = horospherePoint(xi, x, z);
-      const nrm = vec4(xi[0] - q[0], xi[1] - q[1], xi[2] - q[2], xi[3] - q[3]);
-      b.vertex(q, nrm, (x * R) / 96, (z * R) / 96);
+      b.vertex(q, up(q), (x * R) / 96, (z * R) / 96);
     }
   b.grid(0, n, n);
   return b.build();

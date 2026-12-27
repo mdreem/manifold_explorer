@@ -19,5 +19,5 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
   // Here the direction is known as the observer sees it, where the shift is 1 / (γ − γβ·d').
   let d = normalize(vec3f(in.ndc / frame.proj.xy, -1.0));
   let g = 1.0 / (frame.boost.w - dot(frame.boost.xyz, d));
-  return vec4f(shift_display(frame.fog.rgb, g), 1.0);
+  return vec4f(shift_encoded(frame.fog.rgb, g), 1.0);
 }

@@ -58,7 +58,7 @@ export const tours: readonly Tour[] = [
       },
       {
         caption:
-          "Closer to the lamp, the rocks are lit from one side, as you would expect. Fly on: the lamp passes, and you head home.",
+          "Closer to the lamp the rocks get brighter, on both sides: its light also comes the long way round and hits them from behind. Fly on: the lamp passes, and you head home.",
         seconds: 6,
         move: [0, 0, 1],
         boost: true,

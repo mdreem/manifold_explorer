@@ -1,7 +1,7 @@
 import { type Vec4, combine, length, normalize, orthogonalize, vec4 } from "../../math/vec4";
 import { cross3 } from "../../math/vec4";
 import { type Mat4, transformVec } from "../../math/mat4";
-import type { Space } from "../../math/space";
+import { SPHERICAL, type Space } from "../../math/space";
 
 /**
  * Meshes that live on S³: every vertex is a unit 4-vector, with a unit tangent normal and a
@@ -90,6 +90,15 @@ export function sphere(radius: number, rings: number, segments: number): MeshDat
   return b.build();
 }
 
+/** The same mesh with its normals turned over, for a surface that is seen from within. */
+export function insideOut({ vertices, indices }: MeshData): MeshData {
+  const turned = vertices.map((x, i) => {
+    const at = i % FLOATS_PER_VERTEX;
+    return at >= 4 && at < 8 ? -x : x;
+  });
+  return { vertices: turned, indices };
+}
+
 /**
  * Tube of geodesic radius r around an arbitrary closed or open curve given by samples.
  * The normal frame is carried along by projection (a discrete parallel transport).
@@ -156,22 +165,7 @@ export function fromEuclidean(
   normals: readonly number[],
   indices: readonly number[],
 ): MeshData {
-  const b = new MeshBuilder();
-  for (let k = 0; k < positions.length / 3; k++) {
-    const x = positions[3 * k],
-      y = positions[3 * k + 1],
-      z = positions[3 * k + 2];
-    const r = Math.hypot(x, y, z);
-    const p =
-      r < 1e-12
-        ? vec4(0, 0, 0, 1)
-        : vec4((Math.sin(r) * x) / r, (Math.sin(r) * y) / r, (Math.sin(r) * z) / r, Math.cos(r));
-    const n0 = vec4(normals[3 * k], normals[3 * k + 1], normals[3 * k + 2], 0);
-    b.vertex(p, normalize(orthogonalize(n0, p)));
-  }
-  for (let k = 0; k < indices.length; k += 3)
-    b.triangle(indices[k], indices[k + 1], indices[k + 2]);
-  return b.build();
+  return fromEuclideanIn(SPHERICAL, positions, normals, indices);
 }
 
 /** Icosphere-like rock of size `size` (angle), jittered by a seeded random function. */

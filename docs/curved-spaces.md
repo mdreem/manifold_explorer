@@ -23,7 +23,12 @@ to picture from formulas, and easy to see when you can fly through it.
 - **Geodesic depth.** The depth buffer stores the distance along the ray, from 0 to 2π, so both
   passes share it.
 - **Light.** In S³ the light of a lamp spreads over spheres of area 4πR² sin² d (d in units of R).
-  Its brightness goes as 1/sin² d and comes to a focus again at the antipode.
+  Its brightness goes as 1/sin² d and comes to a focus again at the antipode. A lamp lights the side of a
+  surface that faces it, and both sides of a leaf. Only in the empty 3-sphere does it light both sides of
+  everything, since its light also comes the long way round, over the distance 2π − d, with the same sin² d.
+- **Far out in H³** coordinates grow like cosh d, and 32 bits are too few for differences of their squares
+  from about d = 6.4 on. There the shader takes points and normals as they come from the mesh, and measures
+  distances as ln(cosh d + sinh d) (`src/render/curved/far.gpu.test.ts`).
 - **One shader, three spaces.** The curvature K ∈ {+1, 0, −1} switches the distance, the normals and
   the falloff of light.
 

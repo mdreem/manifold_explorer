@@ -15,7 +15,7 @@ import {
   MATERIAL_GRID,
   MATERIAL_LIT,
 } from "../../render/curved/instances";
-import { type MeshData, rock, sphere } from "../../render/curved/mesh-data";
+import { type MeshData, insideOut, rock, sphere } from "../../render/curved/mesh-data";
 import { CurvedRenderer, type DrawItem } from "../../render/curved/renderer";
 import { MaterialsLoader } from "../../scenery/materials";
 import { rockShadow, shadowOf } from "../../scenery/plant";
@@ -200,7 +200,7 @@ export class WorldView implements View<WorldSim> {
     stage.meadow.setMesh(terrain?.mesh());
     if (!terrain)
       this.fixtures.push(
-        this.item(stage, sphere(rho, 128, 256), MATERIAL_GRID, [
+        this.item(stage, insideOut(sphere(rho, 128, 256)), MATERIAL_GRID, [
           { frame: identity(), colour: [0.33, 0.55, 0.3] },
         ]),
       );

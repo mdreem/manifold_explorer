@@ -23,6 +23,26 @@ describe("logFromOrigin", () => {
   });
 });
 
+describe("normalAt", () => {
+  it("carries a vector along the geodesic without turning or scaling it", () => {
+    for (const d of [0.4, 1.4, 1.7, 2.9]) {
+      const [s, c] = [Math.sin(d), Math.cos(d)];
+      const [sh, ch] = [Math.sinh(d), Math.cosh(d)];
+      const along = SPHERICAL.normalAt(SPHERICAL.exp(d, 0, 0), Float64Array.of(1, 0, 0, 0));
+      [c, 0, 0, -s].forEach((x, i) => expect(along[i]).toBeCloseTo(x, 12));
+      const away = HYPERBOLIC.normalAt(HYPERBOLIC.exp(d, 0, 0), Float64Array.of(0.6, 0.8, 0, 0));
+      [0.6 * ch, 0.8, 0, 0.6 * sh].forEach((x, i) => expect(away[i]).toBeCloseTo(x, 12));
+    }
+  });
+});
+
+describe("distances", () => {
+  it("are kept however small, and at the antipode", () => {
+    expect(HYPERBOLIC.distanceFromOrigin(HYPERBOLIC.exp(1e-10, 0, 0))).toBeCloseTo(1e-10, 20);
+    expect(logFromOrigin(SPHERICAL, Float64Array.of(0, 0, 0, -1))).toEqual([Math.PI, 0, 0]);
+  });
+});
+
 describe("spaceOfCurvature", () => {
   const a = [2, 0, 0];
   const b = [0, 2, 0];
