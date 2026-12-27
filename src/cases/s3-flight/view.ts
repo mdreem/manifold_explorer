@@ -1,4 +1,4 @@
-import { transformVec } from "../../math/mat4";
+import { type Mat4, transformVec } from "../../math/mat4";
 import * as S3 from "../../math/s3";
 import { hexToRgb, hsv } from "../../render/colour";
 import {
@@ -12,8 +12,12 @@ import {
   type DrawItem,
   type GpuMesh,
   type InstanceSet,
+  type PassDrawer,
 } from "../../render/curved/renderer";
-import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
+import { boulderLook } from "../../scenery/look";
+import { MaterialsLoader } from "../../scenery/materials";
+import { SceneryLoader } from "../../scenery/scenery";
+import type { CaseContext, DiagramContext, Gpu, RenderTarget } from "../../shell/case";
 import type { View } from "../../shell/split-world";
 import { boostOf } from "../observer-boost";
 import { drawFlightDiagram } from "./diagram";
@@ -33,7 +37,16 @@ interface Stage {
   readonly renderer: CurvedRenderer;
   readonly ship: InstanceSet;
   readonly crumbs: InstanceSet;
+  readonly gpu: Gpu;
 }
+
+/** The boulders and their pictures, loaded when a scene first has some. */
+interface Rocks {
+  readonly materials: MaterialsLoader;
+  readonly scenery: SceneryLoader;
+}
+
+type SceneItem = DrawItem & { readonly simple?: boolean };
 
 /** The meshes whose size is in metres, so that they depend on the radius of the sphere. */
 interface Sized {
@@ -45,7 +58,8 @@ interface Sized {
 /** Draws the scene twice, directly and through the antipode, with the ship and its trail. */
 export class FlightView implements View<FlightSim> {
   private stage?: Stage;
-  private built?: { readonly scene: Scene; readonly items: readonly DrawItem[] };
+  private built?: { readonly scene: Scene; readonly items: readonly SceneItem[] };
+  private rocks?: Rocks;
   private sized?: Sized;
   /** The trail whose crumbs are on the graphics card, and how many of them are. */
   private trail?: Trail;
@@ -57,22 +71,43 @@ export class FlightView implements View<FlightSim> {
   init({ gpu }: CaseContext): void {
     const renderer = new CurvedRenderer(gpu, { curvature: 1 });
     this.stage = {
+      gpu,
       renderer,
       ship: renderer.createInstances(1),
       crumbs: renderer.createInstances(TRAIL_CAPACITY),
     };
   }
 
-  private itemsOf(scene: Scene, r: CurvedRenderer): readonly DrawItem[] {
+  private itemsOf(scene: Scene, r: CurvedRenderer): readonly SceneItem[] {
     if (this.built?.scene === scene) return this.built.items;
     this.dropScene(r);
-    const items = scene.objects.map((o): DrawItem => {
+    const items = scene.objects.map((o): SceneItem => {
       const instances = r.createInstances(o.instances.length / FLOATS_PER_INSTANCE);
       instances.write(o.instances);
-      return { mesh: r.createMesh(o.mesh), instances };
+      return { mesh: r.createMesh(o.mesh), instances, simple: o.simple };
     });
     this.built = { scene, items };
     return items;
+  }
+
+  /** Draws the scene's boulders; undefined if it has none or they are not ready. */
+  private boulders({ k, scene }: FlightSim, view: Mat4): PassDrawer | undefined {
+    if (!this.stage || !scene.boulders) return undefined;
+    const { gpu, renderer } = this.stage;
+    if (!this.rocks) {
+      const materials = new MaterialsLoader(gpu);
+      const scenery = new SceneryLoader(gpu, renderer, materials, { kinds: ["boulder"] });
+      this.rocks = { materials, scenery };
+    }
+    const scenery = this.rocks.scenery.get();
+    scenery?.set(
+      { view, unit: k.R, curvature: 1, boost: boostOf(k) },
+      scene.boulders.map((b, i) => ({
+        frame: b.frame,
+        look: boulderLook(i, b.size * k.R, b.tint),
+      })),
+    );
+    return scenery?.drawer;
   }
 
   private dropScene(r: CurvedRenderer): void {
@@ -119,7 +154,8 @@ export class FlightView implements View<FlightSim> {
     this.aspect = target.width / target.height;
     const fovY = (k.fov * Math.PI) / 180;
     const view = S3.inverse(sim.camera);
-    const draw = [...this.itemsOf(scene, renderer)];
+    const boulders = this.boulders(sim, view);
+    const draw: DrawItem[] = this.itemsOf(scene, renderer).filter((o) => !(boulders && o.simple));
     const sized = this.sizedFor(k.R, renderer);
     if (k.view === "chase") {
       const data = new Float32Array(FLOATS_PER_INSTANCE);
@@ -154,6 +190,8 @@ export class FlightView implements View<FlightSim> {
         boost: boostOf(k),
       },
       draw,
+      undefined,
+      boulders ? [boulders] : [],
     );
     if (sim.exports !== this.exported) {
       this.exported = sim.exports;
@@ -171,6 +209,8 @@ export class FlightView implements View<FlightSim> {
     if (!this.stage) return;
     const { renderer, ship, crumbs } = this.stage;
     this.dropScene(renderer);
+    this.rocks?.scenery.dispose();
+    this.rocks?.materials.dispose();
     ship.destroy();
     crumbs.destroy();
     renderer.dispose();

@@ -1,6 +1,6 @@
 # Scenery and people
 
-**What.** Trees, houses, meadows, city buildings, vehicles and walkers.
+**What.** Trees, houses, stones, meadows, city buildings, vehicles and walkers.
 
 **Why.** Curved space is easier to judge by things whose size and shape you know. Almost all of it is
 made by programs: that keeps the download small, gives each tree its own shape, and lets meshes be cut
@@ -30,6 +30,19 @@ stiff parts (`scripts/character/build_character.py`).
   same ones, enlarged to cover the same area (_stochastic simplification_). So a tree keeps its shape
   as you come closer.
 
+## Stones
+
+`src/scenery/stone.ts` makes five stones, which come in many sizes: on the ground of the walking worlds,
+and adrift in the dust and lamp scenes of the 3-sphere.
+
+- **Shape.** A block breaks along flat cracks, so a stone is the room between 9 to 16 random planes. The
+  nearest plane counts, taken as a _smooth minimum_: a p-norm of the inverse distances. A large p gives a
+  freshly broken block, a small one a boulder from a river. Waves of three lengths roughen the faces.
+- **Surface.** Painted granite, laid on from the side that each triangle faces (_box mapping_).
+  Hollows are darker. Moss grows on what faces up, and the stone is dark where it meets the ground.
+- **Distance.** Four meshes with 5,120 down to 80 triangles. All take their points and normals from the
+  same true surface, so shape and light hardly change on the way.
+
 ## Houses, city and vehicles
 
 A small _shape grammar_ builds houses: house → blocks → walls → bays → window or door
@@ -37,7 +50,7 @@ A small _shape grammar_ builds houses: house → blocks → walls → bays → w
 block of the city follows from the block's number alone, so the city has no end and nothing is stored
 (`src/city/plan.ts`).
 
-Walls, roofs, streets and paint are pictures made from noise by `scripts/scenery/build_materials.py` and
+Walls, roofs, rock, streets and paint are pictures made from noise by `scripts/scenery/build_materials.py` and
 `scripts/city/build_materials.py`. No photographs are in them.
 
 ## Ground
@@ -52,14 +65,15 @@ of walking stays exact.
 
 ## Exact and estimated
 
-| What                             |                   | Note                                                                                 |
-| -------------------------------- | ----------------- | ------------------------------------------------------------------------------------ |
-| Shapes of trees, houses, streets | **Choice**        | Plausible, not measured or copied from real ones.                                    |
-| Laying things into curved space  | **Approximation** | Good for things much smaller than the curvature radius.                              |
-| Shadows under trees and houses   | **Approximation** | Outside the city they are baked for a sun straight overhead.                         |
-| Behaviour of the crowd           | **Choice**        | Outside the city people keep clear of each other, but walk through houses and trees. |
+| What                                     |                   | Note                                                                                 |
+| ---------------------------------------- | ----------------- | ------------------------------------------------------------------------------------ |
+| Shapes of trees, houses, stones, streets | **Choice**        | Plausible, not measured or copied from real ones.                                    |
+| Laying things into curved space          | **Approximation** | Good for things much smaller than the curvature radius.                              |
+| Shadows under trees, houses, stones      | **Approximation** | Outside the city they are baked for a sun straight overhead.                         |
+| Behaviour of the crowd                   | **Choice**        | Outside the city people keep clear of each other, but walk through houses and trees. |
 
 ## Sources
 
 [Runions et al. 2007](sources.md#runions2007), [Shinozaki et al. 1964](sources.md#shinozaki1964),
-[Cook et al. 2007](sources.md#cook2007), [Müller et al. 2006](sources.md#muller2006) (houses), and the [assets](sources.md#assets).
+[Cook et al. 2007](sources.md#cook2007), [Müller et al. 2006](sources.md#muller2006) (houses),
+[Ricci 1973](sources.md#ricci1973) (stones), and the [assets](sources.md#assets).

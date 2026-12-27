@@ -161,6 +161,24 @@ def stone() -> np.ndarray:
     return shade(rgb(128, 121, 108), 0.75 + 0.06 * noise(100, 100)) * (1 - face[..., None]) + colour * face[..., None]
 
 
+def rock() -> np.ndarray:
+    """Weathered granite, 1 m wide: grains of feldspar, quartz and mica, fine cracks, lichen."""
+    grains = noise(170, 170, 1.2)
+    colour = shade(rgb(150, 146, 138), 1 + 0.05 * noise(6, 6) + 0.06 * noise(40, 40))
+    colour += smooth(0.7, 1.5, grains)[..., None] * rgb(30, 27, 22)
+    colour -= smooth(1.0, 1.7, noise(150, 150, 1.2))[..., None] * rgb(62, 60, 56)
+    rough = 0.7 * noise(18, 18) + 0.6 * noise(60, 60) + 0.4 * noise(180, 180, 1)
+    slope = np.roll(rough, 1, 0) - np.roll(rough, -1, 0)
+    colour = shade(colour, 1 + 0.05 * rough - 0.4 * np.clip(slope, -0.5, 0.5))
+    # Cracks: where one noise changes its sign and another allows it.
+    crack = smooth(0.05, 0.0, np.abs(noise(4, 4, 1.9))) * smooth(0.2, 1.0, noise(3, 3))
+    colour = shade(colour, 1 - 0.45 * crack)
+    for tone, share in ((rgb(176, 180, 158), 1.35), (rgb(120, 122, 100), 1.7), (rgb(178, 140, 70), 2.35)):
+        lichen = smooth(share, share + 0.12, noise(13, 13, 1.4) + 0.22 * noise(80, 80))
+        colour += (shade(tone, 1 + 0.08 * noise(90, 90)) - colour) * (0.6 * lichen)[..., None]
+    return colour
+
+
 def timber() -> np.ndarray:
     crack = smooth(1.5, 2.3, noise(1.5, 40))
     return shade(rgb(92, 68, 50), 0.92 + 0.13 * grain(5, 1.5) - 0.45 * crack)
@@ -371,6 +389,7 @@ def main() -> None:
     # Lossy colours run a little into the next picture, so like lies next to like.
     layers.insert(14, earth())
     layers += [tuft(), grass()]
+    layers.insert(14, painted(rock()))
     column = Image.new("RGBA", (SIZE, SIZE * len(layers)))
     for i, image in enumerate(layers):
         column.paste(image, (0, i * SIZE))

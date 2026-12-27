@@ -18,7 +18,7 @@ import {
 import { type MeshData, insideOut, rock, sphere } from "../../render/curved/mesh-data";
 import { CurvedRenderer, type DrawItem } from "../../render/curved/renderer";
 import { MaterialsLoader } from "../../scenery/materials";
-import { rockShadow, shadowOf } from "../../scenery/plant";
+import { shadowOf } from "../../scenery/plant";
 import { SceneryLoader } from "../../scenery/scenery";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "../../scenery/simple";
 import type { S3Isometry } from "../../math/s3";
@@ -50,9 +50,9 @@ export class WorldView implements View<WorldSim> {
   /** What was last put on the graphics card. */
   private land?: Land;
   private wood?: readonly Tree[];
-  /** The smooth ground, the sun and the rocks; the simple houses; the simple trees. */
+  /** The smooth ground and the sun; the simple houses and stones; the simple trees. */
   private fixtures: DrawItem[] = [];
-  private houses: DrawItem[] = [];
+  private simple: DrawItem[] = [];
   private trees: DrawItem[] = [];
   private figures?: { readonly R: number; readonly drawer: SimpleFigures };
 
@@ -63,7 +63,7 @@ export class WorldView implements View<WorldSim> {
       renderer,
       people: new PeopleLoader(gpu, renderer),
       materials,
-      scenery: new SceneryLoader(gpu, renderer, materials),
+      scenery: new SceneryLoader(gpu, renderer, materials, { kinds: ["tree", "house", "stone"] }),
       meadow: new MeadowDrawer(gpu, renderer, materials),
     };
     this.settings = settings;
@@ -80,7 +80,7 @@ export class WorldView implements View<WorldSim> {
     const view = SPHERICAL.inverse(this.cameraOf(sim, you, people));
     const boost = boostOf(k);
     const from = { view, unit: k.R, curvature: 1, boost } as const;
-    scenery?.set(from, [...land.housed, ...wood]);
+    scenery?.set(from, [...land.housed, ...land.stones, ...wood]);
 
     const crowd = walk.crowd.people.map((p) => ({
       person: p,
@@ -134,7 +134,7 @@ export class WorldView implements View<WorldSim> {
       [
         ...grass.items,
         ...this.fixtures,
-        ...(scenery ? [] : [...this.houses, ...this.trees]),
+        ...(scenery ? [] : [...this.simple, ...this.trees]),
         ...figures.items,
       ],
       undefined,
@@ -165,7 +165,7 @@ export class WorldView implements View<WorldSim> {
   dispose(): void {
     if (!this.stage) return;
     this.figures?.drawer.dispose();
-    this.discard([...this.fixtures, ...this.houses, ...this.trees]);
+    this.discard([...this.fixtures, ...this.simple, ...this.trees]);
     const { people, scenery, meadow, materials, renderer } = this.stage;
     for (const part of [people, scenery, meadow, materials, renderer]) part.dispose();
   }
@@ -189,15 +189,15 @@ export class WorldView implements View<WorldSim> {
     if (wood !== this.wood) this.rebuildTrees(stage, land, wood);
     // Trees are planted again on every new land, so this is always done after both.
     if (land !== this.land || wood !== this.wood) {
-      const shadows = [...[...land.housed, ...wood].map(shadowOf), ...land.rocks.map(rockShadow)];
+      const shadows = [...land.housed, ...land.stones, ...wood].map(shadowOf);
       if (land.terrain) stage.meadow.setLook(land.terrain, shadows);
     }
     this.land = land;
     this.wood = wood;
   }
 
-  private rebuildLand(stage: Stage, { R, rho, terrain, housed, rocks }: Land): void {
-    this.discard([...this.fixtures, ...this.houses]);
+  private rebuildLand(stage: Stage, { R, rho, terrain, housed, stones }: Land): void {
+    this.discard([...this.fixtures, ...this.simple]);
     this.fixtures = [];
     stage.meadow.setMesh(terrain?.mesh());
     if (!terrain)
@@ -213,15 +213,13 @@ export class WorldView implements View<WorldSim> {
           { frame: identity(), colour: [1, 0.92, 0.7] },
         ]),
       );
-    this.fixtures.push(
+    this.simple = [
       this.item(
         stage,
         rock(0.5 / R, seeded(3)),
         MATERIAL_LIT,
-        rocks.map((frame) => ({ frame, colour: [0.55, 0.53, 0.5] })),
+        stones.map(({ frame }) => ({ frame, colour: [0.55, 0.53, 0.5] })),
       ),
-    );
-    this.houses = [
       this.item(
         stage,
         houseWalls(4, 5, 2.6, R),

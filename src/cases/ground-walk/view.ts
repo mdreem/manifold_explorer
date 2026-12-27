@@ -80,7 +80,10 @@ export class GroundWalkView implements View<GroundWalk> {
       renderer,
       people: new PeopleLoader(gpu, renderer),
       materials,
-      scenery: new SceneryLoader(gpu, renderer, materials, this.made.footing),
+      scenery: new SceneryLoader(gpu, renderer, materials, {
+        kinds: ["tree", "house", "stone"],
+        footing: this.made.footing,
+      }),
       meadow: new MeadowDrawer(gpu, renderer, materials),
     };
     this.settings = settings;

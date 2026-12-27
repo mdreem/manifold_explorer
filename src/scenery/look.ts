@@ -1,6 +1,7 @@
 import type { Mat4 } from "../math/mat4";
 import type { KnobDef } from "../shell/case";
 import { HOUSES } from "./house";
+import { STONES } from "./stone";
 import { SPECIES } from "./tree";
 
 /** Generated trees and houses, for every world that has some. */
@@ -8,21 +9,24 @@ export const SCENERY_KNOB = {
   kind: "select",
   key: "scenery",
   basic: true,
-  hint: "Realistic: trees and houses grown by a generator, with photographed leaves and bark. Simple: plain cones and boxes, for slower GPUs.",
+  hint: "Realistic: trees, houses and stones made by a generator, with photographed leaves and bark. Simple: plain cones, boxes and lumps, for slower GPUs.",
   label: "Trees and houses",
   options: { Realistic: "realistic", Simple: "simple" },
   default: "realistic",
 } as const satisfies KnobDef;
 
-/** What sets one tree or house apart from the others; it keeps this look for good. */
+/** A stone lies on the ground, with moss on it; a boulder drifts in space. */
+export type Kind = "tree" | "house" | "stone" | "boulder";
+
+/** What sets one thing apart from others of its kind; it keeps this look for good. */
 export interface Look {
-  readonly kind: "tree" | "house";
+  readonly kind: Kind;
   readonly variant: number;
   readonly tint: readonly [number, number, number];
   readonly scale: number;
 }
 
-/** A tree or house and where it stands. */
+/** A thing and where it stands. */
 export interface Planted {
   readonly frame: Mat4;
   readonly look: Look;
@@ -62,4 +66,29 @@ export function houseLook(i: number, rnd: () => number): Look {
   const variant = i % HOUSE_STYLES.length;
   const paints = variant === BOARDED ? PAINTS.length : 4;
   return { kind: "house", variant, tint: PAINTS[Math.floor(rnd() * paints)], scale: 1 };
+}
+
+/** Most stones are small, and a few are twice as large or more. */
+export function stoneLook(rnd: () => number): Look {
+  const dry = rnd();
+  return {
+    kind: "stone",
+    variant: Math.floor(rnd() * STONES.length),
+    // The colour of its moss: some green, some yellow and dry.
+    tint: [0.5 + 0.3 * dry, 0.66 + 0.08 * dry, 0.28 + 0.12 * dry],
+    scale: 0.55 + 1.15 * rnd() ** 2.5,
+  };
+}
+
+/** The picture of rock is this bright on average, so a tint has to make up for it. */
+const ROCK_BRIGHTNESS = 0.55;
+
+/** Boulder i of a field, `size` metres in radius and of a given colour: all shapes take turns. */
+export function boulderLook(i: number, size: number, [r, g, b]: Look["tint"]): Look {
+  return {
+    kind: "boulder",
+    variant: i % STONES.length,
+    tint: [r / ROCK_BRIGHTNESS, g / ROCK_BRIGHTNESS, b / ROCK_BRIGHTNESS],
+    scale: 2 * size,
+  };
 }

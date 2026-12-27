@@ -14,7 +14,7 @@ export interface MaterialsFile {
   readonly bands: readonly Bands[];
 }
 
-/** The pictures of trees, houses and ground. */
+/** The pictures of trees, houses, stones and ground. */
 const SCENERY: MaterialsFile = {
   path: "scenery/materials.webp",
   layers: LAYERS.length,
@@ -23,7 +23,9 @@ const SCENERY: MaterialsFile = {
       ? MATERIAL_BANDS.leaves
       : /Bark$|timber/.test(name)
         ? MATERIAL_BANDS.bark
-        : MATERIAL_BANDS.neutral,
+        : name === "rock"
+          ? MATERIAL_BANDS.mineral
+          : MATERIAL_BANDS.neutral,
   ),
 };
 
