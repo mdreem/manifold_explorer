@@ -97,7 +97,9 @@ export function wallFrame(p: WallPose, rho: number): S3.S3Isometry {
 /** Inverse of wallFrame for landing: pose under the point p with heading from `forward`. */
 export function poseFromFrame(f: S3.S3Isometry, rho: number): WallPose {
   const p = S3.framePosition(f);
-  const u = norm3([p[0], p[1], p[2]]);
+  // At the very centre every direction leads down.
+  const middle = Math.hypot(p[0], p[1], p[2]) < 1e-9;
+  const u: Vec3 = middle ? [0, 0, 1] : norm3([p[0], p[1], p[2]]);
   const r = Math.atan2(Math.hypot(p[0], p[1], p[2]), p[3]);
   const fwd: Vec3 = [-f[8], -f[9], -f[10]];
   let t = comb(fwd, 1, u, -dot3(fwd, u));

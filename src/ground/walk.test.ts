@@ -103,6 +103,12 @@ describe("flying", () => {
 });
 
 describe("the crowd", () => {
+  it("comes in whole people, also for a link that asks for half a one", () => {
+    const walk = begin();
+    walk.update(0, IDLE_INPUT, { ...KNOBS, crowd: 2.5 });
+    expect(walk.crowd.people).toHaveLength(3);
+  });
+
   it("has as many people as asked for, and keeps those who stay", () => {
     const walk = begin();
     walk.update(0, IDLE_INPUT, { ...KNOBS, crowd: 10 });

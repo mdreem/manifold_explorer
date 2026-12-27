@@ -24,6 +24,11 @@ different in different directions, and light takes several ways to the same ball
 - **Teleporting.** When a ray leaves the box, an element of the lattice puts it back. Only its place
   changes. Nil uses the Heisenberg lattice, and Sol one that is built from the matrix (3 1 / 2 1).
   So the shader only ever needs to know one box.
+- **Which copy it is.** The two groups are not _abelian_: right and then up leads to another copy than up and then
+  right. So counting the walls crossed does not name a copy. The shader keeps the product of all elements applied,
+  in whole numbers (`wrap` in the shader). Then all rays to one ball agree on its tint.
+- **Arms.** In Nil the arms point along the lattice, so long ones join those of the next copies. In Sol they do not,
+  and end inside the box.
 - **The ship** moves along the same geodesics and carries its frame by parallel transport.
 
 ## Exact and estimated
@@ -32,13 +37,14 @@ different in different directions, and light takes several ways to the same ball
 | ------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------- |
 | Geodesics, gluing, parallel transport | **Exact**         | Up to the steps of the integrator.                                                                        |
 | Edge of the ball and the arms         | **Approximation** | They are shapes in coordinates, small compared with the space. A true ball of Nil or Sol is no ellipsoid. |
-| Fog, tints of the copies              | **Choice**        | They show how many cells away a copy is.                                                                  |
+| Fog, tints of the copies              | **Choice**        | Fog shows distance, a tint tells copies apart.                                                            |
 
 ## Checked
 
 `src/thurston/geometry.test.ts`: the formulas above agree with Christoffel symbols taken numerically from
 the metric, left multiplication keeps lengths, transport keeps the frame orthonormal, and a wrapped
-point differs by an element of the lattice. The pictures were only looked at, not compared with
+point differs by an element of the lattice. `src/thurston/wrap.gpu.test.ts`: two ways to one place give the same
+copy in the shader. The pictures were only looked at, not compared with
 another program.
 
 ## Sources

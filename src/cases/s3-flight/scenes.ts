@@ -9,7 +9,16 @@ import { hsv } from "../../render/colour";
 import { type Mat4, fromColumns, identity } from "../../math/mat4";
 import { QI, QJ, QK, qconj, qmul, rotationBetween } from "../../math/quat";
 import * as S3 from "../../math/s3";
-import { type Vec4, completeBasis, dot, normalize, orthogonalize, vec4 } from "../../math/vec4";
+import {
+  type Vec4,
+  completeBasis,
+  cross3,
+  dot,
+  normalize,
+  orthogonalize,
+  scale,
+  vec4,
+} from "../../math/vec4";
 import {
   type MeshData,
   arcTube,
@@ -60,16 +69,23 @@ export const SCENES = {
 } as const;
 export type SceneId = (typeof SCENES)[keyof typeof SCENES];
 
+/** The rotation with the columns b, c and p behind one that makes it a rotation and no mirror image. */
+function turned(b: Vec4, c: Vec4, p: Vec4): Mat4 {
+  return fromColumns(scale(cross3(b, c, p), -1), b, c, p);
+}
+
 /** Any isometry taking the origin e_w to p (for round objects orientation does not matter). */
 export function frameAt(p: Vec4): Mat4 {
-  const [pp, a, b, c] = completeBasis(normalize(p));
-  return fromColumns(a, b, c, pp);
+  const [pp, , b, c] = completeBasis(normalize(p));
+  return turned(b, c, pp);
 }
 
 /** Isometry mapping the canonical arc (e_w towards e_x) onto the great-circle arc a → b. */
 export function arcFrame(a: Vec4, b: Vec4): Mat4 {
   const n = normalize(orthogonalize(b, a));
-  const [, , e1, e2] = completeBasis(a, n);
+  const [, , e1] = completeBasis(a, n);
+  // (n, e1, e2) in the order of `turned`: turning (e1, e2, n) round keeps the handedness.
+  const e2 = scale(cross3(n, e1, a), -1);
   return fromColumns(n, e1, e2, a);
 }
 
@@ -83,8 +99,8 @@ function randomPoint(rnd: () => number): Vec4 {
 
 function randomFrame(rnd: () => number): Mat4 {
   const p = randomPoint(rnd);
-  const [, a, b, c] = completeBasis(p, normalize(orthogonalize(randomPoint(rnd), p)));
-  return fromColumns(a, b, c, p);
+  const [, , b, c] = completeBasis(p, normalize(orthogonalize(randomPoint(rnd), p)));
+  return turned(b, c, p);
 }
 
 function polytopeScene(id: keyof typeof polytopes, p: SceneParams): Scene {
@@ -196,34 +212,45 @@ function hopfScene(p: SceneParams): Scene {
   };
 }
 
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
 function cliffordScene(p: SceneParams): Scene {
   const alpha = Math.PI / 4;
   const surface = new InstanceWriter();
   surface.push(identity(), [0.12, 0.42, 0.5], MATERIAL_GRID);
-  const samples: Vec4[] = [];
-  const n = 720;
-  for (let k = 0; k < n; k++) {
-    const t = (2 * Math.PI * k) / n;
-    samples.push(
-      vec4(
-        Math.cos(alpha) * Math.cos(p.knotP * t),
-        Math.cos(alpha) * Math.sin(p.knotP * t),
-        Math.sin(alpha) * Math.cos(p.knotQ * t),
-        Math.sin(alpha) * Math.sin(p.knotQ * t),
-      ),
-    );
-  }
+  // With a common divisor d the curve closes after a d-th of the way: it is a link of d equal knots.
+  const [knotP, knotQ] = [Math.max(1, Math.round(p.knotP)), Math.max(1, Math.round(p.knotQ))];
+  const loops = gcd(knotP, knotQ);
+  const n = Math.round(720 / loops);
+  const strands = Array.from({ length: loops }, (_, loop) =>
+    Array.from({ length: n }, (_, k): Vec4 => {
+      const t = (2 * Math.PI * k) / n / loops;
+      const u = knotQ * t + (2 * Math.PI * loop) / knotP;
+      return vec4(
+        Math.cos(alpha) * Math.cos(knotP * t),
+        Math.cos(alpha) * Math.sin(knotP * t),
+        Math.sin(alpha) * Math.cos(u),
+        Math.sin(alpha) * Math.sin(u),
+      );
+    }),
+  );
   const knot = new InstanceWriter();
   knot.push(identity(), [1, 0.55, 0.15], MATERIAL_EMISSIVE);
   return {
     objects: [
       { mesh: torus(alpha, 192, 192), instances: surface.build() },
-      { mesh: curveTube(samples, true, p.rodRadius * 1.5, 10), instances: knot.build() },
+      ...strands.map((points) => ({
+        mesh: curveTube(points, true, p.rodRadius * 1.5, 10),
+        instances: knot.build(),
+      })),
     ],
     // On the core circle {x = y = 0}, at distance π/4 from the torus everywhere.
     start: S3.lookAt(S3.ORIGIN, S3.point(vec4(1, 0, 0, 1)), vec4(0, 1, 0, 0)),
     lines: [
-      { points: [...samples.filter((_, i) => i % 3 === 0), samples[0]], colour: "rgb(255,140,40)" },
+      ...strands.map((points) => ({
+        points: [...points.filter((_, i) => i % 3 === 0), points[0]],
+        colour: "rgb(255,140,40)",
+      })),
       // The two core circles the torus winds around.
       {
         points: Array.from({ length: 65 }, (_, i) =>

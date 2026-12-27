@@ -307,13 +307,16 @@ export function outside(q: Quotient, x: Vec4): number {
   );
 }
 
+/** From the corner of the largest flat cell to inside the smallest one it is 15 walls. */
+const MOST_WALLS = 64;
+
 /**
  * Carries a frame (columns right, up, back, position) that left the domain back into it by the
  * pairings of the faces it left through. Returns the isometry applied.
  */
 export function wrap(q: Quotient, frame: Mat4): { frame: Mat4; moved: Mat4 } {
   let moved = identity();
-  for (let n = 0; n < 8; n++) {
+  for (let n = 0; n < MOST_WALLS; n++) {
     const x = vec4(frame[12], frame[13], frame[14], frame[15]);
     let worst = -1;
     let worstValue = 1e-12;

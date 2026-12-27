@@ -85,7 +85,8 @@ export function drawFlightDiagram(
   // The view frustum out to distance π/2.
   const tanY = Math.tan(fovY / 2),
     tanX = tanY * aspect;
-  const o = project(vec4(0, 0, 0, 1) as Vec4) ?? [cx, cy, 0];
+  // You are in the middle: `project` puts the camera there.
+  const o = [cx, cy];
   ctx.strokeStyle = "rgba(255,210,90,0.8)";
   for (const [sx, sy] of [
     [-1, -1],

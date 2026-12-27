@@ -18,7 +18,9 @@ export class Crowd<P extends { h: number }> {
   }
 
   /** Lets people in or sends some away until there are `n`. */
-  resize(ground: Ground<P>, n: number, speed: number, rnd = this.rnd): void {
+  resize(ground: Ground<P>, count: number, speed: number, rnd = this.rnd): void {
+    // Links and tours that glide can ask for half a person.
+    const n = Math.max(0, Math.round(count));
     while (this._people.length < n) this._people.push(spawnWalker(ground, rnd, speed));
     this._people.length = n;
   }

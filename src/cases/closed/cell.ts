@@ -18,7 +18,7 @@ export interface Cell {
   readonly quotient: Quotient;
   /** Metres per model unit: the curvature radius in S³ and H³, 1 in E³. */
   readonly unit: number;
-  /** One per face. They join into one network across the copies of the cell. */
+  /** One per face (two for the only face of L(2,1)). They join into one network across the copies of the cell. */
   readonly spokes: readonly Spoke[];
   /** Distance from the middle to the nearest face, in model units. */
   readonly inradius: number;
@@ -37,16 +37,27 @@ export function buildCell({ space: id, R, RH, size, p }: ClosedKnobs): Cell {
   const quotient = buildQuotient(id, { size, p });
   const { space, faces } = quotient;
   const origin = vec4(0, 0, 0, 1);
-  const spokes = faces.map(({ pairing, pair }): Spoke => {
+  const spokes = faces.flatMap(({ pairing, pair }): Spoke[] => {
     // The pairing carries a face's middle to its partner's, so the middle of the next cell lies as
     // far beyond the face as the middle of this one before it.
     const beyond = transformVec(space.inverse(pairing), origin);
+    if (space.curvature > 0 && beyond[3] < -1 + 1e-9) {
+      // L(2,1): the only other cell is the opposite half of S³, all round. Any straight line leads to its
+      // middle; the one along the axis leaves the cell on one side and comes back in on the other.
+      return [1, -1].map((side) => ({
+        model: rotationTowards([0, 0, side]),
+        length: Math.PI / 2,
+        pair,
+      }));
+    }
     const middle = space.midpoint(origin, beyond);
-    return {
-      model: rotationTowards([middle[0], middle[1], middle[2]]),
-      length: space.distanceFromOrigin(middle),
-      pair,
-    };
+    return [
+      {
+        model: rotationTowards([middle[0], middle[1], middle[2]]),
+        length: space.distanceFromOrigin(middle),
+        pair,
+      },
+    ];
   });
   return {
     quotient,
