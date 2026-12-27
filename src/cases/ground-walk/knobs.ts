@@ -1,4 +1,4 @@
-import { GROUND_KNOBS } from "../../ground/knobs";
+import { GROUND_KNOBS, VIEW_KNOBS } from "../../ground/knobs";
 import { PEOPLE_KNOB } from "../../people/knob";
 import { SCENERY_KNOB } from "../../scenery/look";
 import type { KnobDef } from "../../shell/case";
@@ -40,24 +40,7 @@ export function walkKnobs(defaults: {
     SCENERY_KNOB,
     ...GROUND_KNOBS,
     ...WALK_SPEED_KNOBS,
-    {
-      kind: "select",
-      key: "view",
-      label: "View",
-      options: { "Third person": "third", "First person (eye)": "eye" },
-      default: "third",
-    },
-    {
-      kind: "number",
-      key: "camDistance",
-      hint: "How far behind you the third-person camera floats.",
-      visible: (v) => v.view !== "eye",
-      label: "Camera distance (m)",
-      min: 1.5,
-      max: 20,
-      step: 0.5,
-      default: 5,
-    },
+    ...VIEW_KNOBS,
     {
       kind: "number",
       key: "fog",

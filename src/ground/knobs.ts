@@ -25,6 +25,29 @@ export const GROUND_KNOBS = [
   },
 ] as const satisfies readonly KnobDef[];
 
+/** Whose eyes you see through while walking; at the top of the panel in every walking world. */
+export const VIEW_KNOBS = [
+  {
+    kind: "select",
+    key: "view",
+    basic: true,
+    label: "View",
+    options: { "Third person": "third", "First person (eye)": "eye" },
+    default: "third",
+  },
+  {
+    kind: "number",
+    key: "camDistance",
+    hint: "How far behind you the third-person camera floats.",
+    visible: (v) => v.view !== "eye",
+    label: "Camera distance (m)",
+    min: 1.5,
+    max: 20,
+    step: 0.5,
+    default: 5,
+  },
+] as const satisfies readonly KnobDef[];
+
 /** The height of the bumps that the knobs ask for (m), or undefined for the smooth ground. */
 export const bumpsOf = (k: KnobsOf<typeof GROUND_KNOBS>): number | undefined =>
   k.ground === "smooth" ? undefined : k.bumps;
