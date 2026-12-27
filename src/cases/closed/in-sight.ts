@@ -63,10 +63,16 @@ export function findInSight(
   // In H³ most of the volume of a ball is near its surface, so every bit of search radius costs
   // dearly: search only as far as the lattice needs. You may be nearer the corner of a copy
   // than its lattice gets; then your copies fade out that much sooner.
-  const radius = space.curvature < 0 ? latticeRadius : circumradius + figure;
-  const placed = cover.inSight(sight, radius);
+  const all = circumradius + figure;
+  const radius = space.curvature < 0 ? latticeRadius : all;
+  // To the sides nothing may be missing: near a corner of your cell, a copy of you can be right ahead while
+  // the middle of its cell is well outside the picture.
+  const placed = cover.inSight(
+    k.self ? { ...sight, distance: reach + radius - all } : sight,
+    k.self ? all : radius,
+  );
   const fromCentre = space.distanceFromOrigin(transformVec(camera, vec4(0, 0, 0, 1)));
-  const lastFigure = reach - Math.max(0, fromCentre - radius);
+  const lastFigure = reach - Math.max(0, fromCentre + figure - radius);
   const seen = (frames: Mat4[], ball: number): Mat4[] => {
     if (!Number.isFinite(reach)) return frames;
     const inSight = sightTest(space, sight, ball);

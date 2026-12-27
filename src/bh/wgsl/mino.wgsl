@@ -217,7 +217,7 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
     }
     // Far out a jet is narrow: smaller steps the closer to the axis, down to the jet's width.
     let turn = select(1.0, min(max(length(s.m.xy), wall_sine(s.rho.x)) / MINO_HA, 1.0), JETS);
-    let h = min(MINO_HA / max(omega / turn, abs(d1.psi)),
+    let h = finer() * min(MINO_HA / max(omega / turn, abs(d1.psi)),
       MINO_HR * max(s.rho.x, select(MINO_RMIN, P.jet_grid.z, GLOWING)) / max(abs(s.rho.y), 1e-12));
     let k2 = mino_deriv(c, mino_add(s, 0.5 * h, d1));
     let k3 = mino_deriv(c, mino_add(s, 0.5 * h, k2));

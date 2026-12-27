@@ -66,19 +66,36 @@ fn mul(a: vec3f, p: vec3f) -> vec3f {
   return vec3f(a.x + exp(-a.z) * p.x, a.y + exp(a.z) * p.y, a.z + p.z);
 }
 
+// A point in the box, and which translation of the lattice took it there, as whole numbers. That is the
+// product of all that were applied: it does not depend on the way, so each copy has one of its own.
+//   Nil: (c, m, n) for (m L, n L, ½ c L²).   Sol: (k, m, n) for (B (m, n), k h), B the generators.
 struct Wrapped {
   p: vec3f,
   word: vec3f,
 };
 
-fn wrap(p0: vec3f) -> Wrapped {
-  var p = p0;
-  var word = vec3f(0.0);
+// The translation (0, 0, −k h) of Sol, applied to one that is (m, n) across: A^k (m, n), as it scales x and
+// y by λ^k and λ^−k, and A = [[3, 1], [2, 1]] does that to the lattice (solLattice in src/thurston/geometry.ts).
+fn sheared(across: vec2f, k: f32) -> vec2f {
+  var w = across;
+  for (var i = 0.0; i < abs(k); i += 1.0) {
+    w = select(vec2f(w.x - w.y, 3.0 * w.y - 2.0 * w.x), vec2f(3.0 * w.x + w.y, 2.0 * w.x + w.y), k > 0.0);
+  }
+  return w;
+}
+
+// Takes a point that has left the box back into it. In Nil, moves across change the height, and in Sol
+// moves in height change what is across: that one comes first.
+fn wrap(ray: Wrapped) -> Wrapped {
+  var p = ray.p;
+  var word = ray.word;
   let h = P.scene.x;
-  let k = round(p.z / h);
-  if (k != 0.0) {
-    p = mul(vec3f(0.0, 0.0, -k * h), p);
-    word.x += k;
+  if (!is_nil()) {
+    let k = round(p.z / h);
+    if (k != 0.0) {
+      p = mul(vec3f(0.0, 0.0, -k * h), p);
+      word = vec3f(word.x - k, sheared(word.yz, k));
+    }
   }
   let m = round(P.inv.x * p.x + P.inv.y * p.y);
   let n = round(P.inv.z * p.x + P.inv.w * p.y);
@@ -86,10 +103,16 @@ fn wrap(p0: vec3f) -> Wrapped {
     if (is_nil()) {
       p = mul(vec3f(-m * P.basis.x, 0.0, 0.0), p);
       p = mul(vec3f(0.0, -n * P.basis.w, 0.0), p);
+      word.x += n * (word.y - m) - m * word.z;
     } else {
       p = vec3f(p.x - (P.basis.x * m + P.basis.y * n), p.y - (P.basis.z * m + P.basis.w * n), p.z);
     }
-    word += vec3f(0.0, m, n);
+    word -= vec3f(0.0, m, n);
+  }
+  if (is_nil()) {
+    let k = round(p.z / h);
+    p.z -= k * h;
+    word.x -= 2.0 * k;
   }
   return Wrapped(p, word);
 }
@@ -104,10 +127,15 @@ fn scene(p: vec3f) -> vec2f {
   var d = vec2f(length(p) - P.scene.y, 0.0);
   if (P.scene.w > 0.5) {
     let r = 0.3 * P.scene.y;
-    let len = P.scene.z;
-    let dx = capsule(p, vec3f(1.0, 0.0, 0.0), len, r);
-    let dy = capsule(p, vec3f(0.0, 1.0, 0.0), len, r);
-    let dz = capsule(p, vec3f(0.0, 0.0, 1.0), min(len, 0.45 * P.scene.x), r);
+    // In Sol the arms do not lead to those of the next copies: they have to end inside the box.
+    var len = vec2f(P.scene.z);
+    if (!is_nil()) {
+      let side = vec2f(max(abs(P.inv.x), abs(P.inv.z)), max(abs(P.inv.y), abs(P.inv.w)));
+      len = clamp(0.49 / side - r, vec2f(0.0), len);
+    }
+    let dx = capsule(p, vec3f(1.0, 0.0, 0.0), len.x, r);
+    let dy = capsule(p, vec3f(0.0, 1.0, 0.0), len.y, r);
+    let dz = capsule(p, vec3f(0.0, 0.0, 1.0), min(P.scene.z, 0.45 * P.scene.x), r);
     if (dx < d.x) { d = vec2f(dx, 1.0); }
     if (dy < d.x) { d = vec2f(dy, 2.0); }
     if (dz < d.x) { d = vec2f(dz, 3.0); }
@@ -175,9 +203,9 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     let k4 = flow(p + h * k3.dp, t + h * k3.dt);
     p += (h / 6.0) * (k1.dp + 2.0 * k2.dp + 2.0 * k3.dp + k4.dp);
     t = normalize(t + (h / 6.0) * (k1.dt + 2.0 * k2.dt + 2.0 * k3.dt + k4.dt));
-    let w = wrap(p);
+    let w = wrap(Wrapped(p, word));
     p = w.p;
-    word += w.word;
+    word = w.word;
     travelled += h;
     if (exp(-P.march.z * travelled) < 0.01) {
       break;

@@ -183,7 +183,8 @@ export class GroundWalkView implements View<GroundWalk> {
   }
 
   diagram({ walk, world }: GroundWalk, d: DiagramContext): void {
-    drawGroundMap(d, world, walk.pose.frame, walk.crowd.people);
+    const below = walk.flying ? world.surface.settle(walk.flying) : walk.pose;
+    drawGroundMap(d, world, below.frame, walk.crowd.people);
   }
 
   dispose(): void {

@@ -256,3 +256,58 @@ describe("black hole: another centre under the ship", () => {
     expect(c.events()[0]).toMatch(/Back to the start/);
   });
 });
+
+describe("black hole: free fall when time runs fast", () => {
+  it("keeps an orbit close to the hole", () => {
+    const { c, k } = falling({ spin: 0.94, timeScale: 200 });
+    c.update(0, input([0, 0, 0]), k);
+    const p = lower(metric(0.94, 0, 0, 7), staticVelocity(0.94, 0, 0, 7));
+    expect(c.setPose([0, 0, 0, 7, ...p, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1].join("_"))).toBe(true);
+    c.onButton("orbit");
+    for (let i = 0; i < 120; i++) c.update(1 / 30, input([0, 0, 0]), k);
+    expect(c.events()).toEqual([]);
+    expect(radius(0.94, ...at(c))).toBeCloseTo(7, 1);
+  });
+
+  it("slows down at once behind the horizon, and ends at the inner one", () => {
+    const { c, k } = falling({ spin: 0.998, timeScale: 200 });
+    c.update(0, input([0, 0, 0]), k);
+    let seen = 0;
+    for (let i = 0; i < 2000 && c.events().length < 1; i++) c.update(1 / 30, input([0, 0, 0]), k);
+    expect(c.achieved()).toContain("horizon");
+    while (/inside/.test(c.status()) && seen < 1000) {
+      expect(c.state.every(Number.isFinite)).toBe(true);
+      c.update(1 / 30, input([0, 0, 0]), k);
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(3);
+    expect(c.events()[0]).toMatch(/inner horizon/);
+  });
+});
+
+describe("black hole: links to places near the horizon", () => {
+  const link = (a: number, r: number, falls: number) => {
+    const p = lower(metric(a, r, 0, 0), [1, 0, 0, 0]);
+    return [0, r, 0, 0, ...p, 0, 1, 0, 0, 0, 1, 1, 0, 0, falls].join("_");
+  };
+  it("open inside it for a ship that falls because of its knob", () => {
+    const { c, k } = falling();
+    c.update(0, input([0, 0, 0]), k);
+    expect(
+      c.setPose(
+        "0_-1.5_0_0_-0.4_1_0_0_0_0_1_0_0_0_1_1_0_0_0"
+          .split("_")
+          .slice(0, 8)
+          .concat("0_1_0_0_0_1_1_0_0_0".split("_"))
+          .join("_"),
+      ),
+    ).toBe(true);
+    expect(c.status()).toMatch(/inside the horizon/);
+  });
+  it("are refused where a ship would have to hover in the ergosphere", () => {
+    const { c, k } = falling({ motion: "hover", spin: 0.94 });
+    c.update(0, input([0, 0, 0]), k);
+    expect(c.setPose(link(0.94, 1.9, 0))).toBe(false);
+    expect(c.setPose(link(0.94, 3, 0))).toBe(true);
+  });
+});

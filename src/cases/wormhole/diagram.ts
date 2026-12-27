@@ -14,10 +14,15 @@ export interface WormholeDiagramState {
   shape: Shape;
   ship: Ship;
   fov: number;
+  /** The direction in the frame at rest of what the camera sees at v, which a view boost changes. */
+  atRest: (v: Vec3) => Vec3;
   trail: readonly { l: number; n: Vec3 }[];
   /** The planet, if shown: its centre's ℓ, direction and radius. */
   object?: { l: number; m: Vec3; size: number };
 }
+
+/** Of rays that end in the lower sky, nowhere (they wind in the throat) and in the upper sky. */
+const RAY_COLOURS = ["rgba(255,170,90,0.75)", "rgba(150,150,150,0.75)", "rgba(140,180,255,0.75)"];
 
 /** The embedding height z(ℓ) = ∫ √(1 − r′²) dℓ of the equatorial slice, odd in ℓ. */
 function embedding(s: Shape, lMax: number, samples = 200): { l: number; r: number; z: number }[] {
@@ -140,7 +145,10 @@ export function drawWormholeDiagram(d: DiagramContext, st: WormholeDiagramState)
   // Rays across the horizontal field of view, in the plane.
   const rays = 13;
   for (let i = 0; i < rays; i++) {
-    const a = alphaF + st.fov * (i / (rays - 1) - 0.5);
+    const seen = alphaF + st.fov * (i / (rays - 1) - 0.5);
+    const [c, sn] = [Math.cos(seen), Math.sin(seen)];
+    const way = st.atRest(n.map((x, j) => c * x + sn * t[j]) as Vec3);
+    const a = Math.atan2(dot(way, t), dot(way, n));
     const sign = Math.sin(a) >= 0 ? 1 : -1;
     const res = trace(s, l0, Math.abs(Math.atan2(Math.sin(a), Math.cos(a))), {
       keepPath: true,
@@ -148,7 +156,7 @@ export function drawWormholeDiagram(d: DiagramContext, st: WormholeDiagramState)
       maxSteps: 3000,
       stopAt: lMax + s.a + s.rho,
     });
-    ctx.strokeStyle = res.side < 0 ? "rgba(255,170,90,0.75)" : "rgba(140,180,255,0.75)";
+    ctx.strokeStyle = RAY_COLOURS[res.side + 1];
     ctx.beginPath();
     let pen = false;
     let lastSide = Math.sign(l0) || 1;
@@ -206,8 +214,8 @@ export function drawWormholeDiagram(d: DiagramContext, st: WormholeDiagramState)
     ctx.fill();
   }
   legend(ctx, 10, height - 32, [
-    ["rgba(140,180,255,0.9)", "rays ending in the upper sky"],
-    ["rgba(255,170,90,0.9)", "rays through the throat (lower sky)"],
+    ["rgba(140,180,255,0.9)", "rays that end in the upper sky"],
+    ["rgba(255,170,90,0.9)", "rays that end in the lower sky"],
   ]);
   ctx.fillStyle = "#c8d0e0";
   ctx.textAlign = "right";

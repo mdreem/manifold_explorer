@@ -40,13 +40,17 @@ function follow(
   visit: (s: State, next: State, h: number) => boolean,
 ): void {
   const inside = field(a, ray[1], ray[2], ray[3]).r < horizon(a);
-  // Light of positive energy only, as in the shader.
-  if (ray[4] <= 0) return;
+  // Light that ran along the horizon on the inside never comes from outside it.
+  const l = ray[1] * ray[6] - ray[2] * ray[5];
+  const kept = inside && ray[4] * (horizon(a) ** 2 + a * a) + a * l <= 0;
   let s = ray;
   for (let step = 0; step < 20000; step++) {
     const { r } = field(a, s[1], s[2], s[3]);
     if ((!inside && r < horizon(a) * 1.01) || r < 0.5 || r > 150) return;
-    const h = fine * r * Math.min(1, Math.abs(r - horizon(a)) + 0.1);
+    if (kept && r > horizon(a) * 0.999) return;
+    // Rays that run along the horizon get ever faster in these coordinates.
+    const fast = Math.max(1, Math.hypot(s[5], s[6], s[7]) / 10);
+    const h = (fine * r * Math.min(1, Math.abs(r - horizon(a)) + 0.1)) / fast;
     const next = rk4(a, s, h);
     if (visit(s, next, h)) return;
     s = next;
@@ -184,6 +188,20 @@ const streakyBinet = probeShader(["SCHWARZSCHILD", "STREAKS"], LIT);
 const thick = probeShader(["FLOW"], "haze * P.flow.x + 0.0 * seen.c.x");
 const HAZE = "vec4f(haze * P.flow.x";
 
+describe.runIf(hasGpu)("black hole: light without bending", () => {
+  it("is a number for every ray, also inside the ergosphere", async () => {
+    for (const [code, knobs] of [
+      [thin, {}],
+      [thick, { discKind: "thick" }],
+    ] as const) {
+      const sim = simAt(1.6, 1.4, { bending: false, fov: 110, ...knobs });
+      const light = await onGpu(sim, code);
+      expect(light.every(Number.isFinite)).toBe(true);
+      expect(Math.max(...light.filter((_, i) => i % 4 < 3))).toBeGreaterThan(0.1);
+    }
+  });
+});
+
 describe.runIf(hasGpu)("black hole: gas in the shader, against a brute-force trace", () => {
   for (const [name, r, degrees, spin, code] of [
     ["without spin", 12, 60, 0, binet],
@@ -192,6 +210,8 @@ describe.runIf(hasGpu)("black hole: gas in the shader, against a brute-force tra
     ["with a fast spin", 6, 60, 0.94, thin],
     ["with spin, by the general tracer", 8, 50, 0.5, generalTracer(thin)],
     ["from inside the horizon", 1.5, 50, 0.5, thin],
+    ["from inside the ergosphere", 1.6, 80, 0.94, thin],
+    ["from close to a hole that spins as fast as it gets", 1.4, 75, 0.998, thin],
   ] as const)
     it(`the thin disc with its falling gas, ${name}`, async () => {
       const sim = simAt(r, (degrees * Math.PI) / 180, { spin, discPull: 5, fov: 60 });
@@ -230,6 +250,7 @@ describe.runIf(hasGpu)("black hole: gas in the shader, against a brute-force tra
     ["from within", 8, 85, 0.5, thick],
     ["by the general tracer", 10, 60, 0.94, generalTracer(thick)],
     ["from inside the horizon", 1.5, 60, 0.5, thick],
+    ["from inside the ergosphere", 1.6, 80, 0.94, thick],
     ["thin and falling fast", 30, 80, 0.94, thick, { flowHeight: 10, flowInfall: 50 }],
     ["as thick as it gets", 30, 80, 0.94, thick, { flowHeight: 50, flowInfall: 5 }],
     ["fed ten times less", 30, 80, 0.94, thick, { flowFeeding: -7 }],

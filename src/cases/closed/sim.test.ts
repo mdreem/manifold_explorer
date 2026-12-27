@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { column, multiply } from "../../math/mat4";
+import { type Mat4, column, multiply } from "../../math/mat4";
+import { seeded } from "../../math/random";
+import { axisRotation } from "../../math/s3";
+import { sightTest } from "../../math/sight";
 import { Cover } from "../../quotient/cover";
-import { SPACES, outside } from "../../quotient/quotients";
+import { SPACES, buildQuotient, copies, outside, wrap } from "../../quotient/quotients";
 import { IDLE_INPUT } from "../../shell/case-host";
 import type { InputFrame } from "../../shell/input";
+import { locate } from "./diagram";
 import { findInSight } from "./in-sight";
 import type { ClosedKnobs } from "./knobs";
 import { ClosedSim } from "./sim";
@@ -97,5 +101,75 @@ describe("what is in sight", () => {
   it("leaves out what the knobs switch off", () => {
     const { near, far, you } = look({ space: "lens", lattice: false, self: false });
     expect([...near, ...far, ...you]).toEqual([]);
+  });
+});
+
+describe("the copies of you in hyperbolic space", () => {
+  it("are all there, also near a corner of the cell where the middle of a copy is far to the side", () => {
+    const { sim } = inSpace({ space: "right-angled" });
+    const { quotient, unit } = sim.cell;
+    const { space } = quotient;
+    const cover = new Cover(quotient);
+    const reach = sim.k.hReach;
+    const figure = 2 / unit;
+    const around = copies(quotient, reach + 2 * quotient.circumradius + figure, 200_000);
+    const random = seeded(5);
+    let seen = 0;
+    for (let i = 0; i < 6; i++) {
+      const [x, y, z] = [0, 1, 2].map(() => 2 * random() - 1);
+      const out = (0.95 * quotient.circumradius) / Math.hypot(x, y, z);
+      const there = multiply(
+        space.translation(x * out, y * out, z * out),
+        axisRotation(0, 2, 6 * random()),
+      );
+      const pose = Array.from(wrap(quotient, there).frame);
+      expect(sim.setPose(pose.map((v) => v.toPrecision(12)).join("_"))).toBe(true);
+      const { you } = findInSight(sim, cover, sim.cell.inradius, sim.camera, 1.6);
+      const view = space.inverse(sim.camera);
+      const test = sightTest(
+        space,
+        { distance: 1.5, fovY: (sim.k.fov * Math.PI) / 180, aspect: 1.6 },
+        figure,
+      );
+      const near = around
+        .map((c) => multiply(view, multiply(c.g, sim.camera)))
+        .filter((m) => test(m[12], m[13], m[14]));
+      const names = (ms: readonly Mat4[]) =>
+        new Set(ms.map((m) => [m[12], m[13], m[14]].map((v) => v.toFixed(3)).join()));
+      const found = names(you.map((image) => image.frame));
+      for (const name of names(near)) {
+        seen++;
+        expect(found.has(name)).toBe(true);
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
+  });
+});
+
+describe("one cell", () => {
+  it("has a rod to both sides in L(2,1), whose one face is all around", () => {
+    const { sim } = inSpace({ space: "lens", p: 2 });
+    const ends = sim.cell.spokes.map(({ model, length }) => {
+      expect(length).toBeCloseTo(Math.PI / 2, 12);
+      return column(model, 0);
+    });
+    expect(ends).toHaveLength(2);
+    expect(ends[0][2]).toBeCloseTo(1, 12);
+    expect(ends[1][2]).toBeCloseTo(-1, 12);
+  });
+
+  it("has a colour of its own on the map for each of the 120 copies in the Poincaré space", () => {
+    const { quotient } = inSpace({ space: "poincare" }).sim.cell;
+    const keys = copies(quotient, Infinity).map(
+      ({ g }) =>
+        locate(quotient, column(multiply(g, quotient.space.translation(0.01, 0, 0)), 3)).key,
+    );
+    expect(new Set(keys).size).toBe(120);
+  });
+
+  it("takes you back in from the corner of a cell ten times its size", () => {
+    const quotient = buildQuotient("three-torus", { size: 2, p: 5 });
+    const { frame } = wrap(quotient, quotient.space.translation(9.9, 9.9, -9.9));
+    expect(outside(quotient, column(frame, 3))).toBeLessThan(1e-9);
   });
 });

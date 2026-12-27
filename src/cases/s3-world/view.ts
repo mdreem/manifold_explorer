@@ -21,6 +21,7 @@ import { MaterialsLoader } from "../../scenery/materials";
 import { rockShadow, shadowOf } from "../../scenery/plant";
 import { SceneryLoader } from "../../scenery/scenery";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "../../scenery/simple";
+import type { S3Isometry } from "../../math/s3";
 import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
 import type { View } from "../../shell/split-world";
 import { boostOf } from "../observer-boost";
@@ -152,7 +153,8 @@ export class WorldView implements View<WorldSim> {
     drawWorldDiagram(d, {
       body: walk.body,
       camera: this.cameraOf(sim, this.avatarOf(sim), people),
-      player: walk.pose,
+      // In flight: the place on the wall below you, and your heading along it.
+      player: walk.flying ? land.ground.settle(walk.flying as S3Isometry) : walk.pose,
       agents,
       agentPositions: agents.map((a) => column(land.ground.bodyFrame(a.pose), 3)),
       rho: land.rho,

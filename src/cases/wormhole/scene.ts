@@ -56,6 +56,15 @@ export function cameraFrame(k: WormholeKnobs, ship: Ship): Float64Array[] {
   return boostFrame(rest, boostDirection(k, ship), k.beta);
 }
 
+/** The direction in the frame at rest of what the camera sees in direction v (picture), as in view.wgsl. */
+export function seenAtRest(k: WormholeKnobs, ship: Ship, v: Vec3): Vec3 {
+  const [e0, ...axes] = cameraFrame(k, ship);
+  const parts = ship.axes.map((a) => dot3(a, v));
+  return norm3(
+    [0, 1, 2].map((c) => axes.reduce((sum, e, i) => sum + parts[i] * e[c], -e0[c])) as Vec3,
+  );
+}
+
 /** Rays in the table. */
 export const raysOf = (k: WormholeKnobs): number => Math.round(k.table);
 

@@ -31,7 +31,6 @@ import {
   parseAxes,
 } from "../../shell/motion";
 import type { Simulation } from "../../shell/split-world";
-import { substeps } from "../../shell/substeps";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { lightSpeedReadout } from "../speed-readout";
 import { BH_KNOBS, type BhKnobs } from "./knobs";
@@ -39,6 +38,8 @@ import { flowBrightness, flowOn, spinOf } from "./parts";
 
 /** Longest ship integration step, in seconds of real time. */
 const SIM_STEP = 1 / 120;
+/** In one such step the ship moves about this share of its distance from the centre at most. */
+const SHORT = 0.03;
 /** The start: this far out (M), and this far from the axis of the spin. */
 const START = { r: 30, theta: (82 * Math.PI) / 180 } as const;
 /** Proper acceleration (M⁻¹) per unit of the speed knob. */
@@ -139,10 +140,11 @@ export class BhSim implements Simulation<BhKnobs> {
     // Inside a star, at the inner horizon or (hovering) at the horizon, a pose cannot be flown
     // from; free fall may start inside the horizon.
     const a = spinOf(this.k);
-    const r = field(a, xs[1], xs[2], xs[3]).r;
+    const place: Vec3 = [xs[1], xs[2], xs[3]];
     const letGo = xs[17] === 1;
-    const hovering = this.k.body !== "star" && !letGo;
-    if (!(r > Math.max(this.lowest(), hovering ? horizon(a) * 1.05 : 0))) return false;
+    const hovering = this.k.motion !== "fall" && !letGo;
+    if (!(field(a, ...place).r > this.lowest())) return false;
+    if (hovering && this.k.body !== "star" && !this.canHover(place)) return false;
     // Links are rounded, and older ones may carry a drifted 4-velocity.
     this._state = unitMomentum(a, Float64Array.from(xs.slice(0, 8)));
     this.axes = axes;
@@ -329,12 +331,17 @@ export class BhSim implements Simulation<BhKnobs> {
     const a = spinOf(this.k);
     const [right, up, forward] = input.move;
     const thrust = THRUST * this.k.speed * (input.boost ? FLY_BOOST : 1);
-    const wasInside = this.whereabouts().inside;
-    // Inside the horizon the fall to the centre takes at most π M of proper time: slow the
-    // clock so there is time to look around.
-    const pace = wasInside ? Math.min(this.k.timeScale, SLOW) : this.k.timeScale;
-    substeps(dt, SIM_STEP, (h) => {
+    let { inside } = this.whereabouts();
+    let left = dt;
+    while (left > 0) {
+      const { r } = this.whereabouts();
+      // Inside the horizon the fall to the centre takes at most π M of proper time: slow the
+      // clock so there is time to look around.
+      const pace = inside ? Math.min(this.k.timeScale, SLOW) : this.k.timeScale;
       const e = this.frame();
+      const short = (SHORT * r) / Math.max(e[0][0], 1) / pace;
+      const h = Math.min(left, SIM_STEP, Math.max(short, SIM_STEP / 500));
+      left -= h;
       const acceleration = [0, 1, 2, 3].map(
         (i) => thrust * (right * e[1][i] + up * e[2][i] - forward * e[3][i]),
       );
@@ -344,32 +351,36 @@ export class BhSim implements Simulation<BhKnobs> {
       });
       this._time += next[0] - this._state[0];
       this._state = unitMomentum(a, next);
-    });
-    if (this.k.body === "star") this.landing();
-    else this.crossing(wasInside);
+      if (this.k.body === "star" ? this.landed() : this.ended(inside)) return;
+      ({ inside } = this.whereabouts());
+    }
   }
 
-  private landing(): void {
-    if (this.whereabouts().r >= this.k.starRadius * 1.02) return;
+  /** Whether the fall ended on the star. */
+  private landed(): boolean {
+    if (this.whereabouts().r >= this.k.starRadius * 1.02) return false;
     this.news.push("You hit the star's surface. Back to the start.");
     this.reset();
+    return true;
   }
 
-  private crossing(wasInside: boolean): void {
+  /** Whether the fall ended inside the hole. Tells when the ship crosses the horizon. */
+  private ended(wasInside: boolean): boolean {
     const { r, inside } = this.whereabouts();
     if (!wasInside && inside) {
       this.reached.push("horizon");
       this.news.push(
         "You crossed the horizon. Nothing gets back out, but light from outside still falls in after you: look around. Your clock now runs slower so the last moments last.",
       );
-    } else if (!(r > this.innerLimit()) || !this._state.every(Number.isFinite)) {
-      this.news.push(
-        spinOf(this.k) > 0.01
-          ? "You reached the inner horizon, where the classical picture stops being predictable. Back to the start."
-          : "You reached the singularity at r = 0. Back to the start.",
-      );
-      this.reset();
     }
+    if (r > this.innerLimit() && this._state.every(Number.isFinite)) return false;
+    this.news.push(
+      spinOf(this.k) > 0.01
+        ? "You reached the inner horizon, where the classical picture stops being predictable. Back to the start."
+        : "You reached the singularity at r = 0. Back to the start.",
+    );
+    this.reset();
+    return true;
   }
 
   /**

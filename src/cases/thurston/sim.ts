@@ -27,6 +27,8 @@ const SIM_STEP = 1 / 60;
 const PACE = 0.6;
 /** The challenge in Sol asks for so many cells. */
 const SOL_CELLS = 3;
+/** Links may place the ship at most so many boxes up or down. */
+const FAR_UP = 8;
 
 const latticeOf = ({ geom, cell }: ThurstonKnobs): Lattice =>
   geom === "nil" ? nilLattice(cell) : solLattice(cell);
@@ -144,6 +146,8 @@ export class ThurstonSim implements Simulation<ThurstonKnobs> {
     const xs = decodeNumbers(pose, 12);
     const axes = xs && parseAxes(xs.slice(6, 9), xs.slice(9, 12));
     if (!axes) return false;
+    // Far up in Sol lengths grow like e^z. No ship of ours gets there, as it stays in the box.
+    if (Math.abs(xs[2]) > FAR_UP * this.lattice.height) return false;
     this._position = wrap(this.lattice, [xs[0], xs[1], xs[2]]).p;
     this._axes = axes;
     return true;

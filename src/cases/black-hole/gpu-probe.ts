@@ -3,7 +3,7 @@ import { blackbodyTable } from "../../bh/blackbody";
 import { synchrotronTable } from "../../bh/flow";
 import { jetTable } from "../../bh/jet";
 import { knotTable } from "../../bh/knots";
-import { type State, field, horizon, lower, metric } from "../../bh/kerr";
+import { type State, field, lower, metric } from "../../bh/kerr";
 import { kerrShader } from "../../bh/shaders";
 import { IDLE_INPUT } from "../../shell/case-host";
 import { defaultsOf } from "../../shell/knobs";
@@ -67,7 +67,7 @@ export function simAt(r: number, angle: number, some: Partial<BhKnobs>): BhSim {
       ? [1 / Math.sqrt(1 - f), 0, 0, 0]
       : [w, (-f * l[0]) / w, (-f * l[1]) / w, (-f * l[2]) / w];
   const p = lower(metric(k.spin, x, 0, z), u);
-  const pose = [0, x, 0, z, ...p, 0, 1, 0, -c, 0, s, s, 0, c, r < horizon(k.spin) ? 1 : 0];
+  const pose = [0, x, 0, z, ...p, 0, 1, 0, -c, 0, s, s, 0, c, f < 0.92 ? 0 : 1];
   if (!sim.setPose(pose.map((v) => v.toPrecision(12)).join("_"))) throw new Error("bad pose");
   return sim;
 }

@@ -137,7 +137,7 @@ function inverse(
 }
 
 /** Carries a point into the domain by the face pairings; returns which copy it was in. */
-function locate(q: Quotient, pt: Vec4): { key: number; walls: number } {
+export function locate(q: Quotient, pt: Vec4): { key: number; walls: number } {
   let x = pt;
   let walls = 0;
   // The copy is identified by where it sends a fixed test point.
@@ -158,9 +158,9 @@ function locate(q: Quotient, pt: Vec4): { key: number; walls: number } {
     probe = transformVec(q.faces[worst].pairing, probe);
     walls++;
   }
-  const key = Math.abs(
-    Math.round(probe[0] * 97 + probe[1] * 389 + probe[2] * 1553 + probe[3] * 61),
-  );
+  // A hash (FNV-1a) of where that is.
+  const key =
+    probe.reduce((hash, x) => Math.imul(hash ^ Math.round(x * 1e4), 16777619), 0x811c9dc5) >>> 0;
   return { key, walls };
 }
 

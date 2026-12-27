@@ -64,7 +64,7 @@ fn trace_schwarzschild(x0: vec3f, p: vec4f) -> Seen {
       // Inside the photon sphere and heading in: never gets back out.
       return lit(vec3f(0.0));
     }
-    let h = min(BINET_H, BINET_U * s.x / max(abs(s.y), 1e-6));
+    let h = finer() * min(BINET_H, BINET_U * s.x / max(abs(s.y), 1e-6));
     let k1 = binet(s);
     let k2 = binet(s + 0.5 * h * k1);
     let k3 = binet(s + 0.5 * h * k2);

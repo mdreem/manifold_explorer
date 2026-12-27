@@ -1,6 +1,6 @@
 import { blackbodyRgb, powerLawRgb } from "../../bh/blackbody";
 import { JET_ALPHA, JET_REACH, JET_ROWS, jetGrid } from "../../bh/jet";
-import { flowGrid, flowRows } from "../../bh/flow";
+import { FLOW_END, flowGrid, flowRows } from "../../bh/flow";
 import { horizon, isco, lower, metric } from "../../bh/kerr";
 import { KNOT_COUNT, KNOT_WIDTH } from "../../bh/knots";
 import { discHeat, iscoConstants } from "../../bh/plunge";
@@ -22,8 +22,8 @@ const JET_WIDTH = 0.05;
 const ALONG_FIELD = 0.01;
 
 /**
- * What the light across the field has to be multiplied by so that electrons which keep to the
- * field's direction give off as much as evenly spread ones: 1 / mean of [1 + (η − 1) μ²]^(−½−α).
+ * What the light across the field has to be multiplied by so that there are as many electrons when they
+ * keep to the field's direction as when they are evenly spread (they then give off less in all): 1 / mean of [1 + (η − 1) μ²]^(−½−α).
  */
 function anisotropyScale(eta: number): number {
   const n = 2000;
@@ -36,6 +36,9 @@ function anisotropyScale(eta: number): number {
 function luminance(c: readonly number[]): number {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
+
+/** Where the jets' light has faded for good, against how far out they shine. */
+const JET_FADED = 3.4;
 
 /** How far in the falling gas is drawn (M): between the two horizons of any hole. */
 const PLUNGE_END = 1;
@@ -118,8 +121,14 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
   d.set([rin, rout, thinDiscOn(k) ? (k.discLimb ? 2 : 1) : 0, DISC_SAMPLES], 24);
   d.set([horizon(a), k.body === "star" ? k.starRadius : 0, STARLIGHT, k.exposure], 28);
   // Rays heading out past the escape radius keep their direction to well under a pixel, and the
-  // disc is behind them.
-  const escape = Math.max(60, 1.5 * Math.hypot(x, y, z), thinDiscOn(k) ? 1.02 * rout : 0);
+  // disc and all that glows are behind them.
+  const reach = jetsOn(k) ? Number(k.jetReach) : JET_REACH;
+  const gas = [
+    thinDiscOn(k) ? 1.02 * rout : 0,
+    flowOn(k) ? FLOW_END : 0,
+    jetsOn(k) ? JET_FADED * reach : 0,
+  ];
+  const escape = Math.max(60, 1.5 * Math.hypot(x, y, z), ...gas);
   d.set([k.steps, k.stepScale, escape, k.sky === "grid" ? 1 : 0], 32);
   const discGain = k.discGain / luminance(blackbodyRgb(k.discT));
   d.set([k.shift ? 1 : 0, discGain, 0.8 / luminance(blackbodyRgb(STARLIGHT)), 1], 36);
@@ -136,7 +145,6 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
     d.set([sim.time % STREAK_REPEAT, change, clumpsAround(k), lowered(change)], 72);
   }
   // Glowing gas is followed out to where it has faded.
-  const reach = jetsOn(k) ? Number(k.jetReach) : JET_REACH;
   d[58] = 2.25 / reach;
   if (!jetsOn(k)) return;
   const eta = k.jetElectrons === "along" ? ALONG_FIELD : 1;

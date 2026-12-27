@@ -77,8 +77,12 @@ export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
     ctx,
     s.falling ? "Orbital plane (Kerr–Schild x, y, z)" : "Plane of you, your view and the hole",
   );
-  const rShip = Math.hypot(...pos);
-  const extent = Math.max(1.25 * rShip, s.disc ? 1.1 * s.discOut : 0, 12);
+  const far = Math.hypot(...pos);
+  // Distances are Boyer–Lindquist r, as in the rest of the app. In these coordinates a circle of radius r
+  // round the equator is √(r² + a²) wide.
+  const wide = (r: number): number => Math.hypot(r, a);
+  const rShip = field(a, ...pos).r;
+  const extent = Math.max(1.25 * far, s.disc ? 1.1 * s.discOut : 0, 12);
   const cx = width / 2,
     cy = height / 2 + 4;
   const scale = (Math.min(width, height) / 2 - 14) / extent;
@@ -119,7 +123,7 @@ export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
     ctx.fillStyle = glow;
     if (Math.hypot(...upright) < 0.05) {
       ctx.beginPath();
-      ctx.arc(cx, cy, FLOW_DRAWN * scale, 0, 2 * Math.PI);
+      ctx.arc(cx, cy, wide(FLOW_DRAWN) * scale, 0, 2 * Math.PI);
       ctx.fill();
     } else {
       const line = unit([-upright[1], upright[0], 0]);
@@ -130,7 +134,7 @@ export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
         for (let i = -40; i <= 40; i++) {
           const r = horizon(a) + ((FLOW_DRAWN - horizon(a)) * Math.abs(i)) / 40;
           const angle = Math.sign(i) * Math.min(flowHeight(r) / Math.hypot(...upright), 1.5);
-          const [along, off] = [side * r * Math.cos(angle), r * Math.sin(angle)];
+          const [along, off] = [side * wide(r) * Math.cos(angle), r * Math.sin(angle)];
           ctx.lineTo(...toScreen(level.map((c, n) => along * c + off * up[n]) as Vec3));
         }
         ctx.fill();
@@ -151,14 +155,14 @@ export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
       for (const r of [s.discIn, s.discOut]) {
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(cx, cy, r * scale, 0, 2 * Math.PI);
+        ctx.arc(cx, cy, wide(r) * scale, 0, 2 * Math.PI);
         ctx.stroke();
       }
     } else {
       const line = unit([n[1], -n[0], 0]); // in both planes
       for (const sgn of [1, -1]) {
-        const [x0, y0] = toScreen(line.map((c) => sgn * c * s.discIn) as Vec3);
-        const [x1, y1] = toScreen(line.map((c) => sgn * c * s.discOut) as Vec3);
+        const [x0, y0] = toScreen(line.map((c) => sgn * c * wide(s.discIn)) as Vec3);
+        const [x1, y1] = toScreen(line.map((c) => sgn * c * wide(s.discOut)) as Vec3);
         ctx.beginPath();
         ctx.moveTo(x0, y0);
         ctx.lineTo(x1, y1);
@@ -194,16 +198,8 @@ export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
     }
     ctx.stroke();
   }
-  const circle = (r: number, style: string, dash: number[]) => {
-    ctx.setLineDash(dash);
-    ctx.strokeStyle = style;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * scale, 0, 2 * Math.PI);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  };
-  circle(photonOrbit(a), "#e0e0e0", [2, 3]);
-  circle(isco(a), "#7fc47f", [5, 4]);
+  surface(() => photonOrbit(a), "#e0e0e0", undefined, [2, 3]);
+  surface(() => isco(a), "#7fc47f", undefined, [5, 4]);
 
   // Trail and predicted free fall.
   ctx.strokeStyle = "rgba(120,170,255,0.8)";

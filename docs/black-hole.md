@@ -31,7 +31,12 @@ symmetry saves work:
 
 All take RK4 steps. Their sizes were tuned with a benchmark against the same shader with tiny steps
 (`bench/README.md`). Inside the horizon the constants of motion decide first which rays can have got
-in at all, because one long step at the horizon used to throw some of them onto the sky.
+in at all, because one long step at the horizon used to throw some of them onto the sky. The knob "Step size"
+scales the steps of all three.
+
+Close to a fast hole, and inside the horizon, light can have _negative energy_ as counted from far away: a rocket
+would have to do more work than the light carries to bring it out. No such light comes from the sky. But gas down
+there can send it to you, so those rays are followed as far as the gas reaches.
 
 ### The disc
 
@@ -186,7 +191,7 @@ nothing. The physics is in `src/bh/jet.ts` and follows [Gelles et al. 2025](sour
   fainter but never bluer or redder, unlike the disc. How much is g^2.7. No light goes out along the
   field, so there is a dark spot where you look straight along it.
 - **Electrons.** Those that fly mostly along the field light up the jet's edges more. The galaxy M87 has
-  such bright edges.
+  such bright edges. The number of electrons stays the same when you switch, so in all they give off less.
 
 A jet is transparent, so a ray collects its light on the way and still ends on something else. The
 plasma depends on one number only, the distance along the wall, so the CPU puts it into a table. The

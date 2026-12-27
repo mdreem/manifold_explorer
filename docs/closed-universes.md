@@ -33,6 +33,9 @@ side of anything.
 - **Hyperbolic spaces fill up fast.** The number of copies grows roughly like e^(2d), so the
   view distance is a knob. Matrices are multiplied in 64 bits on the CPU, since their entries grow
   like cosh d.
+- **You in the corner.** In H³ the search goes only as far as the rods need. To the sides it is wider, because a copy
+  of you can be right ahead while the middle of its cell is far outside the picture. This costs about 3 ms per frame on
+  the CPU.
 - **Coming back in.** When the camera leaves the cell, the pairing of that face carries it back.
   Where −1 is in the group, the antipodal pass is left out, because its images are copies anyway.
 

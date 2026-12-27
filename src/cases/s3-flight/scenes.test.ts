@@ -2,6 +2,7 @@ import { FLOATS_PER_INSTANCE } from "../../render/curved/instances";
 import { describe, expect, it } from "vitest";
 import { identity, orthogonalityError } from "../../math/mat4";
 import { FLOATS_PER_VERTEX } from "../../render/curved/mesh-data";
+import { type Vec4, cross3, dot } from "../../math/vec4";
 import { sceneToObj } from "./export";
 import { SCENES, type SceneId, buildScene } from "./scenes";
 
@@ -62,5 +63,31 @@ describe("export to gr_raytracer", () => {
     expect(mean[0]).toBeCloseTo(0, 2);
     expect(mean[1]).toBeCloseTo(0, 2);
     expect(mean[2]).toBeCloseTo(Math.tan(0.25), 2);
+  });
+});
+
+describe("the scenes' parts", () => {
+  it("are turned but never mirrored", () => {
+    for (const id of Object.values(SCENES) as SceneId[])
+      for (const { instances } of buildScene(id, params).objects)
+        for (let i = 0; i < instances.length; i += FLOATS_PER_INSTANCE) {
+          const [a, b, c, p] = [0, 4, 8, 12].map((n) =>
+            Float64Array.from(instances.subarray(i + n, i + n + 4)),
+          ) as unknown as [Vec4, Vec4, Vec4, Vec4];
+          expect(dot(cross3(b, c, p), a)).toBeCloseTo(-1, 5);
+        }
+  });
+
+  it("make a link of separate knots when p and q share a divisor", () => {
+    const knots = (knotP: number, knotQ: number) =>
+      buildScene("clifford", { ...params, knotP, knotQ }).lines!.slice(0, -2);
+    expect(knots(2, 3)).toHaveLength(1);
+    const three = knots(6, 3);
+    expect(three).toHaveLength(3);
+    // No point of one lies on another.
+    const apart = three[0].points.map((a) =>
+      Math.min(...three[1].points.map((b) => Math.acos(Math.min(1, dot(a, b))))),
+    );
+    expect(Math.min(...apart)).toBeGreaterThan(0.1);
   });
 });
