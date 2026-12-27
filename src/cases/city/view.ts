@@ -80,7 +80,7 @@ export class CityView implements View<CitySim> {
       renderer,
       materials,
       pictures,
-      scenery: new SceneryLoader(gpu, renderer, materials),
+      scenery: new SceneryLoader(gpu, renderer, materials, { kinds: ["tree"] }),
       city: new CityDrawer(gpu, renderer, pictures),
       people: new PeopleLoader(gpu, renderer),
       sky: new SkyDrawer(gpu, renderer),

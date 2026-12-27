@@ -7,7 +7,7 @@ import { type Mat4, column, multiply } from "../../math/mat4";
 import type { Vec4 } from "../../math/vec4";
 import { rock } from "../../render/curved/mesh-data";
 import { houseRoof, houseWalls, treeCrown, treeTrunk } from "../../scenery/simple";
-import { plantHouses, plantTrees, rockShadow, shadowOf } from "../../scenery/plant";
+import { layStones, plantHouses, plantTrees, shadowOf } from "../../scenery/plant";
 import type { Planted } from "../../scenery/look";
 import type { Prop } from "./world";
 
@@ -23,7 +23,7 @@ export interface Sites {
 
 /**
  * Trees, houses and rocks for one fundamental domain of a ground of `areaM2` square metres,
- * placed by the surface, keeping a clearing around the start point. The trees and houses come
+ * placed by the surface, keeping a clearing around the start point. All of them come
  * twice: as `planted`, and as simple props for where the realistic ones are not drawn. They stand
  * on the bumps of the terrain, which leaves the ground around the houses level.
  */
@@ -99,17 +99,16 @@ export function scatterProps(
       material: MATERIAL_LIT,
     },
     {
+      simple: true,
       mesh: rock(0.5 / R, seeded(3), space),
       models: rocks.map((m) => multiply(m, sink)),
       colours: same(rocks.length, [0.55, 0.53, 0.5]),
       material: MATERIAL_LIT,
     },
   ];
-  const planted = [...housed, ...wooded];
-  return {
-    props,
-    planted: planted.map((p) => ({ ...p, frame: stand(p.frame) })),
-    terrain,
-    shadows: [...planted.map(shadowOf), ...rocks.map(rockShadow)],
-  };
+  const planted = [
+    ...[...housed, ...wooded].map((p) => ({ ...p, frame: stand(p.frame) })),
+    ...layStones(rocks, seeded(23)),
+  ];
+  return { props, planted, terrain, shadows: planted.map(shadowOf) };
 }

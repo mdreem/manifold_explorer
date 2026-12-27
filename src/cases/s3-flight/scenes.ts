@@ -30,12 +30,23 @@ import {
 import { polytopes } from "./polytopes";
 
 export interface SceneObject {
+  /** Stands in for the scene's boulders: not drawn where those are. */
+  readonly simple?: boolean;
   readonly mesh: MeshData;
   readonly instances: Float32Array;
 }
 
+export interface Boulder {
+  readonly frame: Mat4;
+  readonly tint: readonly [number, number, number];
+  /** Radius (rad). */
+  readonly size: number;
+}
+
 export interface Scene {
   readonly objects: SceneObject[];
+  /** Rocks that drift in the scene. They are among the objects too, in a simpler shape. */
+  readonly boulders?: readonly Boulder[];
   /** Where the ship starts: a frame (right, up, back, position). */
   readonly start: S3.S3Isometry;
   /** For the diagram: curves (sampled on S³) and loose points that outline the scene. */
@@ -273,25 +284,30 @@ function dustScene(p: SceneParams, lamp: boolean): Scene {
   const variants = 4;
   const writers = Array.from({ length: variants }, () => new InstanceWriter());
   const points: Vec4[] = [];
+  const boulders: Boulder[] = [];
   for (let i = 0; i < p.dustCount; i++) {
     const shade = 0.45 + 0.35 * rnd();
-    const tint = lamp ? [shade, shade, shade] : hsv(0.07 + 0.06 * rnd(), 0.35, shade + 0.2);
+    const tint: Boulder["tint"] = lamp
+      ? [shade, shade, shade]
+      : hsv(0.07 + 0.06 * rnd(), 0.35, shade + 0.2);
     const f = randomFrame(rnd);
     writers[i % variants].push(f, tint, MATERIAL_LIT);
+    boulders.push({ frame: f, tint, size: p.dustSize });
     if (points.length < 600) points.push(vec4(f[12], f[13], f[14], f[15]));
   }
   const objects: SceneObject[] = writers.map((w, k) => ({
+    simple: true,
     mesh: rock(p.dustSize, seeded(100 + k)),
     instances: w.build(),
   }));
   const start = S3.lookAt(S3.ORIGIN, S3.point(vec4(0, 0, -1, 1)), vec4(0, 1, 0, 0));
-  if (!lamp) return { objects, start, points };
+  if (!lamp) return { objects, boulders, start, points };
   // The lamp sits at the antipode of the start point: every direction leads to it.
   const lampPos = vec4(0, 0, 0, -1);
   const bulb = new InstanceWriter();
   bulb.push(frameAt(lampPos), [1, 0.85, 0.55], MATERIAL_EMISSIVE);
   objects.push({ mesh: sphere(p.dustSize * 3, 12, 16), instances: bulb.build() });
-  return { objects, start, lamp: lampPos, points };
+  return { objects, boulders, start, lamp: lampPos, points };
 }
 
 export function buildScene(id: SceneId, params: SceneParams): Scene {

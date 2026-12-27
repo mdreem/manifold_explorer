@@ -15,7 +15,7 @@ import * as S3 from "../../math/s3";
 import { SPHERICAL } from "../../math/space";
 import { type Rgb, hsv } from "../../render/colour";
 import type { Planted } from "../../scenery/look";
-import { type Plot, plantHouses, plantTrees } from "../../scenery/plant";
+import { type Plot, layStones, plantHouses, plantTrees } from "../../scenery/plant";
 
 /** Default trees per 1000 m² of wall (one per 25 m²). */
 export const TREE_DENSITY = 40;
@@ -81,7 +81,7 @@ export interface Land extends LandShape {
   readonly ground: SphereWall;
   readonly terrain?: Terrain;
   readonly housed: readonly (Planted & { readonly walls: Rgb; readonly roof: Rgb })[];
-  readonly rocks: readonly Mat4[];
+  readonly stones: readonly Planted[];
 }
 
 export function landOf(shape: LandShape): Land {
@@ -109,7 +109,13 @@ export function landOf(shape: LandShape): Land {
     const place = plot.place();
     rocks.push(terrain?.stand(place) ?? place);
   }
-  return { ...shape, ground: new SphereWall(rho, terrain), terrain, housed, rocks };
+  return {
+    ...shape,
+    ground: new SphereWall(rho, terrain),
+    terrain,
+    housed,
+    stones: layStones(rocks, seeded(23)),
+  };
 }
 
 export type Tree = Planted & { readonly crown: Rgb };

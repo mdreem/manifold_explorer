@@ -14,6 +14,7 @@ export const LAYERS = [
   "tiles",
   "slate",
   "stone",
+  "rock",
   "earth",
   "timber",
   "window",

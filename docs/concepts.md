@@ -77,6 +77,10 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 - **Backward error.** Instead of "how wrong is the answer?": "for which slightly different question is it right?"
   → tests of the _Wormhole_
 - **Space colonization, pipe model, shape grammar.** Three ways to grow trees and houses from rules.
+- **Smooth minimum.** "The nearest of these", with the switch from one to the next rounded off → _Stones_ in
+  [Scenery and people](scenery-and-people.md#stones).
+- **Box mapping.** A picture laid on each triangle from the axis it faces most. Triplanar mapping blends all
+  three instead.
 - **Triplanar mapping, height blending.** Pictures on a ground that has no flat map, and mixing them so that
   grass sticks out of earth.
 
