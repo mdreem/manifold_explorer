@@ -3,7 +3,7 @@ import { transformVec } from "../../math/mat4";
 import { spaceOfCurvature } from "../../math/space";
 import { vec4 } from "../../math/vec4";
 import { CELLS, SPACING, layOutGrid } from "./grid";
-import { curvatureOf } from "./pose";
+import { curvatureOf } from "./dial";
 
 const ORIGIN = vec4(0, 0, 0, 1);
 const FULL = (2 * CELLS + 1) ** 3;

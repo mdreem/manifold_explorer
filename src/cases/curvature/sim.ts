@@ -1,5 +1,12 @@
 import { type Mat4, identity } from "../../math/mat4";
-import { FLAT, type ScaledSpace, parseFrame, spaceOfCurvature } from "../../math/space";
+import {
+  type CanonicalPose,
+  frameFromPose,
+  parsePose,
+  poseFromFrame,
+  poseNumbers,
+} from "../../math/canonical-pose";
+import { type ScaledSpace, spaceOfCurvature } from "../../math/space";
 import type { SpeedReadout } from "../../shell/case";
 import { type ControlSet, FLY } from "../../shell/controls";
 import { applyLook, flyStep } from "../../shell/flight-step";
@@ -11,7 +18,7 @@ import { substeps } from "../../shell/substeps";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { travelReadout } from "../speed-readout";
 import { CURVATURE_KNOBS, type CurvatureKnobs } from "./knobs";
-import { type CanonicalPose, curvatureOf, frameFromPose, poseFromFrame } from "./pose";
+import { curvatureOf } from "./dial";
 
 /** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
 const SIM_STEP = 1 / 120;
@@ -122,20 +129,14 @@ export class CurvatureSim implements Simulation<CurvatureKnobs> {
   readonly poseVersion = 1;
 
   getPose(): string {
-    const { pos, rot: r } = this.pose;
-    return encodeNumbers([...pos, r[0], r[1], r[2], r[4], r[5], r[6], r[8], r[9], r[10]]);
+    return encodeNumbers(poseNumbers(this.pose));
   }
 
   setPose(pose: string): boolean {
     const xs = decodeNumbers(pose, 12);
-    if (!xs) return false;
-    const [x, y, z, ...m] = xs;
-    if (Math.hypot(x, y, z) > LEASH * 1.01) return false;
-    const given = identity();
-    for (let i = 0; i < 3; i++) given.set(m.slice(3 * i, 3 * i + 3), 4 * i);
-    const rot = parseFrame(FLAT, given);
-    if (!rot) return false;
-    this.pose = { pos: [x, y, z], rot };
+    const given = xs && parsePose(xs);
+    if (!given || Math.hypot(...given.pos) > LEASH * 1.01) return false;
+    this.pose = given;
     this.velocity = [0, 0, 0];
     return true;
   }

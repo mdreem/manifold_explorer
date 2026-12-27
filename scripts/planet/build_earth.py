@@ -6,7 +6,7 @@ Usage: npm pack three-globe@2.45.7, unpack it, then
 Every map covers the globe, longitude −180° to 180° from left to right and north at the top:
   ground.webp  colour of land and sea by day
   clouds.webp  how much cloud covers the ground
-  layers.webp  three grey pictures in a column, in the order of LAYERS in src/wormhole/planet.ts:
+  layers.webp  three grey pictures in a column, in the order of LAYERS in src/render/planet-maps.ts:
                height of the land, water, and lights at night
 """
 
@@ -21,6 +21,8 @@ LAYER = (2048, 1024)
 
 
 def main() -> None:
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
     source = Path(sys.argv[1]) / "example"
     OUT.mkdir(parents=True, exist_ok=True)
 

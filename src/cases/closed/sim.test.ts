@@ -40,7 +40,9 @@ describe("flying in a closed universe", () => {
       expect(distortion(sim)).toBeLessThan(1e-9);
       const walls = parseInt(sim.status());
       expect(walls).toBeGreaterThan(0);
-      expect(seen).toEqual(walls >= 5 ? ["wall", "five"] : ["wall"]);
+      // Every wall, because a tour may wait for one again.
+      expect(seen.filter((id) => id === "wall")).toHaveLength(walls);
+      expect(seen.includes("five")).toBe(walls >= 5);
       expect(sim.events()).toHaveLength(1);
     });
 

@@ -2,7 +2,16 @@ import type { KnobValue, KnobValues, Tour } from "./case";
 import type { InputFrame } from "./input";
 import { TourRun } from "./tour-run";
 
+/** The state of the world when a step began. */
+export interface TourPlace {
+  readonly values: KnobValues;
+  readonly pose?: string;
+}
+
 export interface TourHooks {
+  /** Where the world is now, and back to such a place. */
+  place(): TourPlace;
+  goTo(place: TourPlace): void;
   /** Set knob values (once, or every frame of a glide). */
   setKnobs(values: KnobValues): void;
   /** The world's current value of a knob. */
@@ -32,11 +41,18 @@ function button(text: string, onClick: () => void, primary = false): HTMLButtonE
 export class TourPlayer {
   private run?: TourRun;
   private bar?: HTMLElement;
+  /** The world at the start of each step so far: a caption is only true from there. */
+  private places: TourPlace[] = [];
 
   constructor(
     private readonly box: HTMLElement,
     private readonly hooks: TourHooks,
-  ) {}
+  ) {
+    // Lets the touch buttons sit above the tour box, however its text wraps.
+    new ResizeObserver(() =>
+      document.body.style.setProperty("--tour-h", `${box.offsetHeight}px`),
+    ).observe(box);
+  }
 
   get active(): boolean {
     return this.run !== undefined;
@@ -46,6 +62,7 @@ export class TourPlayer {
     // The tour's buttons need the mouse.
     if (document.pointerLockElement) document.exitPointerLock();
     this.run = new TourRun(tour, (k) => this.hooks.current(k));
+    this.places = [];
     this.enter(0);
   }
 
@@ -63,15 +80,26 @@ export class TourPlayer {
 
   private enter(i: number): void {
     const run = this.run!;
+    this.places[i] = this.hooks.place();
     const now = run.enter(i);
     if (Object.keys(now).length) this.hooks.setKnobs(now);
     this.render(run);
+  }
+
+  private back(i: number): void {
+    const place = this.places[i];
+    // Not the ends of the glides of the step that is left: they belong to what came later.
+    this.run?.dropGlides();
+    if (place) this.hooks.goTo(place);
+    this.enter(i);
   }
 
   private render(run: TourRun): void {
     const { tour, step: i } = run;
     const s = run.stepDef;
     const box = this.box;
+    // Somebody who works the buttons from the keyboard stays on them.
+    const keyboard = box.querySelector(":focus-visible") !== null;
     box.replaceChildren();
     box.setAttribute("aria-live", "polite");
     const head = document.createElement("div");
@@ -85,7 +113,7 @@ export class TourPlayer {
     text.textContent = s.caption;
     const buttons = document.createElement("div");
     buttons.className = "tour-buttons";
-    if (i > 0) buttons.append(button("‹ Back", () => this.enter(i - 1)));
+    if (i > 0) buttons.append(button("‹ Back", () => this.back(i - 1)));
     box.append(head, track, text);
     if (run.isLast) {
       const end = this.hooks.endCard(tour);
@@ -114,8 +142,7 @@ export class TourPlayer {
     }
     box.append(buttons);
     box.hidden = false;
-    // Lets the touch buttons sit above the tour box.
-    document.body.style.setProperty("--tour-h", `${box.offsetHeight}px`);
+    if (keyboard) buttons.querySelector<HTMLElement>(".primary")?.focus();
   }
 
   /** Advances the clock and returns the autopilot's input for this frame. */

@@ -16,6 +16,7 @@ async function main(): Promise<void> {
     const gpu = await GpuSurface.create(canvas);
     gpu.device.lost.then((info) => {
       if (info.reason !== "destroyed") {
+        app.stop();
         showError(
           "The graphics card stopped responding",
           `The browser reported: ${info.message || "device lost"}. This can happen after a driver ` +
@@ -24,7 +25,7 @@ async function main(): Promise<void> {
         );
       }
     });
-    await new App(gpu, cases, views, tours, {
+    const app = new App(gpu, cases, views, tours, {
       canvas,
       panel: byId("panel"),
       fps: byId("fps"),
@@ -40,7 +41,8 @@ async function main(): Promise<void> {
       tour: byId("tour"),
       commands: byId("commands"),
       panes: byId("panes"),
-    }).start();
+    });
+    await app.start();
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (e instanceof NoWebGpuError) showError("WebGPU is not available", message, false, true);
@@ -53,6 +55,8 @@ function showError(title: string, message: string, reload: boolean, browsers = f
   const el = byId("error");
   el.replaceChildren();
   byId("loading").hidden = true;
+  // The view holds the mouse, and what is to be clicked now is here.
+  if (document.pointerLockElement) document.exitPointerLock();
   const box = document.createElement("div");
   box.className = "error-box";
   const h = document.createElement("h1");
@@ -69,6 +73,7 @@ function showError(title: string, message: string, reload: boolean, browsers = f
   if (browsers) box.append(browserNote());
   el.append(box);
   el.hidden = false;
+  box.querySelector("button")?.focus();
 }
 
 function browserNote(): HTMLElement {

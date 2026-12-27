@@ -1,4 +1,5 @@
 import { Input } from "./input";
+import { openModal } from "./modal";
 import { prefs } from "./prefs";
 import { capsFor, keyLabel } from "./bindings";
 import { type About, type ControlLine, type ControlSet, MODE_LABEL } from "./controls";
@@ -188,6 +189,9 @@ export class Hud {
     prefs.hideHelp.set(this.collapsed);
   }
 
+  /** Gives the page behind the open card back. */
+  private release?: () => void;
+
   /** Shows the intro card for a case the first time it is opened (or always, if `force`). */
   showAbout(
     caseId: string,
@@ -240,15 +244,16 @@ export class Hud {
     card.onclick = (e) => {
       if (e.target === card) this.closeAbout(caseId);
     };
-    card.onkeydown = (e) => {
-      if (e.key === "Escape") this.closeAbout(caseId);
-    };
+    this.release?.();
+    this.release = openModal(card, () => this.closeAbout(caseId));
     start.focus();
   }
 
   closeAbout(caseId?: string): void {
     if (caseId) prefs.seen(caseId).set(true);
     this.ui.about.hidden = true;
+    this.release?.();
+    this.release = undefined;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
@@ -289,8 +294,9 @@ export class Hud {
       return;
     }
     this.showing = item.text;
-    n.textContent = item.text;
+    // Shown first: a screen reader only reads changes in what is there.
     n.hidden = false;
+    n.textContent = item.text;
     // With more waiting, each gets a shorter turn.
     const secs = this.queue.length ? Math.min(item.seconds, 3) : item.seconds;
     this.noticeTimer = window.setTimeout(() => this.next(), secs * 1000);

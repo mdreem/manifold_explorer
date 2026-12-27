@@ -21,6 +21,19 @@ describe("splitRects", () => {
     ]);
   });
 
+  it("never makes a pane of negative size", () => {
+    for (const [w, h] of [
+      [1, 1],
+      [2, 1],
+      [1, 2],
+    ])
+      for (const [x, y, a, b] of splitRects(w, h, 2, 2)) {
+        expect(Math.min(x, y, a, b)).toBeGreaterThanOrEqual(0);
+        expect(x + a).toBeLessThanOrEqual(w);
+        expect(y + b).toBeLessThanOrEqual(h);
+      }
+  });
+
   it("returns the whole area for one pane", () => {
     expect(splitRects(640, 480, 1, 2)).toEqual([[0, 0, 640, 480]]);
   });

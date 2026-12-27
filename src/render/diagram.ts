@@ -22,7 +22,7 @@ export function discLayout(
   flatScale = 1,
 ): Layout {
   if (discs === 2) {
-    const r = Math.min(w / 4 - 8, h / 2 - 16);
+    const r = Math.max(1, Math.min(w / 4 - 8, h / 2 - 16));
     return {
       centres: [
         [x + w / 4, y + h / 2 + 6],
@@ -32,7 +32,7 @@ export function discLayout(
       scale: r,
     };
   }
-  const r = Math.min(w, h) / 2 - 14;
+  const r = Math.max(1, Math.min(w, h) / 2 - 14);
   return { centres: [[x + w / 2, y + h / 2 + 6]], radius: r, scale: flatScale };
 }
 

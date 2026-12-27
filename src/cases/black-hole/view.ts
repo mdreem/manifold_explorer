@@ -73,24 +73,11 @@ export class BhView implements View<BhSim> {
   async init({ gpu }: CaseContext): Promise<void> {
     const { device } = gpu;
     const module = device.createShaderModule({ label: "kerr", code: this.shader });
-    const buffer = (size: number, usage: number) =>
-      device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
-    const table = blackbodyTable();
-    const uniforms = buffer(this.data.byteLength, GPUBufferUsage.UNIFORM);
-    const colours = buffer(table.byteLength, GPUBufferUsage.STORAGE);
-    const disc = buffer(DISC_SAMPLES * 16, GPUBufferUsage.STORAGE);
-    const wall = buffer(JET_ROWS * 48, GPUBufferUsage.STORAGE);
-    const gas = buffer(FLOW_ROWS * 32, GPUBufferUsage.STORAGE);
-    const hues = buffer(HUES * 32, GPUBufferUsage.STORAGE);
-    const knots = buffer(KNOT_COUNT * 16, GPUBufferUsage.STORAGE);
-    device.queue.writeBuffer(colours, 0, table);
-    device.queue.writeBuffer(hues, 0, synchrotronTable());
-    device.queue.writeBuffer(knots, 0, knotTable());
     // Specialisations of one shader: a = 0 folds the Kerr field down to Schwarzschild's at compile
     // time, and only a picture with jets, a thick flow or streaks pays for them. All draw straight into the
     // single-sampled target: every pixel is one ray, so MSAA would only store the same colour four
     // times.
-    const program = async (features: readonly Feature[]): Promise<[string, Program]> => {
+    const compile = async (features: readonly Feature[]): Promise<[string, GPURenderPipeline]> => {
       const label = nameOf(features);
       const pipeline = await device.createRenderPipelineAsync({
         label,
@@ -104,6 +91,25 @@ export class BhView implements View<BhSim> {
         },
         primitive: { topology: "triangle-list" },
       });
+      return [label, pipeline];
+    };
+    const pipelines = await Promise.all(VARIANTS.map(compile));
+    // Only now: a pipeline that fails leaves nothing behind.
+    const buffer = (size: number, usage: number) =>
+      device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
+    const table = blackbodyTable();
+    const uniforms = buffer(this.data.byteLength, GPUBufferUsage.UNIFORM);
+    const colours = buffer(table.byteLength, GPUBufferUsage.STORAGE);
+    const disc = buffer(DISC_SAMPLES * 16, GPUBufferUsage.STORAGE);
+    const wall = buffer(JET_ROWS * 48, GPUBufferUsage.STORAGE);
+    const gas = buffer(FLOW_ROWS * 32, GPUBufferUsage.STORAGE);
+    const hues = buffer(HUES * 32, GPUBufferUsage.STORAGE);
+    const knots = buffer(KNOT_COUNT * 16, GPUBufferUsage.STORAGE);
+    device.queue.writeBuffer(colours, 0, table);
+    device.queue.writeBuffer(hues, 0, synchrotronTable());
+    device.queue.writeBuffer(knots, 0, knotTable());
+    const programs = new Map<string, Program>();
+    for (const [label, pipeline] of pipelines) {
       const bindings = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
         entries: [uniforms, colours, disc, wall, gas, hues, knots].map((b, binding) => ({
@@ -111,9 +117,8 @@ export class BhView implements View<BhSim> {
           resource: { buffer: b },
         })),
       });
-      return [label, { pipeline, bindings }];
-    };
-    const programs = new Map(await Promise.all(VARIANTS.map(program)));
+      programs.set(label, { pipeline, bindings });
+    }
     this.stage = {
       queue: device.queue,
       programs,

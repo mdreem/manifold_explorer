@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodePose } from "../shell/url-state";
+import { IDLE_INPUT } from "../shell/case-host";
+import { decodeKnobsWithPresets, decodePose } from "../shell/url-state";
 import { cases } from "./index";
 import { tours } from "./tours";
 import { views } from "./views";
@@ -29,7 +30,18 @@ describe("tours and starting views", () => {
           expect(Number(v), k).toBeLessThanOrEqual(def.max);
         }
       }
+      const at = l.params.at;
+      if (at !== undefined) {
+        const values = decodeKnobsWithPresets(new URLSearchParams(l.params), c.knobs);
+        c.update(0, IDLE_INPUT, values);
+        expect(c.setPose!(decodePose(at, c.poseVersion!)!), `${l.caseId}.at`).toBe(true);
+      }
       for (const s of l.steps) {
+        for (const [k, v] of Object.entries(s.knobs ?? {})) {
+          const def = c.knobs.find((d) => d.key === k)!;
+          if (def.kind === "select") expect(Object.values(def.options), k).toContain(v);
+          if (def.kind === "number") expect(v, k).toBe(Math.min(def.max, Math.max(def.min, +v)));
+        }
         for (const k of Object.keys(s.knobs ?? {}))
           expect(keys.has(k), `${l.caseId}.${k}`).toBe(true);
         if (s.seconds !== undefined) expect(s.seconds).toBeGreaterThan(0);
@@ -47,6 +59,10 @@ describe("tours and starting views", () => {
 
   it("have a picture each, and a title that is unique in its world", () => {
     const pictures = Object.keys(import.meta.glob("../../public/thumbs/*.jpg"));
+    for (const v of [...cases.map((c) => ({ ...c, caseId: c.id })).filter((c) => !c.dev), ...tours])
+      expect(pictures, v.title).toContain(
+        `../../public/thumbs/${("thumb" in v && v.thumb) || v.caseId}.jpg`,
+      );
     for (const v of views)
       expect(pictures, v.title).toContain(`../../public/thumbs/${v.thumb ?? v.caseId}.jpg`);
     const names = views.map((v) => `${v.caseId}/${v.title}`);

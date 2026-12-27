@@ -162,8 +162,8 @@ curves would replace them.
 | leaves         | 6        | 0.5         | 297             |
 | bark           | 2        | 0.5         | 299             |
 | brick          | 1.8      | 0.4         | 301             |
-| paint          | 0.95     | 0.12        | 300             |
-| stone, plaster | 1.2      | 0.7         | 301             |
+| paint, plaster | 0.95     | 0.12        | 300             |
+| stone          | 1.2      | 0.7         | 301             |
 | asphalt        | 1.4      | 0.8         | 310             |
 | glass          | 0.8      | 0.8         | 297             |
 | cloth          | 2.5      | 0.5         | 301             |

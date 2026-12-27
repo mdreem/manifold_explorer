@@ -58,6 +58,17 @@ describe("TourRun", () => {
     expect(last).toBeCloseTo(0.7, 5);
   });
 
+  it("finishes a glide that Next cuts short, unless the step is left backwards", () => {
+    const r = run();
+    r.enter(2);
+    advance(r, 0.5);
+    expect(r.enter(3)).toEqual({ rho: 0.7 });
+    r.enter(2);
+    advance(r, 0.5);
+    r.dropGlides();
+    expect(r.enter(1)).toEqual({});
+  });
+
   it("never ends the last step by itself", () => {
     const r = run();
     r.enter(3);

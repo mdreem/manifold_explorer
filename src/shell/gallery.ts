@@ -1,3 +1,4 @@
+import { openModal } from "./modal";
 import { prefs } from "./prefs";
 import type { CaseEntry, StartView, Tour } from "./case";
 import { readingTime } from "./tour-run";
@@ -41,6 +42,9 @@ interface Tile {
  * scene, space or camera pose already selected.
  */
 export class Gallery {
+  /** Gives the page behind the open gallery back. */
+  private release?: () => void;
+
   constructor(
     private readonly root: HTMLElement,
     private readonly cases: readonly CaseEntry[],
@@ -52,9 +56,6 @@ export class Gallery {
   ) {
     root.addEventListener("click", (e) => {
       if (e.target === root) this.close();
-    });
-    root.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") this.close();
     });
   }
 
@@ -197,6 +198,8 @@ export class Gallery {
     if (!pick) box.append(creditLine([ROCKETBOX, EZ_TREE, BLUE_MARBLE]));
     this.root.replaceChildren(box);
     this.root.hidden = false;
+    this.release?.();
+    this.release = openModal(this.root, () => this.close());
     this.root.scrollTop = 0;
     const focus = welcome
       ? heroButton
@@ -209,6 +212,8 @@ export class Gallery {
   close(picked = false): void {
     if (this.root.hidden) return;
     this.root.hidden = true;
+    this.release?.();
+    this.release = undefined;
     this.onClose(picked);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }

@@ -138,7 +138,7 @@ async function run(job: Job) {
   for (let i = 0; i < px.length; i += 0x8000)
     bin += String.fromCharCode(...px.subarray(i, i + 0x8000));
   view.dispose();
-  for (const t of [out, ms, depth]) t.destroy();
+  for (const t of [out, ms, depth, qb, qr, rb, qs]) t?.destroy();
   return { wall: times, gpu: gpuTimes, pixels: btoa(bin) };
 }
 

@@ -1,4 +1,4 @@
-import { mipChain } from "../render/curved/skinned";
+import { mipChain } from "./curved/skinned";
 
 const FOLDER = `${import.meta.env.BASE_URL}planet`;
 /** Pictures in layers.webp, top to bottom (see scripts/planet/build_earth.py). */

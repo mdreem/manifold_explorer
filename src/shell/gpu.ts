@@ -60,6 +60,10 @@ export class GpuSurface implements Gpu {
    */
   acquireCanvas(): { view: GPUTextureView; width: number; height: number } {
     const [width, height] = this.fit(1);
+    // `acquire` makes these again; at full size they are a few hundred megabytes.
+    this.msaa?.destroy();
+    this.depth?.destroy();
+    this.msaa = this.depth = undefined;
     return { view: this.context.getCurrentTexture().createView(), width, height };
   }
 

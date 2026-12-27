@@ -2,7 +2,7 @@ import type { Case, CaseEntry, KnobValues, RenderTarget, StartView, Tour } from 
 import { isBenchmarkable, isMapped, isPosable, isResettable, RENDER_SCALE_KEY } from "./case";
 import { arbitrate } from "./arbitrate";
 import { loadKeyboardLayout, type Trigger } from "./bindings";
-import { CaseHost, type Running } from "./case-host";
+import { CaseHost, IDLE_INPUT, type Running } from "./case-host";
 import { CommandBar } from "./command-bar";
 import { Compositor, OffscreenTarget } from "./compositor";
 import { FpsOverlay } from "./fps";
@@ -52,8 +52,6 @@ const mapDefault = (c: Case): boolean => isMapped(c) && (c.mapOnStart ?? false) 
 type Intent =
   /** The page opened (or a pasted link): the URL already describes the state. */
   | "boot"
-  /** Picked in the panel's world list: keep the knobs the viewer had there. */
-  | "panel"
   /** A gallery tile or starting view: its knobs plus the presets they imply. */
   | "tile"
   /** A link pasted while the app runs. */
@@ -75,7 +73,6 @@ interface IntentRules {
 
 const INTENTS: Record<Intent, IntentRules> = {
   boot: { push: false, about: true, presets: false, keepsTour: false, compare: "follow" },
-  panel: { push: true, about: true, presets: false, keepsTour: false, compare: "keep" },
   tile: { push: true, about: true, presets: true, keepsTour: false, compare: "keep" },
   link: { push: false, about: true, presets: false, keepsTour: false, compare: "follow" },
   tour: { push: true, about: false, presets: true, keepsTour: true, compare: "close" },
@@ -96,8 +93,6 @@ export class App {
   private compositor?: Compositor;
   private readonly paneLabels: PaneLabels;
   private panel?: KnobPanel;
-  /** Knob values of cases left earlier, so coming back to a case keeps its settings. */
-  private readonly remembered = new Map<string, KnobValues>();
   private last = 0;
   private bench = false;
   private readonly input: Input;
@@ -120,6 +115,7 @@ export class App {
   /** Size of the last frame's picture (the first pane's when comparing). */
   private drawn?: { readonly width: number; readonly height: number };
   private frameFailed = false;
+  private stopped = false;
   /** What each one-shot key does (Command table). */
   private readonly commands: Partial<Record<Trigger, (r: Running) => void>>;
 
@@ -169,6 +165,18 @@ export class App {
       },
     );
     this.tour = new TourPlayer(ui.tour, {
+      place: () => {
+        const r = this.running;
+        const pose = r && isPosable(r.instance) ? r.instance.getPose() : undefined;
+        return { values: { ...r?.values }, pose };
+      },
+      goTo: ({ values, pose }) => {
+        const r = this.running;
+        if (!r) return;
+        this.setKnobs(r, values);
+        if (pose !== undefined && isPosable(r.instance)) r.instance.setPose(pose);
+        this.panel?.refresh();
+      },
       setKnobs: (values) => {
         const r = this.running;
         if (!r) return;
@@ -197,7 +205,14 @@ export class App {
         if (hash) location.hash = hash;
       },
     });
-    ui.diagram.addEventListener("click", () => ui.diagram.classList.toggle("large"));
+    const resize = (): void => {
+      const large = ui.diagram.classList.toggle("large");
+      ui.diagram.setAttribute("aria-pressed", String(large));
+    };
+    ui.diagram.addEventListener("click", resize);
+    ui.diagram.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") resize();
+    });
     this.input = new Input(ui.canvas);
     this.hud = new Hud(ui, () => this.input.requestLock());
     this.hud.onObjective = () => {
@@ -236,8 +251,9 @@ export class App {
       },
       copyLink: () => this.copyLink(),
       gallery: (r) => {
-        if (this.gallery.isOpen) this.gallery.close();
-        else this.gallery.open(r.entry.id, devMode());
+        if (this.gallery.isOpen) return this.gallery.close();
+        if (this.hud.aboutOpen) this.hud.closeAbout(r.entry.id);
+        this.gallery.open(r.entry.id, devMode());
       },
       benchmark: (r) => this.startBenchmark(r.instance),
       compare: (r) => {
@@ -272,10 +288,7 @@ export class App {
     if (!entry) return;
     this.attract = false;
     this.tour.stop(true);
-    this.showLoading(`Loading ${entry.title}…`);
-    const was = this.other.running;
-    if (was) this.remembered.set(was.entry.id, { ...was.values });
-    const result = await this.other.load(
+    const loading = this.other.load(
       entry,
       (instance) =>
         intent === "tile"
@@ -283,23 +296,29 @@ export class App {
           : decodeKnobs(params, instance.knobs),
       params.get("at") ?? undefined,
     );
-    if (result.kind === "superseded") return;
     this.showLoading();
+    const result = await loading;
+    this.showLoading();
+    if (result.kind === "superseded") return;
     if (result.kind === "failed") {
       const why = result.error instanceof Error ? result.error.message : String(result.error);
       this.notify(`Could not open ${entry.title}: ${why}`);
       return;
     }
     if (!result.poseOk) this.poseRefused();
-    this.writeUrl(intent === "tile");
+    this.frameFailed = false;
+    // A link keeps the views that it holds.
+    const views = intent === "link" && (params.has("at") || readHash(location.hash).has("at"));
+    this.writeUrl(intent === "tile", views ? this.poseNow() : undefined);
     if (intent === "tile")
       this.notify("Both worlds follow your controls. ⇄ Swap lets the panel set the other.", 6);
   }
 
-  /** Back to one world. */
+  /** Back to one world, also when the second is still loading. */
   private closeCompare(): void {
-    if (!this.comparing) return;
+    if (this.other.state.kind === "idle") return;
     this.other.unload();
+    this.showLoading();
     for (const t of this.paneTargets) t.dispose();
     this.paneLabels.hide();
     this.writeUrl();
@@ -307,7 +326,8 @@ export class App {
 
   /** The panel (and the map) move to the other world. */
   private swapPanes(): void {
-    if (!this.comparing) return;
+    // A world still loading must arrive in the pane that it was opened for.
+    if (!this.comparing || this.loading) return;
     [this.host, this.other] = [this.other, this.host];
     const r = this.running;
     if (!r) return;
@@ -315,6 +335,7 @@ export class App {
     this.diagramOn = mapDefault(r.instance);
     this.diagramAge = 1;
     this.hud.setStatus("");
+    this.nameView(r);
     this.writeUrl();
   }
 
@@ -328,7 +349,7 @@ export class App {
       void this.openCompare(id, p, "link");
       return;
     }
-    Object.assign(o.values, decodeKnobs(p, o.instance.knobs));
+    this.setKnobs(o, decodeKnobs(p, o.instance.knobs));
     const at = p.get("at");
     if (at !== null && !this.applyPose(o.instance, at)) this.poseRefused();
   }
@@ -363,18 +384,21 @@ export class App {
     const id = this.resolveId(p.get("case"));
     const r = this.running;
     this.attract = false;
-    if (!r || r.entry.id !== id) {
+    if (!r || r.entry.id !== id || this.host.state.kind === "loading") {
       void this.switchTo(id, "link", p);
       return;
     }
-    Object.assign(r.values, decodeKnobs(p, r.instance.knobs));
+    this.tour.stop(true);
+    this.setKnobs(r, decodeKnobs(p, r.instance.knobs));
     this.panel?.refresh();
     this.followCompare(p.get("vs"));
     const map = p.get("map");
-    if (map) this.diagramOn = map === "1";
+    this.diagramOn = map ? map === "1" : mapDefault(r.instance);
+    this.diagramAge = 1;
     const at = p.get("at");
-    if (at !== null && !this.applyPose(r.instance, at)) this.poseRefused();
-    this.writeUrl(false, at ?? undefined);
+    const poseOk = at !== null && this.applyPose(r.instance, at);
+    if (at !== null && !poseOk) this.poseRefused();
+    this.writeUrl(false, poseOk ? at : undefined);
   }
 
   private resolveId(id: string | null): string {
@@ -387,9 +411,9 @@ export class App {
     const r0 = this.running;
     if (!this.tour.active && r0) this.beforeTour = this.hashOf(r0, true);
     this.tour.stop(true);
-    await this.switchTo(t.caseId, "tour", new URLSearchParams(t.params ?? {}));
+    if (!(await this.switchTo(t.caseId, "tour", new URLSearchParams(t.params ?? {})))) return;
     const r = this.running;
-    if (!r || r.entry.id !== t.caseId) return;
+    if (!r) return;
     // Start from the world's own starting point, whatever the viewer did there before.
     if (isResettable(r.instance)) r.instance.reset();
     this.hud.closeAbout();
@@ -400,7 +424,8 @@ export class App {
   private openTile(id: string, tileParams: Record<string, string>): void {
     this.attract = false;
     const r = this.running;
-    if (r && r.entry.id === id && Object.keys(tileParams).length === 0) return;
+    const here = r?.entry.id === id && this.host.state.kind !== "loading";
+    if (here && Object.keys(tileParams).length === 0) return;
     this.openView(id, tileParams);
   }
 
@@ -413,38 +438,29 @@ export class App {
   /**
    * Opens a world. The case host builds it while the old one keeps running, then swaps them;
    * this method only adds the shell's side: veil, panel, URL, intro card, tour. A view of the
-   * world already running restarts it in place.
+   * world already running restarts it in place. False if another world took its place meanwhile,
+   * or if it failed.
    */
   private async switchTo(
     id: string,
     intent: Intent,
-    params?: URLSearchParams,
+    params: URLSearchParams,
     skipAbout = false,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const entry = this.cases.find((c) => c.id === id);
-    if (!entry) return;
+    if (!entry) return false;
     const rules = INTENTS[intent];
     // Any switch the tour did not ask for ends the tour.
     if (!rules.keepsTour) this.tour.stop(true);
-    const before = this.running;
-    if (before) this.remembered.set(before.entry.id, { ...before.values });
     const values = (instance: Case): KnobValues =>
-      params
-        ? rules.presets
-          ? decodeKnobsWithPresets(params, instance.knobs)
-          : decodeKnobs(params, instance.knobs)
-        : {
-            ...decodeKnobs(new URLSearchParams(), instance.knobs),
-            ...this.remembered.get(id),
-          };
-    const pose = params?.get("at") ?? undefined;
-    const inPlace = intent === "tile" && before?.entry.id === id;
-    if (!inPlace) this.showLoading(`Loading ${entry.title}…`);
-    const result = inPlace
-      ? this.host.restart(values, pose)
-      : await this.host.load(entry, values, pose);
-    if (result.kind === "superseded") return;
+      (rules.presets ? decodeKnobsWithPresets : decodeKnobs)(params, instance.knobs);
+    const pose = params.get("at") ?? undefined;
+    const inPlace = intent === "tile" && this.running?.entry.id === id;
+    const loading = inPlace ? this.host.restart(values, pose) : this.host.load(entry, values, pose);
     this.showLoading();
+    const result = await loading;
+    this.showLoading();
+    if (result.kind === "superseded") return false;
     if (result.kind === "failed") {
       const why = result.error instanceof Error ? result.error.message : String(result.error);
       if (!this.running) throw result.error;
@@ -452,26 +468,44 @@ export class App {
       // Put the panel back on the case that is still running.
       this.buildPanel(this.running);
       this.writeUrl();
-      return;
+      return false;
     }
     const r = result.running;
+    this.frameFailed = false;
     if (!result.poseOk) this.poseRefused();
     if (this.bench && !this.showFps) this.ui.fps.hidden = true;
     this.bench = false;
     this.buildPanel(r);
-    const map = params?.get("map");
+    const map = params.get("map");
     this.diagramOn = map ? map === "1" : mapDefault(r.instance);
     this.diagramAge = 1;
     this.hud.setStatus("");
     if (rules.compare === "close") this.closeCompare();
-    else if (rules.compare === "follow") this.followCompare(params?.get("vs") ?? null);
-    this.writeUrl(rules.push);
+    else if (rules.compare === "follow") this.followCompare(params.get("vs"));
+    this.writeUrl(rules.push, result.poseOk ? pose : undefined);
     if (rules.about && !skipAbout) this.showAbout(r, false);
+    this.nameView(r);
+    return true;
+  }
+
+  /** Says in the title and to screen readers which world the panel sets. */
+  private nameView(r: Running): void {
     this.ui.canvas.setAttribute("aria-label", `3D view: ${r.instance.about.title}`);
-    document.title = `${entry.title} · Manifold Explorer`;
+    document.title = `${r.entry.title} · Manifold Explorer`;
+  }
+
+  /**
+   * Changes knobs from outside the panel. The world takes them at once: a pose that follows is
+   * read in the space that they choose.
+   */
+  private setKnobs(r: Running, values: KnobValues): void {
+    Object.assign(r.values, values);
+    r.instance.update(0, IDLE_INPUT, r.values);
   }
 
   private showAbout(r: Running, force: boolean): void {
+    // One dialog at a time; the gallery introduces the world itself when it closes.
+    if (this.gallery.isOpen) return;
     this.hud.showAbout(r.entry.id, r.instance.about, force, r.entry.challenges);
   }
 
@@ -527,9 +561,18 @@ export class App {
     this.ui.fps.hidden = false;
   }
 
-  private showLoading(text?: string): void {
-    this.ui.loading.textContent = text ?? "";
-    this.ui.loading.hidden = text === undefined;
+  /** The world that is loading, if any. */
+  private get loading(): CaseEntry | undefined {
+    for (const { state } of [this.host, this.other])
+      if (state.kind === "loading") return state.entry;
+    return undefined;
+  }
+
+  /** Shows what is loading, or nothing. Read from the hosts, so no way out of a load can leave it. */
+  private showLoading(): void {
+    const { loading } = this;
+    this.ui.loading.textContent = loading ? `Loading ${loading.title}…` : "";
+    this.ui.loading.hidden = !loading;
   }
 
   notify(text: string, seconds = 6): void {
@@ -546,13 +589,17 @@ export class App {
   private copyLink(): void {
     const r = this.running;
     if (!r) return;
-    const pose = isPosable(r.instance)
-      ? encodePose(r.instance.poseVersion, r.instance.getPose())
-      : undefined;
+    const pose = this.poseNow();
     this.writeUrl(false, pose);
     const done = pose ? "Link to this view copied" : "Link to these settings copied";
     const fallback = (): void => this.notify("Copy the address bar: it now links to this view.", 4);
     this.copyText(location.href, done, fallback);
+  }
+
+  /** The view of the first world, as a link writes it. */
+  private poseNow(): string | undefined {
+    const i = this.running?.instance;
+    return i && isPosable(i) ? encodePose(i.poseVersion, i.getPose()) : undefined;
   }
 
   /** Puts `text` on the clipboard and says so with `done`, or runs `fallback`. */
@@ -716,7 +763,13 @@ export class App {
     return first!;
   }
 
+  /** Ends the frame loop for good (the graphics card is gone). */
+  stop(): void {
+    this.stopped = true;
+  }
+
   private frame = (now: number): void => {
+    if (this.stopped) return;
     // Schedule the next frame first, so one bad frame does not stop the app for good.
     requestAnimationFrame(this.frame);
     try {
@@ -743,7 +796,10 @@ export class App {
       {
         modal: this.gallery.isOpen ? "gallery" : this.hud.aboutOpen ? "about" : undefined,
         tour: this.tour.active ? () => this.tour.tick(dt, realDt) : undefined,
-        attract: this.attract && r ? { walk: r.instance.controls().mode === "walk" } : undefined,
+        attract:
+          this.attract && !settings.reduceMotion && r
+            ? { walk: r.instance.controls().mode === "walk" }
+            : undefined,
       },
       dt,
     );
@@ -772,7 +828,9 @@ export class App {
     this.hud.setStatus(inst.status?.() ?? "", inst.progress?.());
     this.hud.setSpeed(inst.speed?.());
     this.hud.setObjective(r.entry.id, r.entry.challenges ?? []);
-    this.hud.update(dt, inst.controls(), input.pointerLocked, a.userMoved);
+    const controls = inst.controls();
+    this.hud.update(dt, controls, input.pointerLocked, a.userMoved);
+    this.input.offerFlight(controls.lines.find((l) => l.actions?.includes("toggleFly"))?.label);
     this.commandBar.update({
       map: isMapped(inst),
       mapOn: this.diagramOn,

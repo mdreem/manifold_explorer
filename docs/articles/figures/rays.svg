@@ -22,9 +22,9 @@
 <line x1="960" y1="148" x2="690" y2="148" stroke="#d1434b" stroke-width="2.2" />
 <polygon points="690,148 700,143 700,153" fill="#d1434b"/>
 <text x="960" y="140" fill="#d1434b" font-size="13" text-anchor="end" font-weight="400">b = 5: falls in</text>
-<line x1="960" y1="165.19" x2="690" y2="165.19" stroke="#2f8f5b" stroke-width="2.2" />
-<polygon points="690,165.19 700,160.19 700,170.19" fill="#2f8f5b"/>
-<text x="960" y="182.19" fill="#2f8f5b" font-size="13" text-anchor="end" font-weight="400">b = √27 = 5.196: circles</text>
+<line x1="960" y1="165.19" x2="717" y2="165.19" stroke="#2f8f5b" stroke-width="2.2" />
+<polygon points="717,165.19 727,160.19 727,170.19" fill="#2f8f5b"/>
+<text x="960" y="182.19" fill="#2f8f5b" font-size="13" text-anchor="end" font-weight="400">b = √27 ≈ 5.196: circles</text>
 <line x1="960" y1="218.89" x2="756.15" y2="218.89" stroke="#1f6feb" stroke-width="2.2" />
 <polygon points="756.15,218.89 766.15,213.89 766.15,223.89" fill="#1f6feb"/>
 <text x="960" y="235.89" fill="#1f6feb" font-size="13" text-anchor="end" font-weight="400">b = 6: turns back</text>

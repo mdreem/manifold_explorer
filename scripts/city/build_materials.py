@@ -51,7 +51,7 @@ def concrete() -> np.ndarray:
 
 
 def asphalt() -> np.ndarray:
-    """3 m wide: chippings, tyre-polished patches, a few sealed cracks."""
+    """4 m wide: chippings, tyre-polished patches, a few sealed cracks."""
     chips = noise(260, 260, 0.6)
     light = 1 + 0.13 * chips + 0.07 * noise(3, 3) + 0.05 * noise(20, 20)
     light += 0.25 * smooth(2.2, 3.0, chips)

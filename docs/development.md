@@ -11,6 +11,8 @@ npm run lint        # ESLint, with the architecture rules, and Prettier
 npm run format      # lets Prettier fix the formatting
 npm run build       # static site in dist/
 npm run smoke       # opens every world of the built site in a headless browser
+npm run preview     # serves dist/
+npm run bench:bh    # time and error of the black hole's shader
 ```
 
 What each kind of test covers is under [How it is checked](architecture.md#how-it-is-checked). The
