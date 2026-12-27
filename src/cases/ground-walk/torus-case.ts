@@ -13,6 +13,7 @@ const about: About = {
   tryThis: [
     "Look up and read the letters: upright, upside down or mirrored, depending on the universe.",
     "Follow the red and blue arrows: edges with the same arrows are the same edge.",
+    "Switch View to First person: the people ahead who walk as you do are you.",
     "Pick the mirror flip and walk until you come back mirrored.",
     "Set gravity to 0, jump, and float up into the copy above.",
     "Press F to take off and fly up through the ceiling into the next copy.",

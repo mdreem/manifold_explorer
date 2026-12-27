@@ -49,6 +49,8 @@ below.
 - **Gaps, arrows and letters** (`src/cases/ground-walk/plates.ts`) tell the universes apart. Edges
   with the same arrow are the same edge (the _fundamental polygon_). The letter F has no symmetry, so
   each way of placing a copy looks different: upright, upside down or mirrored.
+- **First person.** Set View to First person and you look through your own eyes. The figures that
+  walk exactly as you do are your own copies: from behind in the 3-torus, mirrored behind a flipped wall.
 - The sun has to look the same from every copy. It is straight overhead in the half-turn space, and
   has no part along the mirrored axis in the Klein bottle.
 
