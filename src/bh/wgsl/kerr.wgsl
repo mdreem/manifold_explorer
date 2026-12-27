@@ -4,7 +4,7 @@
 // in the equatorial plane, or far out, where it picks up the sky.
 // Two fast paths use the symmetries instead: a = 0 the Binet equation in the orbit plane
 // (trace_schwarzschild), and a hole seen from outside the horizon Carter's constant and Mino
-// time (trace_mino). The general 3D tracer is left for cameras inside the horizon and stars.
+// time (trace_mino). The general 3D tracer is left for cameras inside the horizon.
 // This file holds the shader's inputs, the general tracer and the start; the rest is in the includes.
 
 struct Params {
@@ -43,6 +43,11 @@ struct Params {
 // (bench/hill.mjs) against tiny steps traced out to r = 3000 M, then given margin:
 //   near = clamp(NEAR_K (r − r₊), NEAR_LO, 1) shortens steps close to the horizon;
 //   far = min((r / 10)^GROW, GROW_CAP) lengthens them where the field is weak, ~ M / r.
+// The fast paths have steps of their own (below, and in mino.wgsl), which `finer` scales with stepScale.
+const STEP_SCALE: f32 = 0.14; // the knob's default
+fn finer() -> f32 {
+  return P.steps.y / STEP_SCALE;
+}
 const NEAR_LO: f32 = 0.2;
 const NEAR_K: f32 = 0.7;
 const GROW: f32 = 1.25;
@@ -166,20 +171,26 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
   // Light from the sky at infinity has positive energy there, −p_t > 0 for the photon, which is
   // p_t > 0 for this backwards k. Rays with p_t ≤ 0 exist only inside the horizon (or the
   // ergosphere): traced back they come from the far side of the eternal hole (the white hole
-  // and the other universe), which these coordinates do not reach. Draw them black.
-  if (P.body.y == 0.0 && p.x <= 0.0) {
+  // and the other universe), which these coordinates do not reach. There they are black, but gas on the
+  // way can send out such light.
+  let bound = P.body.y == 0.0 && p.x <= 0.0;
+  if (bound && !GLOWING && P.disc.z < 0.5) {
     return lit(vec3f(0.0));
   }
   if (P.effects.x < 0.5) {
+    if (bound) {
+      return lit(vec3f(0.0));
+    }
     return trace_straight(x, deriv(x, p, a).dx, p.x);
   }
   // The Binet tracer assumes a camera outside the horizon; inside, use the general one.
-  if (SCHWARZSCHILD && (P.body.y > 0.0 || dot(x, x) > 2.05 * 2.05)) {
+  if (!bound && SCHWARZSCHILD && (P.body.y > 0.0 || dot(x, x) > 2.05 * 2.05)) {
     return trace_schwarzschild(x, p);
   }
   let rh = P.body.x;
   let surface = P.body.y;
-  if (!SCHWARZSCHILD && surface == 0.0 && bl_radius(x, a) > 1.05 * rh) {
+  // Light of next to no energy goes by the general tracer: the times in mino.wgsl divide by it.
+  if (!SCHWARZSCHILD && surface == 0.0 && p.x > 1e-3 && bl_radius(x, a) > 1.05 * rh) {
     return trace_mino(x, p, a);
   }
   // A camera inside the horizon (or just above it): decide from the constants of motion which
@@ -193,9 +204,16 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
     let r0 = bl_radius(x, a);
     // Out through the future horizon only: E (r₊² + a²) − aL > 0 there.
     if (r0 < rh && start.c.E * (rh * rh + a * a) - a * start.c.L <= 0.0) {
-      return lit(vec3f(0.0));
+      if (!GLOWING && P.disc.z < 0.5) {
+        return lit(vec3f(0.0));
+      }
+      // It ran along the horizon on the inside before it got here. Only gas in there can have sent it.
+      wall = rh * 0.999;
+    } else if (bound) {
+      // It never was outside the ergosphere, which ends at 2 M or closer.
+      wall = 2.002;
     }
-    let turn = turning_radius(start.c, start.Q, r0);
+    let turn = select(turning_radius(start.c, start.Q, r0), 0.0, wall < 1e9);
     if (turn > 0.0) {
       if (!GLOWING && (P.disc.z < 0.5 || turn < P.disc.x)) {
         return lit(vec3f(0.0));
@@ -312,10 +330,10 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   if (on_sky == 0.0) {
     return shade(seen.c * clear + glowing);
   }
+  // The boost alone: the light's energy for the camera (1) over that for the unboosted ship.
+  // A pixel covers D times the sky angle the ship would see there (dΩ_ship = D² dΩ_camera).
+  let boost_d = 1.0 / max(dot(p, P.ship_u), 1e-3);
   if (edge_x && edge_y) {
-    // The boost alone: the light's energy for the camera (1) over that for the unboosted ship.
-    // A pixel covers D times the sky angle the ship would see there (dΩ_ship = D² dΩ_camera).
-    let boost_d = 1.0 / max(dot(p, P.ship_u), 1e-3);
     let side = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(seen.d.z) < 0.7);
     dx = normalize(cross(seen.d, side)) * P.proj.z * boost_d;
     dy = cross(seen.d, dx);
@@ -327,5 +345,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   // Sky light comes from observers at rest far away, u = ∂_t, so its shift is 1/p_t: the
   // camera's own motion (Doppler, beaming) and depth in the potential (gravitational blueshift).
   let g_sky = select(1.0, 1.0 / max(p.x, 1e-3), P.shift.x > 0.5);
-  return shade(sky(seen.d, dx, dy, g_sky) * clear + glowing);
+  return shade(sky(seen.d, dx, dy, P.proj.z * boost_d, g_sky) * clear + glowing);
 }

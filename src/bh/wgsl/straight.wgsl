@@ -1,8 +1,8 @@
 // Rays without bending, for the switch "Light bending".
 
 // The covariant momentum of light that passes x along the coordinate direction d with −p_t = pt, and
-// (last) the affine length per length along d. That is 0 where no light can come straight out: in the
-// ergosphere, which such light would leave with no energy at all.
+// (last) the affine length per length along d. That is 0 where no light can go that way: in the
+// ergosphere all light is carried along, and none keeps to most directions of these coordinates.
 struct Passing {
   p: vec4f,
   per_length: f32,
@@ -12,10 +12,16 @@ fn passing(x: vec3f, d: vec3f, pt: f32, a: f32) -> Passing {
   let fl = kerr_field(x, a);
   let q = dot(fl.l, d);
   let s = 1.0 - fl.f;
-  if (s <= 0.0 && q < 0.0) {
+  let square = s * dot(d, d) + fl.f * q * q;
+  if (square <= 0.0 || (s <= 0.0 && q <= 0.0)) {
     return Passing(vec4f(pt, 0.0, 0.0, 0.0), 0.0, 0.0);
   }
-  let kt = (fl.f * q - sqrt(fl.f * fl.f * q * q + s * (dot(d, d) + fl.f * q * q))) / s;
+  // Two forms of one root of the quadratic equation: neither takes the difference of near equals.
+  let root = sqrt(square);
+  var kt = -(dot(d, d) + fl.f * q * q) / (fl.f * q + root);
+  if (q < 0.0) {
+    kt = (fl.f * q - root) / s;
+  }
   let at = lower(vec4f(kt, d), fl);
   return Passing(at * (pt / at.x), at.x / pt, kt);
 }

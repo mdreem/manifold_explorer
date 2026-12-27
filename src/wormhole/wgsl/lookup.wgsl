@@ -50,6 +50,26 @@ struct Line {
   start: f32,
 };
 
+// How far round the centre a pass of the ray is from the planet, and how many whole turns to take off
+// for that.
+fn turn_from(ray: vec4f, n: vec3f, t: vec3f) -> vec2f {
+  let turn = ray.x - atan2(dot(P.obj.xyz, t), dot(P.obj.xyz, n));
+  let laps = round(turn / (2.0 * PI));
+  return vec2f(turn - 2.0 * PI * laps, laps);
+}
+
+// Whether pass i shows the planet as the ray's other pass does, which comes closer to it. From further
+// out than the planet, a ray crosses its shell on the way in and on the way out: that is one straight
+// line past the planet, not two.
+fn seen_better(alpha: f32, i: u32, n: vec3f, t: vec3f) -> bool {
+  if (passes(alpha) < 2u) {
+    return false;
+  }
+  let a = turn_from(pass_by(alpha, 1u), n, t);
+  let b = turn_from(pass_by(alpha, 2u), n, t);
+  return a.y == b.y && select(abs(a.x) <= abs(b.x), abs(b.x) < abs(a.x), i == 1u);
+}
+
 // The object: a small planet of radius R centred on the shell ℓ = ℓ_obj in direction m. `ray`
 // is one pass of the ray by that shell, a straight line in the unrolled cone (see `cone` and
 // `straighten`). Returns that line as the object sees it.
@@ -61,10 +81,10 @@ fn line_past(ray: vec4f, n: vec3f, t: vec3f) -> Line {
   let axis = cross(n, t);
   let lift = dot(m, axis);
   let r = k.x * k.y;
-  var turn = ray.x - atan2(dot(m, t), dot(m, n));
-  turn -= 2.0 * PI * round(turn / (2.0 * PI));
-  // On the far side of the centre the line would reach the planet through the throat: it does not.
-  if (abs(k.x * turn) > 0.5 * PI) {
+  let turn = turn_from(ray, n, t).x;
+  // On the far side of the centre the line would reach the planet through the throat: it does not. Nor
+  // does a ray meet a planet at right angles to its plane.
+  if (abs(k.x * turn) > 0.5 * PI || abs(lift) > 0.99999) {
     return Line(vec3f(1e6, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), 0.0);
   }
   // In the plane, x is the direction from the apex to the planet and y that of increasing φ.

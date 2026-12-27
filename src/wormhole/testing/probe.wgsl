@@ -16,11 +16,19 @@ fn probe(@builtin(global_invocation_id) id: vec3u) {
   let n = P.cam.xyz;
   let t = vec3f(0.0, cos(ray.y), sin(ray.y));
   var hit = vec4f(0.0);
+  // On how many of its passes the ray goes through the planet's air or the planet.
+  var close = 0.0;
   if (P.obj.w > 0.0) {
     for (var i = 1u; i <= passes(ray.x) && hit.w == 0.0; i++) {
-      hit = strike(pass_by(ray.x, i), n, t);
+      if (seen_better(ray.x, i, n, t)) {
+        continue;
+      }
+      let by = pass_by(ray.x, i);
+      let line = line_past(by, n, t);
+      close += select(0.0, 1.0, dot(line.q, line.q) < AIR_TOP * AIR_TOP);
+      hit = strike(by, n, t);
     }
   }
-  found[2u * id.x] = vec4f(sky_angle(ray.x), 0.0);
+  found[2u * id.x] = vec4f(sky_angle(ray.x), close);
   found[2u * id.x + 1u] = hit;
 }

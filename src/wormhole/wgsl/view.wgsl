@@ -28,8 +28,9 @@ fn vs(@builtin(vertex_index) i: u32) -> VsOut {
 // `dx` and `dy` are the ray differentials: how d changes from one pixel to the next. The pixel's
 // footprint on the sky is far larger than the pixel itself where lensing squeezes the sky, as at
 // the rim of the throat: detail finer than that is averaged away instead of aliasing into noise.
+// `pixel` is the angle that a pixel covers there without lensing.
 // The light arrives shifted by g; the checker stays unshifted (g = 1).
-fn sky(d: vec3f, dx: vec3f, dy: vec3f, side: f32, g: f32) -> vec3f {
+fn sky(d: vec3f, dx: vec3f, dy: vec3f, pixel: f32, side: f32, g: f32) -> vec3f {
   let fp = max(length(dx), length(dy));
   if (P.look.x > 0.5) {
     let theta = acos(clamp(d.z, -1.0, 1.0));
@@ -48,14 +49,14 @@ fn sky(d: vec3f, dx: vec3f, dy: vec3f, side: f32, g: f32) -> vec3f {
   let grain = mix(hash3(floor(d * 300.0) + side).x, 0.5, smoothstep(0.004, 0.02, fp));
   if (side > 0.0) {
     let band = exp(-pow(dot(d, normalize(vec3f(0.3, 1.0, 0.4))) / 0.18, 2.0));
-    return stars(d, dx, dy, P.proj.z, g, 420.0, 0.06, 3.0)
+    return stars(d, dx, dy, pixel, g, 420.0, 0.06, 3.0)
       + shift_rgb(vec3f(0.45, 0.5, 0.6) * band * (0.012 + 0.012 * grain), g);
   }
   let band = exp(-pow(dot(d, normalize(vec3f(-0.6, 0.2, 1.0))) / 0.25, 2.0));
   let neb = exp(-pow(acos(clamp(dot(d, normalize(vec3f(0.2, -0.5, -0.8))), -1.0, 1.0)) / 0.45, 2.0));
   let glow = vec3f(0.7, 0.45, 0.25) * band * (0.015 + 0.015 * grain)
     + vec3f(0.55, 0.18, 0.12) * neb * (0.05 + 0.03 * grain);
-  return stars(d, dx, dy, P.proj.z, g, 420.0, 0.06, 11.0) * vec3f(1.1, 0.95, 0.8)
+  return stars(d, dx, dy, pixel, g, 420.0, 0.06, 11.0) * vec3f(1.1, 0.95, 0.8)
     + shift_rgb(glow, g);
 }
 
@@ -75,7 +76,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let ddx = dpdx(d);
   let ddy = dpdy(d);
   let boost_d = 1.0 / max(-k.w, 1e-4);
-  let g = select(1.0, boost_d, P.look.w > 0.5 && P.look.x < 0.5);
+  let g = select(1.0, boost_d, P.look.w > 0.5);
   let n = P.cam.xyz;
   let c = dot(d, n);
   var t = d - c * n;
@@ -95,6 +96,9 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   var hit = 0.0;
   if (P.obj.w > 0.0) {
     for (var i = 1u; i <= passes(alpha); i++) {
+      if (seen_better(alpha, i, n, t)) {
+        continue;
+      }
       let line = line_past(pass_by(alpha, i), n, t);
       let d2 = dot(line.q, line.q);
       // Nothing from outside the air, or from inside the planet.
@@ -150,5 +154,5 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let widen = sin(entry.x) / max(sin(alpha), 1e-6);
   let dx = turn * dot(ddx, along) * out + widen * dot(ddx, around) * around;
   let dy = turn * dot(ddy, along) * out + widen * dot(ddy, around) * around;
-  return shade(light + through * sky(dir, dx, dy, entry.y, g));
+  return shade(light + through * sky(dir, dx, dy, P.proj.z * boost_d, entry.y, g));
 }

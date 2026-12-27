@@ -102,4 +102,16 @@ describe.skipIf(!hasGpu)("the planet", () => {
     },
     60_000,
   );
+
+  it("has its air counted once, also from further out", async () => {
+    const s = setups["from beyond it, throat behind"];
+    const psi = Math.atan2(s.object!.m[2], s.object!.m[1]);
+    const rays = Array.from({ length: 4000 }, (_, i) => ({
+      alpha: (Math.PI * (i + 0.5)) / 4000,
+      psi,
+    }));
+    const close = (await lookUp(s, rays)).map((r) => r.close);
+    expect(close.filter((n) => n === 1).length).toBeGreaterThan(20);
+    expect(Math.max(...close)).toBe(1);
+  });
 });

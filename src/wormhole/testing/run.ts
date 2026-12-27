@@ -75,6 +75,8 @@ export async function buildTable(setup: Setup): Promise<{ angle: number; side: n
 export interface Looked {
   angle: number;
   side: number;
+  /** On how many passes it goes through the planet or its air. */
+  close: number;
   /** The planet's normal where the ray meets it, if it does. */
   normal?: [number, number, number];
 }
@@ -102,7 +104,7 @@ export async function lookUp(
   const raw = await compute([pass, read], output);
   for (const b of [params, table, input, output]) b.destroy();
   return rays.map((_, i) => {
-    const [angle, side, , , x, y, z, hit] = raw.subarray(8 * i, 8 * i + 8);
-    return { angle, side, normal: hit > 0 ? [x, y, z] : undefined };
+    const [angle, side, , close, x, y, z, hit] = raw.subarray(8 * i, 8 * i + 8);
+    return { angle, side, close, normal: hit > 0 ? [x, y, z] : undefined };
   });
 }

@@ -56,8 +56,9 @@ function knotsByHand(sim: BhSim): (s: State) => number {
     const time = t - (p * Math.log(r - p) - q * Math.log(r - q)) / d;
     const phi = Math.atan2(y, x) - Math.atan2(a, r) - (a / (2 * d)) * Math.log((r - p) / (r - q));
     let sum = 0;
+    const reach = 5 + Math.ceil((3 * jetKnotLength) / every);
     const beat = (sim.time + time - at.time) / every;
-    for (let n = Math.floor(beat) - 5; n < beat + 5; n++) {
+    for (let n = Math.floor(beat) - reach; n < beat + reach; n++) {
       const knot = list[((n % KNOT_COUNT) + KNOT_COUNT) % KNOT_COUNT][z < 0 ? 1 : 0];
       const late = ((beat - n - knot.shift) * every) / (jetKnotLength / 2);
       const round = (1 - Math.cos(phi - at.angle - knot.angle)) / KNOT_WIDTH ** 2;
@@ -160,6 +161,7 @@ describe.runIf(hasGpu)("black hole: the jets in the shader", () => {
     ["with a jet that comes at you", 100, 25, 0.94, probe, {}],
     ["from inside the jet", 40, 12, 0.94, probe, {}],
     ["with a slower spin", 40, 70, 0.5, probe, {}],
+    ["with knots that overlap", 60, 60, 0.94, probe, { jetKnotLength: 120, jetGain: 0.01 }],
     ["from very far away", 3000, 60, 0.94, probe, FAR],
     ["from very far away, near the axis", 3000, 15, 0.94, probe, FAR],
     ["from ten times as far", 30000, 45, 0.94, probe, FARTHER],

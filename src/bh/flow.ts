@@ -247,7 +247,7 @@ export function synchrotronTable(): Float32Array<ArrayBuffer> {
 
 /** Rows of `flowTable`, and where the gas is cut off (M): its light has long faded there. */
 export const FLOW_ROWS = 256;
-const FLOW_END = 80;
+export const FLOW_END = 80;
 
 /** Where the table's rows lie: ln r of the first, and rows per unit of ln r. */
 export function flowGrid(a: number): [number, number] {

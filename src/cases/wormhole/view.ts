@@ -5,7 +5,7 @@ import { PARAMS_LENGTH, TABLE_STRIDE } from "../../wormhole/params";
 import { PlanetMaps } from "../../wormhole/planet";
 import { buildShader, viewShader } from "../../wormhole/shaders";
 import { drawWormholeDiagram } from "./diagram";
-import { planetOf, raysOf, shapeOf, writeUniforms } from "./scene";
+import { planetOf, raysOf, seenAtRest, shapeOf, writeUniforms } from "./scene";
 import type { WormholeSim } from "./sim";
 
 /** What the view has on the graphics card for good. */
@@ -128,6 +128,7 @@ export class WormholeView implements View<WormholeSim> {
       shape: shapeOf(k),
       ship,
       fov: (k.fov * Math.PI) / 180,
+      atRest: (v) => seenAtRest(k, ship, v),
       trail,
       object: planetOf(k),
     });
