@@ -1,8 +1,7 @@
 // Shared pieces of the black-hole benchmark: a Vite server and headless Chromium with WebGPU
 // (SwiftShader, so CPU-only: use it for relative timings, not absolute ones), PNG output and
 // an image difference.
-// Playwright is not a dependency of the app: point PLAYWRIGHT at an install if it is not global.
-const { chromium } = await import(process.env.PLAYWRIGHT ?? "playwright");
+import { chromium } from "playwright";
 import { createServer } from "vite";
 import fs from "node:fs";
 import zlib from "node:zlib";

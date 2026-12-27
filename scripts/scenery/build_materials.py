@@ -351,6 +351,8 @@ def cutout(image: Image.Image, recolour=np.eye(3)) -> Image.Image:
 
 
 def main() -> None:
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
     assets = Path(sys.argv[1]) / "src" / "lib" / "assets"
     leaves, barks = assets / "leaves", assets / "bark"
     # The aspen twig was photographed in autumn; this makes it a birch in summer.

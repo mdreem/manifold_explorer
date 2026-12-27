@@ -132,7 +132,8 @@ async function check(browser, url, id) {
     await page.keyboard.down("w");
     const after = await draw(8);
     await page.keyboard.up("w");
-    if (difference(before, after) < 0.05) problems.push("nothing moves while W is held");
+    // Written so that no picture at all, whose difference is not a number, fails too.
+    if (!(difference(before, after) >= 0.05)) problems.push("nothing moves while W is held");
   } catch (e) {
     problems.push(e.message);
   }

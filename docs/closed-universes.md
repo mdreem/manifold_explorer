@@ -79,4 +79,4 @@ not that difference in age.
 ## Sources
 
 The groups and gluings, with their orientation, are those of [gr_raytracer](sources.md#gr_raytracer).
-[Seifert and Weber 1933](sources.md#seifert1933) is the origin of the dodecahedral spaces.
+[Weber and Seifert 1933](sources.md#seifert1933) is the origin of the dodecahedral spaces.

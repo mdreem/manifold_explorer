@@ -49,11 +49,11 @@ the outside of a planet of radius πR − ρ around −c. One slider shows that 
 the same thing.
 
 - **Walking is a rotation about c.** A place on the wall is a point u of a 2-sphere, at
-  cos ρ·c + sin ρ·u. Moving and turning happen there, with the heading carried by parallel
-  transport. Distances along the wall are scaled by sin ρ. (`src/ground/sphere-wall.ts`)
+  cos(ρ/R)·c + sin(ρ/R)·u. Moving and turning happen there, with the heading carried by parallel
+  transport. Distances along the wall are scaled by sin(ρ/R). (`src/ground/sphere-wall.ts`)
 - **Gravity is a knob.** An S³ that does not change has no gravity of its own, so "down" is chosen.
   Jumps are arcs in the local frame, which is accurate because people are small compared with R.
-- **Daylight.** The sun at c is equally far from the whole wall. Its power is scaled by sin² ρ, so
+- **Daylight.** The sun at c is equally far from the whole wall. Its power is scaled by sin²(ρ/R), so
   that the light stays the same when you move the slider.
 - **Crowd.** Walkers wander, keep clear of each other and of you, and push apart when they touch, in
   steps of at most 1/60 s that cover each frame exactly.
@@ -69,6 +69,9 @@ all round like a bowl that never closes. From outside it falls away like a plane
   surface after each step.
 - **The ground repeats.** A lattice of parabolics closes it into a torus (the cusp of a hyperbolic
   manifold).
+- **Flights end 8 curvature radii up.** The numbers that say where you are grow like cosh of the distance, and
+  far enough out their digits no longer hold a place. A link to a flight therefore holds the way there and your
+  rotation (`src/math/canonical-pose.ts`), whose numbers stay small.
 - **A lamp at ξ** lights every point of the horosphere equally.
 
 ## The curvature dial
@@ -101,7 +104,7 @@ the ground, so the heading is carried along correctly.
 - Property tests: great circles close after 2π, isometries keep distances, exp and log undo each
   other, frames stay orthonormal over many small moves (`src/math/*.test.ts`).
 - Walking all the way round the wall comes back to the start for every ρ. A closed walk on the
-  horosphere comes back exactly (`wall.test.ts`, `frame-ground.test.ts`).
+  horosphere comes back exactly (`sphere-wall.test.ts`, `frame-ground.test.ts`).
 - The 600-cell against gr_raytracer. Of the pixels that the app draws, 0.2 % are empty in
   gr_raytracer's picture. Its rods are a little wider, because it smooths edges
   ([PR 12](https://github.com/mdreem/manifold_explorer/pull/12), compared with

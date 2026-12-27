@@ -79,8 +79,8 @@ function projection() {
     const s = 100;
     const sheet = c[1] - s;
     parts.push(text([660, 32], "Hyperbolic space: Klein picture", { weight: 600, size: 16 }));
-    parts.push(line(c, [c[0] - 225, c[1] - 225], GREY, 1.5, DASH));
-    parts.push(line(c, [c[0] + 225, c[1] - 225], GREY, 1.5, DASH));
+    parts.push(line(c, [c[0] - 248, c[1] - 248], GREY, 1.5, DASH));
+    parts.push(line(c, [c[0] + 248, c[1] - 248], GREY, 1.5, DASH));
     const at = (d) => [c[0] + s * Math.sinh(d), c[1] - s * Math.cosh(d)];
     parts.push(line([c[0] - s, sheet], [c[0] + s, sheet], BLUE, 2.5));
     for (const d of [-1.5, -1, -0.5, 0.5, 1, 1.5]) {
@@ -216,14 +216,15 @@ function rays() {
   const V = (r) => (1 - 2 / r) / r ** 2;
   const level = (b, color, label, dy) => {
     const v = 1 / (b * b);
-    let stop = 2;
+    // At the critical b the ray creeps up to the top of the barrier, at r = 3, and stays there.
+    let stop = b < critical ? 2 : 3;
     if (b > critical) for (stop = 12; V(stop) < v;) stop -= 0.01;
     parts.push(line([X(12), Y(v)], [X(stop), Y(v)], color, 2.2));
     parts.push(head([X(stop), Y(v)], [-1, 0], color, 10));
     parts.push(text([X(12), Y(v) + dy], label, { color, anchor: "end", size: 13 }));
   };
   level(5, RED, "b = 5: falls in", -8);
-  level(critical, GREEN, "b = √27 = 5.196: circles", 17);
+  level(critical, GREEN, "b = √27 ≈ 5.196: circles", 17);
   level(6, BLUE, "b = 6: turns back", 17);
   for (const r of [2, 3, 6, 9, 12]) parts.push(text([X(r), y0 + 18], String(r), { size: 12 }));
   parts.push(text([x0 + w / 2, y0 + 40], "distance r (in M)"));

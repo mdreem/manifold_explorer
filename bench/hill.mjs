@@ -6,6 +6,10 @@ import { wholeShader } from "./shader.mjs";
 import fs from "node:fs";
 
 const [file, outFile, itersArg] = process.argv.slice(2);
+if (!file || !outFile) {
+  console.error("usage: node bench/hill.mjs <shader.wgsl> <log.json> [iterations]");
+  process.exit(1);
+}
 const src = wholeShader(file);
 const iters = +(itersArg ?? 30);
 
@@ -18,6 +22,12 @@ const SPACE = process.env.SPACE
       NEAR_K: [0.3, 0.5, 0.7, 1.0, 1.5],
       GROW: [0, 0.25, 0.5, 0.75, 1.0, 1.25],
       GROW_CAP: [1, 1.5, 2, 3, 5, 1000],
+      // The two fast tracers: one plane per ray without spin, constants of motion with it. The
+      // constants above only matter to the general tracer, close to the horizon and inside it.
+      BINET_H: [0.15, 0.2, 0.25, 0.3, 0.35, 0.4],
+      BINET_U: [0.25, 0.35, 0.5, 0.7],
+      MINO_HA: [0.15, 0.2, 0.25, 0.3, 0.35, 0.4],
+      MINO_HR: [0.25, 0.35, 0.5, 0.7],
     };
 // The shipped settings: the quality budget is measured from them.
 const SHIPPED = process.env.BASE
@@ -28,6 +38,10 @@ const SHIPPED = process.env.BASE
       NEAR_K: 0.7,
       GROW: 1.25,
       GROW_CAP: 3,
+      BINET_H: 0.3,
+      BINET_U: 0.5,
+      MINO_HA: 0.3,
+      MINO_HR: 0.5,
     };
 const START = JSON.parse(process.env.START ?? "null") ?? SHIPPED;
 

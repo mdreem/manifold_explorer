@@ -20,6 +20,8 @@ import sys
 FIRST, LAST, STEP = 280.0, 4000.0, 0.005
 OUT = pathlib.Path(__file__).parents[2] / "src/relativity/sunlight.json"
 
+if len(sys.argv) != 2:
+    sys.exit(__doc__)
 with open(sys.argv[1]) as f:
     rows = [[float(x) for x in r[:4]] for r in list(csv.reader(f))[2:]]
 wavelengths = [r[0] for r in rows]

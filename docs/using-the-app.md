@@ -10,7 +10,8 @@ directly: the back of your own head in S³, the Klein-bottle floor, a spinning h
 without a link starts here. Each world's panel lists its own views under "Start from".
 
 **Tours.** The gallery begins with guided tours. An autopilot flies while captions explain, and each step
-waits for what it describes. You may look around during a tour; moving hands the controls back to you.
+waits for what it describes. You may look around during a tour; moving hands the controls back to you. Back
+puts the world where that step began, and an open dialog pauses the tour.
 Until your first input, the opening world drifts slowly by itself.
 
 **Challenges.** Every world has a few, such as reaching your antipode or coming back mirrored. The next open
@@ -32,7 +33,7 @@ The buttons at the top left are the same on desktop and touch, and each has a ke
 | Restart  | R   | Goes back to the start                                  |
 | Compare  | V   | Shows a second world beside this one                    |
 | Share    | L   | Copies a link to exactly this view                      |
-| Controls | H   | Opens or folds the list of keys                         |
+| Controls | H   | Opens or folds the list of keys (not on touch screens)  |
 
 Moving about:
 
@@ -49,7 +50,7 @@ Click the view to capture the mouse; Esc releases it. The list of keys on the sc
 current world and mode.
 
 - **Touch:** drag on the left half of the screen to move and on the right half to look. ▲ and ▼ go up and
-  down, or jump. On a narrow screen the panel starts folded under the buttons.
+  down, or jump, and a third button takes off and lands where that is possible. On a narrow screen the panel starts folded under the buttons.
 - **Gamepad:** sticks to move and look, bumpers to roll, triggers for up and down, A to go faster.
 
 ## Panel, map and links
@@ -69,7 +70,8 @@ the one before.
 
 Two settings are easy to confuse:
 
-- **Movement speed**, at the top of every panel, says only how fast you get around.
+- **Movement speed**, near the top of every panel, says how fast you get around. The city gives it as a part of
+  c, and near the black hole in free fall it becomes your thrust.
 - **Observer boost** shows the view of somebody who flies through your position at β times the speed of
   light, with aberration, Doppler shift and beaming. See
   [The view boost in every world](near-light-speed.md#the-view-boost-in-every-world).

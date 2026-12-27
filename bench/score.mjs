@@ -2,7 +2,7 @@
 // high-accuracy reference of the shipped shader. Usage as a module (see hill.mjs) or
 //   node bench/score.mjs <shader.wgsl|base> [knobs-json]
 import { withBench, diff, savePng } from "./run.mjs";
-import { wholeShader } from "./shader.mjs";
+import { referenceShader, wholeShader } from "./shader.mjs";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 
@@ -16,6 +16,13 @@ export const VIEWS = [
   { name: "close", knobs: { spin: 0.9 }, forward: 18 },
   { name: "near", knobs: { sky: "grid" }, forward: 23 },
   { name: "far", knobs: { sky: "grid", discOut: 60 }, forward: -70 },
+  { name: "jets", knobs: { spin: 0.9, disc: true, discKind: "thick", jets: true } },
+  // Inside the horizon, in free fall: only the general tracer reaches there.
+  {
+    name: "inside",
+    knobs: { spin: 0.9, motion: "fall", sky: "grid" },
+    pose: "192.325_-1.53036_-0.334424_0.174087_-0.966077_0.54613_0.159157_-0.10041_0_-1_0_0.139173_0_0.990268_-0.990268_0_0.139173_0",
+  },
 ];
 export const HELDOUT = [
   { name: "extreme", knobs: { spin: 0.998, sky: "grid" } },
@@ -28,23 +35,13 @@ export const HELDOUT = [
 if (process.env.HELDOUT === "1") VIEWS.splice(0, VIEWS.length, ...HELDOUT);
 // The reference: the shipped shader with tiny steps (knobs below), followed out to r = 3000 M
 // instead of the usual escape radius. Cached per shader text.
-// Each swap must apply: if one no longer matches (the shader was reworded), the reference
-// would silently compare the fast paths with themselves.
-const swap = (src, from, to) => {
-  if (!src.includes(from)) throw new Error(`reference: "${from}" not in the shader`);
-  return src.replace(from, to);
-};
-let REF_SHADER = wholeShader();
-REF_SHADER = swap(REF_SHADER, "let esc = P.steps.z;", "let esc = 3000.0;");
-// The reference traces a = 0 with the general 3D integrator too, not the Binet fast path,
-REF_SHADER = swap(REF_SHADER, "if (SCHWARZSCHILD && (P.body.y", "if (false && (P.body.y");
-// ... and Kerr too, not the Carter-constant (Mino time) path.
-REF_SHADER = swap(
-  REF_SHADER,
-  "if (!SCHWARZSCHILD && surface == 0.0",
-  "if (false && surface == 0.0",
-);
-const REF_DIR = `/tmp/bh-ref-${createHash("sha1").update(REF_SHADER).digest("hex").slice(0, 8)}${process.env.HELDOUT === "1" ? "-heldout" : ""}`;
+const REF_SHADER = referenceShader();
+// Inside the horizon some rays need more than 8000 such steps.
+const REF_KNOBS = { steps: 30000, stepScale: 0.004 };
+const REF_DIR = `/tmp/bh-ref-${createHash("sha1")
+  .update(REF_SHADER + JSON.stringify([REF_KNOBS, VIEWS]))
+  .digest("hex")
+  .slice(0, 8)}${process.env.HELDOUT === "1" ? "-heldout" : ""}`;
 
 export async function reference(run) {
   fs.mkdirSync(REF_DIR, { recursive: true });
@@ -57,8 +54,9 @@ export async function reference(run) {
         height: H,
         frames: 1,
         forward: v.forward,
+        pose: v.pose,
         shader: REF_SHADER,
-        knobs: { ...v.knobs, steps: 8000, stepScale: 0.004 },
+        knobs: { ...v.knobs, ...REF_KNOBS },
       });
       fs.writeFileSync(f, r.pixels);
       savePng(`${REF_DIR}/${v.name}.png`, W, H, r.pixels);
@@ -74,8 +72,11 @@ export async function score(run, refs, { shader, knobs = {}, frames = 4, save } 
   const res = { views: {}, ms: 0 };
   for (const v of VIEWS) {
     const k = { ...v.knobs, ...knobs };
-    const r = await run({ width: W, height: H, frames, forward: v.forward, shader, knobs: k });
-    const t = median((r.gpu.length ? r.gpu : r.wall).slice(1));
+    const { forward, pose } = v;
+    const r = await run({ width: W, height: H, frames, forward, pose, shader, knobs: k });
+    const all = r.gpu.length ? r.gpu : r.wall;
+    // The first frame warms up; with only one there is nothing else to go by.
+    const t = median(all.length > 1 ? all.slice(1) : all);
     const d = diff(r.pixels, refs[v.name]);
     res.views[v.name] = { ms: +t.toFixed(1), mae: +d.mae.toFixed(3), bad: +d.bad.toFixed(4) };
     res.ms += t;

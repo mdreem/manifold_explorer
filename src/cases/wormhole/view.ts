@@ -2,7 +2,7 @@ import { blackbodyTable } from "../../bh/blackbody";
 import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
 import type { View } from "../../shell/split-world";
 import { PARAMS_LENGTH, TABLE_STRIDE } from "../../wormhole/params";
-import { PlanetMaps } from "../../wormhole/planet";
+import { PlanetMaps } from "../../render/planet-maps";
 import { buildShader, viewShader } from "../../wormhole/shaders";
 import { drawWormholeDiagram } from "./diagram";
 import { planetOf, raysOf, seenAtRest, shapeOf, writeUniforms } from "./scene";

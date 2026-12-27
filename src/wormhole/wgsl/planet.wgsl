@@ -1,4 +1,4 @@
-// The object's looks: the Earth from satellite maps (src/wormhole/planet.ts), with clouds, sea
+// The object's looks: the Earth from satellite maps (src/render/planet-maps.ts), with clouds, sea
 // glint, city lights and an atmosphere. Everything here is in units of its radius, about its
 // centre, for a ray that is close to straight there (`Line` in lookup.wgsl).
 

@@ -8,11 +8,12 @@ Headless tooling used to tune the shader in `src/bh/wgsl/`. Not part of the app 
   shader with tiny steps, followed out to r = 3000 M. `HELDOUT=1` switches to views the tuning never saw.
 - `shader.mjs`: puts the shader together from its files.
 - `hill.mjs`: hill climbing over the shader's tunable constants and the step-size knob. A move is
-  kept if it is at least 3% faster (SwiftShader timings are noisy: re-check close calls) and every view stays within the quality budget (mean error up
-  at most 0.4 of 255, at most 0.3% more pixels off by more than 24).
+  kept if it is at least 3% faster (SwiftShader timings are noisy: re-check close calls) and every view stays
+  within the quality budget: a mean error of at most max(1.5 × shipped, shipped + 0.4) of 255, and at most
+  0.3% more pixels off by more than 24.
 
 ```sh
-PLAYWRIGHT=/path/to/playwright/index.mjs npm run bench:bh   # time + error of the shipped shader
+npm run bench:bh   # time + error of the shipped shader
 node bench/hill.mjs src/bh/wgsl/kerr.wgsl /tmp/log.json 40
 ```
 

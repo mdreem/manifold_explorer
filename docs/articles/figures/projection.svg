@@ -36,8 +36,8 @@
 <text x="220" y="254" fill="#1f2933" font-size="14" text-anchor="middle" font-weight="400">centre</text>
 <text x="220" y="366" fill="#66727f" font-size="14" text-anchor="middle" font-weight="400">the far half needs a second pass</text>
 <text x="660" y="32" fill="#1f2933" font-size="16" text-anchor="middle" font-weight="600">Hyperbolic space: Klein picture</text>
-<line x1="660" y1="330" x2="435" y2="105" stroke="#9aa5b1" stroke-width="1.5" stroke-dasharray="5 5"/>
-<line x1="660" y1="330" x2="885" y2="105" stroke="#9aa5b1" stroke-width="1.5" stroke-dasharray="5 5"/>
+<line x1="660" y1="330" x2="412" y2="82" stroke="#9aa5b1" stroke-width="1.5" stroke-dasharray="5 5"/>
+<line x1="660" y1="330" x2="908" y2="82" stroke="#9aa5b1" stroke-width="1.5" stroke-dasharray="5 5"/>
 <line x1="560" y1="230" x2="760" y2="230" stroke="#1f6feb" stroke-width="2.5" />
 <line x1="660" y1="330" x2="447.07" y2="94.76" stroke="#d9dee4" stroke-width="1.5" />
 <circle cx="447.07" cy="94.76" r="4" fill="#1f2933"/>
