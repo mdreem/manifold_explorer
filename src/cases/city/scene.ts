@@ -10,7 +10,6 @@ import { type Mat4, identity } from "../../math/mat4";
 import { sightTest } from "../../math/sight";
 import { FLAT } from "../../math/space";
 import type { WalkingPerson } from "../../people/people";
-import { gammaOf } from "../../relativity/observer";
 import type { V3 } from "../../relativity/worldline";
 import type { Effects } from "../../render/curved/renderer";
 import type { DuePart } from "../../render/curved/sun-shadows";
@@ -62,13 +61,10 @@ export interface CityCamera {
 
 export function cameraOf(sim: CitySim, aspect: number): CityCamera {
   const { aberration, delay, contraction, heat, fov } = sim.k;
-  const velocity = sim.observer();
-  const gamma = gammaOf(velocity);
-  const [x, y, z] = velocity;
-  const boost: LightBoost = { u: [x * gamma, y * gamma, z * gamma], gamma };
+  const { axes, boost } = sim.observer();
   return {
     eye: sim.eye,
-    axes: sim.axes(),
+    axes,
     boost,
     bent: aberration ? boost : { u: [0, 0, 0], gamma: 1 },
     effects: { aberration, delay, contraction, heat },
@@ -344,7 +340,7 @@ class Gathering {
     if (this.apparent(at) > SMALL) return;
     const [nm, power] = LAMPS[state];
     const seen = nm / dopplerOf(this.camera.boost, at);
-    if (state === "red" && seen < 545 && seen > 490 && Math.hypot(...at) < 60)
+    if (this.k.doppler && state === "red" && seen < 545 && seen > 490 && Math.hypot(...at) < 60)
       this.redLooksGreen = true;
     this.bulbs.push({ frame, nm, power });
   }

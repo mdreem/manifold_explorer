@@ -16,13 +16,15 @@ import { boostVelocity } from "./observer-boost";
 type Row = SpeedReadout["rows"][number];
 
 const AHEAD: V3 = [0, 0, -1];
+const back = ([x, y, z]: V3): V3 => [-x, -y, -z];
 
 const boostRow = (beta: number): Row => ["View boost", `${beta.toFixed(2).replace("-", "−")} c`];
 const gammaRow = (gamma: number): Row => ["Time dilation γ", gamma.toFixed(gamma < 100 ? 2 : 0)];
 
 /** Frequency of light from straight ahead, compared with what someone at rest sees. */
-function lightRow(view: V3): Row {
-  const doppler = dopplerSeen(view, AHEAD);
+function lightRow(view: V3, aberration = true): Row {
+  // Without aberration, what is straight ahead in the picture is so for someone at rest too.
+  const doppler = aberration ? dopplerSeen(view, AHEAD) : 1 / dopplerSeen(back(view), AHEAD);
   const times = doppler.toFixed(2);
   const change = times === "1.00" ? "" : doppler > 1 ? " (bluer)" : " (redder)";
   return ["Light ahead", `×${times}${change}`];
@@ -62,7 +64,13 @@ export function lightSpeedReadout(s: {
 }
 
 /** Speed in a city where light goes at `c` metres per second. */
-export function cityReadout(own: V3, view: V3, boost: number, c: number, doppler: boolean) {
+export function cityReadout(
+  own: V3,
+  view: V3,
+  boost: number,
+  c: number,
+  { doppler, aberration }: { readonly doppler: boolean; readonly aberration: boolean },
+) {
   const metres = Math.hypot(...own) * c;
   const still = metres < 0.05;
   const inMetres = `${metres.toFixed(1)} m/s`;
@@ -72,7 +80,7 @@ export function cityReadout(own: V3, view: V3, boost: number, c: number, doppler
     boost,
     more: [
       ...(boost ? [] : [["In metres", inMetres] as const]),
-      ...(doppler ? [lightRow(view)] : []),
+      ...(doppler ? [lightRow(view, aberration)] : []),
     ],
   });
 }

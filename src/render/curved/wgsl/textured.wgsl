@@ -21,7 +21,7 @@ struct VsOut {
   @location(3) chi: f32,
   @location(4) @interpolate(flat) layer: u32,
   @location(5) color: vec3f,
-  @location(6) by: vec3f,  // the Shifts of a moving thing
+  @location(6) by: vec4f,  // the Shifts of a moving thing
   @location(7) sun: vec3f, // where a moving thing gets its sunlight from
   @location(8) @interpolate(flat) moves: u32,
   @location(9) casts: vec3f, // where it is in the shadow map of moving things
@@ -37,7 +37,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   var p = frame.view * (thing.model * laid.point);
   var n = frame.view * (thing.model * laid.normal);
   var out: VsOut;
-  out.by = vec3f(1.0);
+  out.by = vec4f(1.0);
   out.casts = p.xyz;
   let speed = length(thing.motion.xyz);
   // Only flat space has moving things, so `model` is a rotation and a place.
@@ -57,7 +57,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
     // The sun, first for the thing as a whole and then for the part of it.
     let sun = received(frame.lamp.xyz, ship.v);
     let here = received(sun.xyz, at.w);
-    out.by = vec3f(sent_shift(ship, at.x, at.w), sun.w * here.w, received_around(n.xyz, ship.v));
+    out.by = vec4f(sent_shift(ship, at.x, at.w), sun.w * here.w, received_around(n.xyz, ship.v));
     out.sun = here.xyz;
     if (SHADOWS) {
       out.casts = casts_at(ship, thing.model[3].xyz, at.x, sun.xyz, frame.lamp.xyz, shade.map.up.xyz);
@@ -98,7 +98,7 @@ fn picture(in: VsOut, texel: vec3f, leaf: bool) -> vec3f {
     let sun = frame.lamp_color.rgb * sun_on(in, n.xyz, in.sun, leaf);
     let around = to_linear(paint * fill);
     let lamp = to_linear(paint * (fill + sun)) - around;
-    let by = Shifts(in.by.x, in.by.y, in.by.z);
+    let by = Shifts(in.by.x, in.by.y, in.by.zw);
     return arriving_moving(around, lamp, other.xyz, by, in.p, in.chi);
   }
   if (SHADOWS) {

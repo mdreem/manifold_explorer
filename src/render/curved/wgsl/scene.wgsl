@@ -263,11 +263,11 @@ fn arriving_from(rgb: vec3f, beyond: vec3f, p: vec4f, chi: f32) -> vec3f {
 }
 
 // How the light of a moving surface is shifted: on its way from there to a camera at rest, on its
-// way there from the lamp, and there from all around.
+// way there from the lamp, and there from all around, with the `beam` of that: received_around().
 struct Shifts {
   sent: f32,
   lamp: f32,
-  around: f32,
+  around: vec2f,
 };
 
 // The same for a surface that moves: `around` and `lamp` are its looks in the light from all around
@@ -281,11 +281,10 @@ fn arriving_moving(
   let beaming = frame.shift.y;
   var light = moving_light(lamp, beyond.xy * dot(lamp, LUMINANCE), d,
     select(1.0, by.lamp, shown), 1.0, beaming);
-  // Light from everywhere is radiance, whose fifth power counts, two more than for a beam.
-  let got = select(1.0, by.around, shown);
-  var sky = moving_light(around, beyond.xy * dot(around, LUMINANCE), d, got, got * got, beaming);
+  let got = select(vec2f(1.0), by.around, shown);
+  var sky = moving_light(around, beyond.xy * dot(around, LUMINANCE), d, got.x, got.y, beaming);
   if (SHADOWS) {
-    sky *= skylight_colour(d * got);
+    sky *= skylight_colour(d * got.x);
   }
   light += sky;
   light += own_glow(beyond.z, d);
@@ -308,8 +307,16 @@ fn look_at_pixel(position: vec4f) {
 // Doppler factor of light that is seen to come from the direction `seen`, from things at rest.
 // Without aberration that is the direction it has for someone at rest.
 fn shift_seen(seen: vec3f) -> f32 {
-  let along = dot(frame.boost.xyz, seen);
-  return select(1.0 / (frame.boost.w - along), frame.boost.w + along, frame.effects.x < 0.5);
+  return select(1.0 / slowed(seen), frame.boost.w + dot(frame.boost.xyz, seen), frame.effects.x < 0.5);
+}
+
+// γ − γβ·seen. Close to the way ahead that is a small difference of large numbers, so it is taken
+// from (γ − x)(γ + x) = 1 + |γβ × seen|² there.
+fn slowed(seen: vec3f) -> f32 {
+  let u = frame.boost.xyz;
+  let along = dot(u, seen);
+  let across = cross(u, seen);
+  return select(frame.boost.w - along, (1.0 + dot(across, across)) / (frame.boost.w + along), along > 0.0);
 }
 
 // The light that a thing gives off by its own warmth.
@@ -341,5 +348,8 @@ fn spectral_picture(rgb: vec3f, more: vec2f, blue: f32, d: f32, warmth: f32) -> 
 fn lamp_picture(nm: f32, power: f32, p: vec4f, chi: f32) -> vec3f {
   let d = select(1.0, shift_from(p), frame.shift.w > 0.5);
   let gain = select(1.0, d * d * d * d, frame.shift.y > 0.5);
-  return to_screen(frame.shift.z * power * gain * clearness(chi) * pure_light(nm / d));
+  let fog = to_linear(frame.fog.rgb);
+  let air = shifted_light(fog, HAZE_BEYOND * dot(fog, LUMINANCE), 0.0, d, frame.shift.y);
+  let light = mix(air, power * gain * pure_light(nm / d), clearness(chi));
+  return to_screen(frame.shift.z * (light + own_glow(1.0, d)));
 }

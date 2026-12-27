@@ -18,7 +18,7 @@ struct VsOut {
   @location(2) uv: vec2f,
   @location(3) chi: f32,
   @location(4) @interpolate(flat) brightness: f32,
-  @location(5) by: vec3f,  // the Shifts of someone who walks
+  @location(5) by: vec4f,  // the Shifts of someone who walks
   @location(6) sun: vec3f, // where they get their sunlight from
   @location(7) @interpolate(flat) moves: u32,
   @location(8) casts: vec3f, // where they are in the shadow map of moving things
@@ -44,7 +44,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
   var p = frame.view * (figure.model * laid.point);
   var n = frame.view * (figure.model * laid.normal);
   var out: VsOut;
-  out.by = vec3f(1.0);
+  out.by = vec4f(1.0);
   out.casts = p.xyz;
   // Someone who walks: every part of them is seen at its own time, and so in a pose of its own.
   // One round is enough, since limbs swing slowly next to light.
@@ -64,7 +64,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
     n = vec4f(turn * normalize(vec4f(v.normal.xyz, 0.0) * pose.m), 0.0);
     let sun = received(frame.lamp.xyz, ship.v);
     let here = received(sun.xyz, w);
-    out.by = vec3f(sent_shift(ship, at, w), sun.w * here.w, received_around(n.xyz, ship.v));
+    out.by = vec4f(sent_shift(ship, at, w), sun.w * here.w, received_around(n.xyz, ship.v));
     out.sun = here.xyz;
     if (SHADOWS) {
       out.casts = casts_at(ship, figure.model[3].xyz, at, sun.xyz, frame.lamp.xyz, shade.map.up.xyz);
@@ -101,7 +101,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     let sun = frame.lamp_color.rgb * facing;
     let around = to_linear(paint * fill);
     let lamp = to_linear(paint * (fill + sun)) - around;
-    let by = Shifts(in.by.x, in.by.y, in.by.z);
+    let by = Shifts(in.by.x, in.by.y, in.by.zw);
     return vec4f(arriving_moving(around, lamp, CLOTH_BEYOND, by, in.p, in.chi), texel.a);
   }
   let rgb = paint * (surface_light(p, n) + frame.light.w);

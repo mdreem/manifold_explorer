@@ -76,11 +76,26 @@ fn received(source: vec3f, v: vec3f) -> vec4f {
   return vec4f((source + v * (g * g / (g + 1.0) * along + g)) / shift, shift);
 }
 
-// How much an even light from all sides is shifted when it falls on a surface with normal n that
-// moves at v: that of the light from two thirds of the way to the normal, the average over what
-// the surface sees, weighted as it shines there.
-fn received_around(n: vec3f, v: vec3f) -> f32 {
-  return sqrt(1.0 - dot(v, v)) / (1.0 - 0.6667 * dot(v, n));
+// An even light from all sides, falling on a surface with normal n (on board) that moves at v. The
+// light from each direction has a shift D of its own, and most of the energy is in the light from
+// ahead, whatever way the surface faces. With I_p the average of D^p over what the surface sees,
+// weighted as it shines there, the irradiance rises by I_4. Both integrals have a closed form; with
+// un = γ v·n, L = √(1 + un²) and a = un / L:
+//   I_4 = γ L (1 + a)³ (3 − a) / 3,
+//   I_5 = γ² L (1 + a)³ (2 (1 + a)(6 − 4a + a²) + (v² − a²)(3 − a)) / 12.
+// Gives the shift I_5 / I_4, the average weighted by energy, and `beam` for moving_light(), such that
+// shift² · beam is I_4.
+fn received_around(n: vec3f, v: vec3f) -> vec2f {
+  let v2 = dot(v, v);
+  let g = 1.0 / sqrt(1.0 - v2);
+  let un = g * dot(v, n);
+  let l = sqrt(1.0 + un * un);
+  let a = un / l;
+  // 1 + a, without the difference of nearly equal numbers for a surface that faces backwards.
+  let b = select(1.0 / (l * (l - un)), 1.0 + a, un >= 0.0);
+  let i4 = g * l * b * b * b * (3.0 - a) / 3.0;
+  let shift = 0.25 * g * (2.0 * b * (6.0 - 4.0 * a + a * a) / (3.0 - a) + v2 - a * a);
+  return vec2f(shift, i4 / (shift * shift));
 }
 
 // A point of a thing, in its own frame (metres), and how it moves there (units of c).

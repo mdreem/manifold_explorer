@@ -28,9 +28,7 @@ fn vs(@builtin(vertex_index) i: u32) -> SkyOut {
 fn fs(in: SkyOut) -> @location(0) vec4f {
   let seen = normalize(vec3f(in.ndc / frame.proj.xy, -1.0));
   // Aberration backwards: where this light comes from in the city.
-  let u = frame.boost.xyz;
-  let g = frame.boost.w;
-  let bent = normalize(seen + u * (dot(u, seen) / (g + 1.0) - 1.0));
+  let bent = normalize(seen - frame.boost.xyz * ((1.0 + slowed(seen)) / (frame.boost.w + 1.0)));
   let n = select(seen, bent, frame.effects.x > 0.5);
   let d = select(1.0, shift_seen(seen), frame.shift.w > 0.5);
 

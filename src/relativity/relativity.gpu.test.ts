@@ -178,6 +178,66 @@ describe.skipIf(!hasGpu)("special relativity in the shaders", () => {
     });
   });
 
+  it("adds up the light from all around as a moving surface gets it", async () => {
+    const cases: [n: V3, v: V3][] = [
+      [
+        [0, 1, 0],
+        [0, 0, 0],
+      ],
+      [
+        [0, 1, 0],
+        [0, 0, -0.95],
+      ],
+      [
+        [0, 0, -1],
+        [0, 0, -0.95],
+      ],
+      [
+        [0, 0, 1],
+        [0, 0, -0.95],
+      ],
+      [
+        [0.6, 0, 0.8],
+        [0.5, 0, -0.3],
+      ],
+    ];
+    const got = await run(
+      cases.length,
+      cases
+        .map(([n, v], i) => `out[${i}] = vec4f(received_around(${vec(n)}, ${vec(v)}), 0.0, 0.0);`)
+        .join("\n"),
+    );
+    cases.forEach(([n, v], i) => {
+      const g = 1 / Math.sqrt(1 - v[0] ** 2 - v[2] ** 2);
+      // Over the half of the sky that the surface faces, evenly in cos² θ, so weighted as it shines.
+      const [a, b]: [V3, V3] =
+        n[1] === 1
+          ? [
+              [1, 0, 0],
+              [0, 0, 1],
+            ]
+          : [
+              [0, 1, 0],
+              [-n[2], 0, n[0]],
+            ];
+      const N = 400;
+      let [i4, i5] = [0, 0];
+      for (let j = 0; j < N; j++)
+        for (let k = 0; k < N; k++) {
+          const c = Math.sqrt((j + 0.5) / N);
+          const s = Math.sqrt(1 - c * c);
+          const ph = (2 * Math.PI * (k + 0.5)) / N;
+          const from = n.map((x, m) => c * x + s * (Math.cos(ph) * a[m] + Math.sin(ph) * b[m]));
+          const D = 1 / (g * (1 - from[0] * v[0] - from[1] * v[1] - from[2] * v[2]));
+          i4 += D ** 4 / N ** 2;
+          i5 += D ** 5 / N ** 2;
+        }
+      const [shift, beam] = got.slice(4 * i, 4 * i + 2);
+      expect(shift / (i5 / i4)).toBeCloseTo(1, 2);
+      expect((shift ** 2 * beam) / i4).toBeCloseTo(1, 2);
+    });
+  });
+
   it("puts every point of a stiff thing where lookBack() says it was", async () => {
     const [w, g]: [V3, number] = [[0.6, 0, -0.5], 1 / Math.sqrt(1 - 0.61)];
     const o: V3 = [4, -1, -9];

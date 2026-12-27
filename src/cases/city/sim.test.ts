@@ -45,10 +45,16 @@ describe("city simulation", () => {
     expect(speedOf(sim)).toBeLessThan(1);
   });
 
+  it("is no faster with two keys than with one", () => {
+    const sim = new CitySim();
+    run(sim, 3, { ...IDLE_INPUT, move: [1, 0, 1] }, knobs({ speed: 0.6 }));
+    expect(speedOf(sim)).toBeCloseTo(0.6, 3);
+  });
+
   it("adds the boost to your own speed by the relativistic sum", () => {
     const sim = new CitySim();
     run(sim, 3, FORWARD, knobs({ beta: 0.8, speed: 0.5, boostDir: "north" }));
-    expect(Math.hypot(...sim.observer())).toBeCloseTo((0.8 + 0.5) / (1 + 0.8 * 0.5), 3);
+    expect(Math.hypot(...sim.observer().velocity)).toBeCloseTo((0.8 + 0.5) / (1 + 0.8 * 0.5), 3);
     expect(sim.achieved()).toContain("fast");
     expect(sim.achieved()).toEqual([]);
   });

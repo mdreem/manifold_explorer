@@ -162,7 +162,10 @@ const rayleigh = (l: number): number => (550 / Math.max(l, 280)) ** 4;
 function raw(D: number): { columns: Rgb[]; logScale: number } {
   const logScale = peak(D);
   const columns = [0, 1, 2, 3, 4].map((i) => shifted(D, logSunlight, (l) => bands(l)[i], logScale));
-  columns.push(shifted(D, logSunlight, rayleigh, logScale), shifted(D, logHeat, one, logScale));
+  // Shifted to the red, warmth is far too faint to be looked up. Sunlight, which ends at 280 nm, is
+  // fainter still there, and to divide by it would give infinity.
+  const heat: Rgb = D < 1 ? [0, 0, 0] : shifted(D, logHeat, one, logScale);
+  columns.push(shifted(D, logSunlight, rayleigh, logScale), heat);
   return { columns, logScale };
 }
 
