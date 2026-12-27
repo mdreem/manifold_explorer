@@ -7,8 +7,8 @@ import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case
 import type { View } from "../../shell/split-world";
 import { drawBhDiagram } from "./diagram";
 import type { BhKnobs } from "./knobs";
-import { DISC_SAMPLES, UNIFORMS, discRadii, discTemperatures, writeUniforms } from "./scene";
-import { flowGas, flowOn, jetsOn, spinOf, thinDiscOn } from "./parts";
+import { DISC_SAMPLES, UNIFORMS, discRadii, discTable, writeUniforms } from "./scene";
+import { flowGas, flowOn, jetsOn, spinOf, streaksOn, thinDiscOn } from "./parts";
 import type { BhSim } from "./sim";
 
 /** The shader for one kind of centre, ready to draw. */
@@ -17,17 +17,32 @@ interface Program {
   readonly bindings: GPUBindGroup;
 }
 
+/** What a specialised version of the shader can have (the overrides in src/bh/wgsl/kerr.wgsl). */
+type Feature = "SCHWARZSCHILD" | "STREAKS" | "FLOW" | "JETS" | "KNOTS";
+
+/** All that the knobs can ask for. Only the thin disc has streaks, and only spin brings jets. */
+const VARIANTS: readonly (readonly Feature[])[] = [
+  ...[[], ["STREAKS"], ["FLOW"]].flatMap((disc) =>
+    [[], ["JETS"], ["JETS", "KNOTS"]].map((jets) => [...disc, ...jets] as Feature[]),
+  ),
+  ["SCHWARZSCHILD"],
+  ["SCHWARZSCHILD", "STREAKS"],
+];
+const nameOf = (features: readonly Feature[]): string => ["kerr", ...features].join(" ");
+
+/** What the knobs need. */
+function featuresOf(k: BhKnobs): Feature[] {
+  const disc: Feature[] = flowOn(k) ? ["FLOW"] : streaksOn(k) ? ["STREAKS"] : [];
+  if (jetsOn(k)) return [...disc, "JETS", ...(k.jetKnots > 1 ? (["KNOTS"] as const) : [])];
+  // The thick flow's light is added up by the tracers for spin, which do without it too.
+  return spinOf(k) === 0 && !flowOn(k) ? ["SCHWARZSCHILD", ...disc] : disc;
+}
+
 /** What the view has on the graphics card. */
 interface Stage {
   readonly queue: GPUQueue;
-  readonly kerr: Program;
-  readonly schwarzschild: Program;
-  readonly jets: Program;
-  readonly flow: Program;
-  readonly flowAndJets: Program;
-  /** With knots in the jets. */
-  readonly knottedJets: Program;
-  readonly flowAndKnottedJets: Program;
+  /** By `nameOf` their features. */
+  readonly programs: ReadonlyMap<string, Program>;
   readonly uniforms: GPUBuffer;
   readonly disc: GPUBuffer;
   readonly colours: GPUBuffer;
@@ -37,7 +52,7 @@ interface Stage {
   readonly knots: GPUBuffer;
 }
 
-/** The knobs that the disc's temperatures depend on. */
+/** The knobs that the thin disc's table depends on. */
 const discKey = (k: BhKnobs): string =>
   [k.spin, k.body, k.starRadius, k.discIn, k.discOut, k.discT, k.discPull].join("|");
 
@@ -45,7 +60,7 @@ const discKey = (k: BhKnobs): string =>
 export class BhView implements View<BhSim> {
   private stage?: Stage;
   private readonly data = new Float32Array(UNIFORMS);
-  /** The disc whose temperatures are on the graphics card. */
+  /** The disc whose table is on the graphics card. */
   private disc = "";
   /** The jets whose plasma is on the graphics card. */
   private jets = "";
@@ -63,7 +78,7 @@ export class BhView implements View<BhSim> {
     const table = blackbodyTable();
     const uniforms = buffer(this.data.byteLength, GPUBufferUsage.UNIFORM);
     const colours = buffer(table.byteLength, GPUBufferUsage.STORAGE);
-    const disc = buffer(DISC_SAMPLES * 4, GPUBufferUsage.STORAGE);
+    const disc = buffer(DISC_SAMPLES * 16, GPUBufferUsage.STORAGE);
     const wall = buffer(JET_ROWS * 48, GPUBufferUsage.STORAGE);
     const gas = buffer(FLOW_ROWS * 32, GPUBufferUsage.STORAGE);
     const hues = buffer(HUES * 32, GPUBufferUsage.STORAGE);
@@ -72,10 +87,11 @@ export class BhView implements View<BhSim> {
     device.queue.writeBuffer(hues, 0, synchrotronTable());
     device.queue.writeBuffer(knots, 0, knotTable());
     // Specialisations of one shader: a = 0 folds the Kerr field down to Schwarzschild's at compile
-    // time, and only a hole with jets or a thick flow pays for them. All draw straight into the
+    // time, and only a picture with jets, a thick flow or streaks pays for them. All draw straight into the
     // single-sampled target: every pixel is one ray, so MSAA would only store the same colour four
     // times.
-    const program = async (label: string, constants: Record<string, number>): Promise<Program> => {
+    const program = async (features: readonly Feature[]): Promise<[string, Program]> => {
+      const label = nameOf(features);
       const pipeline = await device.createRenderPipelineAsync({
         label,
         layout: "auto",
@@ -84,7 +100,7 @@ export class BhView implements View<BhSim> {
           module,
           entryPoint: "fs",
           targets: [{ format: gpu.format }],
-          constants,
+          constants: Object.fromEntries(features.map((f) => [f, 1])),
         },
         primitive: { topology: "triangle-list" },
       });
@@ -95,27 +111,12 @@ export class BhView implements View<BhSim> {
           resource: { buffer: b },
         })),
       });
-      return { pipeline, bindings };
+      return [label, { pipeline, bindings }];
     };
-    const [kerr, schwarzschild, jets, knottedJets, flow, flowAndJets, flowAndKnottedJets] =
-      await Promise.all([
-        program("kerr", {}),
-        program("schwarzschild", { SCHWARZSCHILD: 1 }),
-        program("kerr with jets", { JETS: 1 }),
-        program("kerr with knots in the jets", { JETS: 1, KNOTS: 1 }),
-        program("kerr with thick flow", { FLOW: 1 }),
-        program("kerr with thick flow and jets", { FLOW: 1, JETS: 1 }),
-        program("kerr with thick flow and knots", { FLOW: 1, JETS: 1, KNOTS: 1 }),
-      ]);
+    const programs = new Map(await Promise.all(VARIANTS.map(program)));
     this.stage = {
       queue: device.queue,
-      kerr,
-      schwarzschild,
-      jets,
-      knottedJets,
-      flow,
-      flowAndJets,
-      flowAndKnottedJets,
+      programs,
       uniforms,
       disc,
       colours,
@@ -132,7 +133,7 @@ export class BhView implements View<BhSim> {
     const key = discKey(sim.k);
     if (key !== this.disc) {
       this.disc = key;
-      queue.writeBuffer(disc, 0, discTemperatures(sim.k));
+      queue.writeBuffer(disc, 0, discTable(sim.k));
     }
     const withJets = jetsOn(sim.k);
     const jetKey = [sim.k.spin, sim.k.jetGamma, sim.k.jetReach].join("|");
@@ -159,19 +160,12 @@ export class BhView implements View<BhSim> {
       ],
       timestampWrites: target.timestampWrites,
     });
-    const { pipeline, bindings } = this.program(this.stage, sim.k);
-    pass.setPipeline(pipeline);
-    pass.setBindGroup(0, bindings);
+    const program = this.stage.programs.get(nameOf(featuresOf(sim.k)));
+    if (!program) throw new Error(`no shader for ${nameOf(featuresOf(sim.k))}`);
+    pass.setPipeline(program.pipeline);
+    pass.setBindGroup(0, program.bindings);
     pass.draw(3);
     pass.end();
-  }
-
-  private program(stage: Stage, k: BhKnobs): Program {
-    const knots = k.jetKnots > 1;
-    if (flowOn(k) && jetsOn(k)) return knots ? stage.flowAndKnottedJets : stage.flowAndJets;
-    if (flowOn(k)) return stage.flow;
-    if (jetsOn(k)) return knots ? stage.knottedJets : stage.jets;
-    return spinOf(k) === 0 ? stage.schwarzschild : stage.kerr;
   }
 
   diagram(sim: BhSim, d: DiagramContext): void {

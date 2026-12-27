@@ -11,6 +11,8 @@ import mino from "./wgsl/mino.wgsl?raw";
 import schwarzschild from "./wgsl/schwarzschild.wgsl?raw";
 import space from "./wgsl/space.wgsl?raw";
 import straight from "./wgsl/straight.wgsl?raw";
+import streaks from "./wgsl/streaks.wgsl?raw";
+import time from "./wgsl/time.wgsl?raw";
 
 /** The full-screen Kerr–Schild ray tracer, in one piece. */
 export const kerrShader = resolveIncludes(kerr, {
@@ -25,4 +27,6 @@ export const kerrShader = resolveIncludes(kerr, {
   "bh/schwarzschild": schwarzschild,
   "bh/space": space,
   "bh/straight": straight,
+  "bh/streaks": streaks,
+  "bh/time": time,
 });

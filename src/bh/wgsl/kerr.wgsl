@@ -17,7 +17,7 @@ struct Params {
   e2: vec4f,     // up
   e3: vec4f,     // back
   proj: vec4f,   // fx, fy, pixel angle (rad), clock of the knots
-  disc: vec4f,   // r_in, r_out, disc (0 none, 1 even, 2 limb-darkened), T(r) table count
+  disc: vec4f,   // r_in, r_out, disc (0 none, 1 even, 2 limb-darkened), rows of its table
   body: vec4f,   // horizon r+, surface radius (0: black hole), surface T (K), exposure
   steps: vec4f,  // max steps, step scale, escape radius, sky (0 stars, 1 grid)
   shift: vec4f,  // redshift on (1/0), disc brightness, star brightness, sky brightness
@@ -32,6 +32,9 @@ struct Params {
   // Knots in the jets: what they add, as a multiple of the brightness (0: none), time between two,
   // half their length in time, half their width round the jet (rad).
   knots: vec4f,
+  // Streaks in the thin disc: their clock, how strongly they change ln T, how many clumps fit round
+  // the disc, and by how much ln T is lowered so that the disc gives off the same heat.
+  streaks: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -59,12 +62,17 @@ override JETS: bool = false;
 override KNOTS: bool = false;
 // Set per pipeline: with the thick, hot flow round a hole (src/bh/flow.ts).
 override FLOW: bool = false;
+// Set per pipeline: with streaks in the thin disc (src/bh/streaks.ts).
+override STREAKS: bool = false;
+// Something that moves, so that the light's travel time counts.
+override TIMED: bool = KNOTS || STREAKS;
 // Something transparent that glows, so that a ray has to be followed to its very end.
 override GLOWING: bool = JETS || FLOW;
 // Linear sRGB of black-body light, 256 entries evenly in log T from 500 K to 100 000 K.
 @group(0) @binding(1) var<storage, read> blackbody: array<vec4f>;
-// Disc temperature (K) at radii evenly spaced in ln r from r_in to r_out.
-@group(0) @binding(2) var<storage, read> disc_t: array<f32>;
+// The thin disc at radii evenly spaced in ln r from r_in to r_out: temperature (K), and which place of the
+// streaks' pattern the gas carries: how much earlier, at how much less angle, and at which ln r.
+@group(0) @binding(2) var<storage, read> disc_table: array<vec4f>;
 // The plasma on the jets' wall, evenly in ln r (jetTable in src/bh/jet.ts).
 struct JetRow {
   u: vec4f, // velocity (t, r, θ, φ), Boyer–Lindquist, with the t and φ parts times Δ
@@ -96,7 +104,9 @@ const HUE_HI: f32 = 43.7491168; // ln 10¹⁹
 #include "render/stars"
 #include "bh/space"
 #include "bh/ends"
+#include "bh/streaks"
 #include "bh/disc"
+#include "bh/time"
 #include "bh/jets"
 #include "bh/knots"
 #include "bh/flow"
@@ -136,14 +146,14 @@ fn glow_piece(q0: JetPoint, q1: JetPoint, span: f32, kt: f32, kphi: f32) {
   }
 }
 
-// The light of jets and flow on a short step of the general tracer, h long in the affine parameter.
-fn general_glow(x: vec3f, p: vec4f, xn: vec3f, pn: vec4f, h: f32, a: f32) {
+// The light of jets and flow on a short step of the general tracer, h long in the affine parameter and
+// dt in time.
+fn general_glow(x: vec3f, p: vec4f, xn: vec3f, pn: vec4f, h: f32, dt: f32, a: f32) {
   var q0 = jet_point(x, p, a);
   var q1 = jet_point(xn, pn, a);
   if (KNOTS) {
     q0.t = ray_time - ks_ahead(1.0 / q0.rho, a);
-    ray_time += 0.5 * h * (upper_t(x, p, a) + upper_t(xn, pn, a));
-    q1.t = ray_time - ks_ahead(1.0 / q1.rho, a);
+    q1.t = ray_time + dt - ks_ahead(1.0 / q1.rho, a);
   }
   let r = 0.5 / q0.rho + 0.5 / q1.rho;
   glow_piece(q0, q1, h / (r * r + a * a * q0.c * q1.c), p.x, x.x * p.z - x.y * p.y);
@@ -230,6 +240,10 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
     let d4 = deriv(x + h * d3.dx, p + vec4f(0.0, h * d3.dp), a);
     let xn = x + (h / 6.0) * (d1.dx + 2.0 * d2.dx + 2.0 * d3.dx + d4.dx);
     let pn = p + vec4f(0.0, (h / 6.0) * (d1.dp + 2.0 * d2.dp + 2.0 * d3.dp + d4.dp));
+    var dt = 0.0;
+    if (TIMED) {
+      dt = 0.5 * h * (upper_t(x, p, a) + upper_t(xn, pn, a));
+    }
     if (P.disc.z > 0.5 && x.z * xn.z <= 0.0 && x.z != xn.z) {
       // Crossed the equatorial plane: interpolate to it and test the disc's radii.
       let s = x.z / (x.z - xn.z);
@@ -237,18 +251,20 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
       let rc = bl_radius(vec3f(xc.xy, 0.0), a);
       if (rc >= P.disc.x && rc <= min(P.disc.y, wall)) {
         let pc = mix(p, pn, s);
-        let d = disc_light(xc, rc, pc.x, xc.x * pc.z - xc.y * pc.y, abs(pc.w), dot(kerr_field(xc, a).l, pc.yzw), a);
+        let seen = vec2f(ks_angle(xc, rc, a), ray_time + s * dt);
+        let d = disc_light(xc, rc, pc.x, xc.x * pc.z - xc.y * pc.y, abs(pc.w), dot(kerr_field(xc, a).l, pc.yzw), a, seen);
         if (d.w > 0.5) {
           if (GLOWING) {
-            general_glow(x, p, xc, pc, s * h, a);
+            general_glow(x, p, xc, pc, s * h, s * dt, a);
           }
           return lit(d.rgb);
         }
       }
     }
     if (GLOWING) {
-      general_glow(x, p, xn, pn, h, a);
+      general_glow(x, p, xn, pn, h, dt, a);
     }
+    ray_time += dt;
     if (any(xn != xn) || any(pn != pn)) {
       return lit(vec3f(0.0));
     }
@@ -274,7 +290,14 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let k = -P.e0 + dir.x * P.e1 + dir.y * P.e2 + dir.z * P.e3;
   let x = P.pos.xyz;
   let p = lower(k, kerr_field(x, a));
-  let seen = trace(x, p);
+  var seen = trace(x, p);
+  if (STREAKS) {
+    // At the disc's rim the pixels' changes mean nothing, but they are large, and so only take the streaks away.
+    let light = streaky_light(dpdxFine(disc_spot.at), dpdyFine(disc_spot.at));
+    if (disc_spot.t > 0.0) {
+      seen.c = light;
+    }
+  }
   // The gas dims what lies behind it, and has dimmed the jets already.
   let glowing = glow * P.jet.rgb + haze * P.flow.x;
   // Ray differentials from the neighbouring pixels of the 2 × 2 block, which the GPU shades

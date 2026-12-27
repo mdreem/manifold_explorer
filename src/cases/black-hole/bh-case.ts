@@ -19,6 +19,7 @@ const about: About = {
     "Switch the centre to a compact star: light still bends, but there is no horizon.",
     "Under Effects, switch Light bending off and on: this is how much of the picture gravity makes.",
     "Switch Limb darkening off and on: light bending makes you see the disc's near parts at another angle than its far parts, so it dims them differently.",
+    "Watch the streaks in the disc: turbulence makes hot clumps, and the disc turns faster further in, so it pulls them long. Under Effects you can switch them off.",
     "Open the map (M) to see your orbit from above.",
     "Fly at the hole until hovering gives out, then fall through the horizon and look down: a black disc ringed with blue light; above you the sky dims to red.",
     "Under Observer boost, dive towards the centre at 0.9 c: the shadow shrinks to a quarter of its size and the sky ahead turns blue. At −0.9 c it swells and everything reddens and fades.",

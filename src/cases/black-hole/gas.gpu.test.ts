@@ -15,10 +15,11 @@ import {
 import { JET_P } from "../../bh/jet";
 import { circularVelocity, field, horizon, isco, rk4, type State } from "../../bh/kerr";
 import { discHeat, plungeVelocity } from "../../bh/plunge";
+import { carried, streakExcess, streakField } from "../../bh/streaks";
 import { hasGpu } from "../../testing/gpu";
 import { cameraRays, generalTracer, onGpu, probeShader, simAt } from "./gpu-probe";
-import { flowOf, spinOf } from "./parts";
-import { discRadii } from "./scene";
+import { flowOf, spinOf, streaksOn } from "./parts";
+import { clumpsAround, discRadii } from "./scene";
 import type { BhSim } from "./sim";
 
 /** As on the screen, where 1 is white. */
@@ -52,8 +53,8 @@ function follow(
   }
 }
 
-/** The thin disc and the falling gas, by hand: colour at the first meeting with the equator. */
-function discByHand(sim: BhSim): number[][] {
+/** The thin disc and the falling gas, by hand: colour at the first meeting with the equator. Its time counts for streaks. */
+function discByHand(sim: BhSim, streaks = false): number[][] {
   const a = spinOf(sim.k);
   const [inner, outer] = discRadii(sim.k);
   const edge = isco(a);
@@ -77,7 +78,16 @@ function discByHand(sim: BhSim): number[][] {
         u = [t, (ur * (r * x + a * y)) / s2 - up * y, (ur * (r * y - a * x)) / s2 + up * x, 0];
       }
       const e = pt * u[0] + px * u[1] + py * u[2];
-      const t = (sim.k.discT * discHeat(a, r, pull)) / peak;
+      let t = (sim.k.discT * discHeat(a, r, pull)) / peak;
+      if (streaks && streaksOn(sim.k)) {
+        const change = Math.LN10 * sim.k.discStreakContrast;
+        const time = s[0] + w * (next[0] - s[0]);
+        const angle = Math.atan2(y, x) - Math.atan2(a, r);
+        const [from] = carried(a, [r]);
+        const at = [from.r, angle - from.angle, time - from.time] as const;
+        const field = streakField(a, clumpsAround(sim.k), ...at);
+        t *= Math.exp(change * field - streakExcess(4 * change) / 4);
+      }
       const limb = 0.5 + 0.75 * Math.min(Math.abs(pz) / e, 1);
       colour = blackbodyRgb(t / e).map((c) => Math.max(c, 0) * gain * limb);
       return true;
@@ -166,6 +176,11 @@ const binet = probeShader(
   ["SCHWARZSCHILD"],
   "seen.c * select(1.0, 0.0, any(seen.d != vec3f(0.0)))",
 );
+// Without a footprint, as single rays have no neighbours.
+const LIT =
+  "streaky_light(vec3f(0.0), vec3f(0.0)) * select(0.0, 1.0, disc_spot.t > 0.0) + 0.0 * seen.c";
+const streaky = probeShader(["STREAKS"], LIT);
+const streakyBinet = probeShader(["SCHWARZSCHILD", "STREAKS"], LIT);
 const thick = probeShader(["FLOW"], "haze * P.flow.x + 0.0 * seen.c.x");
 const HAZE = "vec4f(haze * P.flow.x";
 
@@ -186,6 +201,26 @@ describe.runIf(hasGpu)("black hole: gas in the shader, against a brute-force tra
       expect(mean).toBeLessThan(0.002);
       // From inside, the shader gives up on one dim ray of the 144, which should be 2 % of white.
       expect(worst).toBeLessThan(name === "from inside the horizon" ? 0.022 : 0.02);
+    });
+
+  for (const [name, r, degrees, spin, code] of [
+    ["without spin", 12, 60, 0, streakyBinet],
+    ["without spin, by the general tracer", 12, 60, 0, generalTracer(streaky)],
+    ["with spin", 8, 50, 0.5, streaky],
+    ["with a fast spin, from far away", 40, 75, 0.94, streaky],
+    ["with spin, by the general tracer", 8, 50, 0.5, generalTracer(streaky)],
+    ["from inside the horizon", 1.5, 50, 0.5, streaky],
+  ] as const)
+    it(`the streaks of the thin disc, at the time their light left, ${name}`, async () => {
+      const knobs = { spin, discPull: 5, discStreakSize: 20, fov: r > 20 ? 45 : 60 };
+      const sim = simAt(r, (degrees * Math.PI) / 180, knobs);
+      const exact = discByHand(sim, true);
+      const without = compare(Float32Array.from(discByHand(sim).flatMap((c) => [...c, 1])), exact);
+      const { mean, worst } = compare(await onGpu(sim, code), exact);
+      // They matter in this picture, far more than the errors do.
+      expect(without.mean).toBeGreaterThan(0.005);
+      expect(mean).toBeLessThan(0.1 * without.mean);
+      expect(worst).toBeLessThan(0.1);
     });
 
   for (const [name, r, degrees, spin, code, knobs] of [

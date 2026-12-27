@@ -10,7 +10,7 @@ import { defaultsOf } from "../../shell/knobs";
 import { compute, createBuffer } from "../../testing/gpu";
 import { BH_KNOBS, type BhKnobs } from "./knobs";
 import { flowGas, spinOf } from "./parts";
-import { UNIFORMS, discTemperatures, writeUniforms } from "./scene";
+import { UNIFORMS, discTable, writeUniforms } from "./scene";
 import { BhSim } from "./sim";
 
 /** Rays per side of the picture. */
@@ -36,6 +36,7 @@ fn probe(@builtin(global_invocation_id) id: vec3u) {
     clear = vec3f(1.0);
     haze = vec3f(0.0);
     ray_time = 0.0;
+    disc_spot.t = 0.0;
     let seen = trace(P.pos.xyz, lower(k, kerr_field(P.pos.xyz, P.pos.w)));
     result[id.x * ${RAYS}u + i] = vec4f(${light}, 1.0);
   }
@@ -87,7 +88,7 @@ export async function onGpu(sim: BhSim, code: string): Promise<Float32Array> {
         bindings: {
           0: await createBuffer(data, "uniform"),
           1: await table(blackbodyTable()),
-          2: await table(discTemperatures(sim.k)),
+          2: await table(discTable(sim.k)),
           3: await table(
             a > 0 ? jetTable(a, sim.k.jetGamma, Number(sim.k.jetReach)) : new Float32Array(24),
           ),

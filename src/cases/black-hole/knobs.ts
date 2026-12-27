@@ -5,6 +5,7 @@ import { boostKnobs } from "../observer-boost";
 
 const thin: NonNullable<KnobDef["visible"]> = (v) =>
   v.disc === true && (v.discKind !== "thick" || v.body === "star");
+const streaked: NonNullable<KnobDef["visible"]> = (v) => thin(v) && v.discStreaks === true;
 const jetted: NonNullable<KnobDef["visible"]> = (v) => v.jets === true && v.body !== "star";
 const knotted: NonNullable<KnobDef["visible"]> = (v) => jetted(v) && Number(v.jetKnots) > 1;
 const thick: NonNullable<KnobDef["visible"]> = (v) => v.disc === true && !thin(v);
@@ -110,6 +111,12 @@ export const BH_KNOBS = [
     "Light that leaves the disc straight up comes from deeper, hotter gas than light that leaves at a grazing angle, which is up to 2.5 times fainter. Off sends out the same in all directions.",
     thin,
   ),
+  effectKnob(
+    "discStreaks",
+    "Streaks in the disc",
+    "Turbulence makes clumps of gas hotter or cooler, and the disc turns faster further in, so it pulls them into streaks that trail behind. Off shows the disc's average, the same all the way round.",
+    thin,
+  ),
   {
     kind: "number",
     key: "discIn",
@@ -146,6 +153,30 @@ export const BH_KNOBS = [
     max: 20,
     step: 0.1,
     default: 1,
+  },
+  {
+    kind: "number",
+    key: "discStreakContrast",
+    hint: "How much the temperature varies at the same distance, as a power of ten: 0.15 is typically 40 % up or down. Simulations give 0.1 to 0.2. The light of quasars has been explained with 0.35 to 0.5.",
+    visible: streaked,
+    folder: "Disc",
+    label: "Contrast of streaks (10^x)",
+    min: 0.02,
+    max: 0.5,
+    step: 0.01,
+    default: 0.15,
+  },
+  {
+    kind: "number",
+    key: "discStreakSize",
+    hint: "Size of a clump when it forms, in percent of its distance from the hole. It gets longer and thinner from then on. The thinner a disc, the smaller its clumps: a really thin one would have streaks too fine to see.",
+    visible: streaked,
+    folder: "Disc",
+    label: "Size of clumps (%)",
+    min: 2,
+    max: 40,
+    step: 1,
+    default: 10,
   },
   {
     kind: "number",
@@ -332,7 +363,7 @@ export const BH_KNOBS = [
     kind: "number",
     key: "timeScale",
     hint: "How fast your clock runs: units of M of proper time per real second. In M87 1 M is about 9 hours.",
-    visible: (v) => v.motion === "fall" || knotted(v),
+    visible: (v) => v.motion === "fall" || knotted(v) || streaked(v),
     label: "Proper time (M per second)",
     min: 0.5,
     max: 200,
