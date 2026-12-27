@@ -1,4 +1,4 @@
-import type { BladeApi } from "@tweakpane/core";
+import type { BindingApi, BladeApi } from "@tweakpane/core";
 import { type FolderApi, Pane } from "tweakpane";
 import type { KnobDef, KnobValues, StartView } from "./case";
 import { saveSettings, settings } from "./settings";
@@ -18,6 +18,8 @@ export class KnobPanel {
     /** The folder the knob landed in, explicit or the implicit "Advanced". */
     folder?: string;
     marks?: HTMLElement;
+    /** Shows the name and hint that suit the current values. */
+    rename?: () => void;
   }[] = [];
   private readonly folders = new Map<string, FolderApi>();
   /** Folders that open by themselves when they come into view. */
@@ -78,7 +80,7 @@ export class KnobPanel {
         }
         parent = f;
       }
-      let api: BladeApi;
+      let api: BladeApi | BindingApi;
       switch (d.kind) {
         case "number":
           api = parent
@@ -100,6 +102,7 @@ export class KnobPanel {
         }
       }
       const element = api.element;
+      let hintLine: HTMLElement | undefined;
       if (d.hint) {
         // The hint shows as a line under the row while it is hovered or focused (a title
         // tooltip is slow, and touch and keyboard users never see it).
@@ -109,6 +112,7 @@ export class KnobPanel {
         line.textContent = d.hint;
         line.hidden = true;
         element.append(line);
+        hintLine = line;
         const show = (on: boolean) => () => (line.hidden = !on);
         element.addEventListener("mouseenter", show(true));
         element.addEventListener("mouseleave", show(false));
@@ -135,7 +139,15 @@ export class KnobPanel {
         // Inside the value cell, under the slider: Tweakpane owns the order of its rows.
         (element.querySelector(".tp-lblv_v") ?? element).append(marks);
       }
-      this.controls.push({ def: d, api, folder, marks });
+      const naming = d.naming;
+      const rename =
+        naming &&
+        (() => {
+          const { label, hint } = naming(values);
+          if ("label" in api) api.label = label;
+          if (hintLine) hintLine.textContent = hint;
+        });
+      this.controls.push({ def: d, api, folder, marks, rename });
     }
 
     // The viewer's own preferences, the same in every world.
@@ -208,10 +220,11 @@ export class KnobPanel {
 
   private applying = false;
 
-  /** Hides knobs that do not apply to the current values, and folders left empty. */
+  /** Hides knobs that do not apply to the current values, and folders left empty; renames knobs. */
   private updateVisibility(): void {
     const shown = new Map<string, boolean>();
-    for (const { def, api, folder, marks } of this.controls) {
+    for (const { def, api, folder, marks, rename } of this.controls) {
+      rename?.();
       const visible = def.visible ? def.visible(this.values) : true;
       api.hidden = !visible;
       if (marks) marks.hidden = !visible;

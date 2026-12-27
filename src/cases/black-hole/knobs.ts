@@ -10,6 +10,16 @@ const jetted: NonNullable<KnobDef["visible"]> = (v) => v.jets === true && v.body
 const knotted: NonNullable<KnobDef["visible"]> = (v) => jetted(v) && Number(v.jetKnots) > 1;
 const thick: NonNullable<KnobDef["visible"]> = (v) => v.disc === true && !thin(v);
 
+/** What the movement keys do, and so what "speed" means, depends on how the ship moves. */
+const HOVERING = {
+  label: "Movement speed",
+  hint: "How fast W, A, S and D shift the ship: at 1, half an M per second. The ship counts as standing still at every point, so this causes no Doppler shift. Holding Shift makes it 4 times more.",
+};
+const FALLING = {
+  label: "Thrust",
+  hint: "How hard the thrusters push while you hold W, A, S or D. It is not a top speed: you keep getting faster for as long as you hold a key, ever closer to light speed but never there. Holding Shift makes it 4 times more.",
+};
+
 export const BH_KNOBS = [
   {
     kind: "number",
@@ -88,6 +98,18 @@ export const BH_KNOBS = [
     visible: (v) => v.body !== "star",
     label: "Jets (need spin)",
     default: false,
+  },
+  {
+    kind: "number",
+    key: "timeScale",
+    basic: true,
+    hint: "How much time passes on your ship's clock per real second. It speeds up all that moves by itself: the streaks in the disc, the knots in the jets, and your ship in free fall. How fast gas goes round at each distance is fixed by gravity, so the streaks have no speed of their own. At 6 the inner edge of the disc round a hole without spin takes about 15 seconds for a turn. In M87 1 M is about 9 hours.",
+    visible: (v) => v.motion === "fall" || knotted(v) || streaked(v),
+    label: "Speed of time (M per second)",
+    min: 0.5,
+    max: 200,
+    step: 0.5,
+    default: 6,
   },
   effectKnob(
     "bending",
@@ -352,23 +374,12 @@ export const BH_KNOBS = [
     kind: "number",
     key: "speed",
     basic: true,
-    label: "Hover speed / thrust",
-    hint: "Hovering: how fast W, A, S and D shift the ship. Free fall: how hard the thrusters push, not a top speed, so you keep getting faster for as long as you hold a key, ever closer to light speed but never there. Holding Shift makes it 4 times more.",
+    ...HOVERING,
+    naming: (v) => (v.motion === "fall" ? FALLING : HOVERING),
     min: 0.1,
     max: 10,
     step: 0.1,
     default: 1,
-  },
-  {
-    kind: "number",
-    key: "timeScale",
-    hint: "How fast your clock runs: units of M of proper time per real second. In M87 1 M is about 9 hours.",
-    visible: (v) => v.motion === "fall" || knotted(v) || streaked(v),
-    label: "Proper time (M per second)",
-    min: 0.5,
-    max: 200,
-    step: 0.5,
-    default: 6,
   },
   {
     kind: "number",

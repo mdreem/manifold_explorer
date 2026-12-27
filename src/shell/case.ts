@@ -15,6 +15,11 @@ interface KnobBase {
   readonly dev?: boolean;
   /** One plain-language sentence, shown under the row while it is hovered or focused. */
   readonly hint?: string;
+  /**
+   * The name and hint for the current values, for a knob that means something else in another
+   * mode. It stays one knob with one key, so links keep working. Used in place of `label` and `hint`.
+   */
+  readonly naming?: (values: KnobValues) => { readonly label: string; readonly hint: string };
   /** The case's headline knob: highlighted at the top of the panel. */
   readonly primary?: boolean;
   /**

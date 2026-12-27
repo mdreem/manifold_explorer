@@ -72,6 +72,8 @@ to jets stays possible, but nature hardly shows it.
 - **Falling gas** keeps the pattern that it had when it left the disc, and stretches it on its way.
 - **Light's travel time.** Each place is seen at the moment when its light left it, as for the [knots in the jets](#the-jets). The
   far side of the disc is seen earlier than the near side.
+- **Speed.** The streaks have no slider for a speed of their own: gravity fixes how fast gas goes round at each distance, and the Doppler
+  shift comes from the same motion. "Speed of time" makes everything go faster at once.
 - **Small streaks.** Where a clump is smaller than a pixel it would flicker. The shader compares neighbouring pixels and fades it
   into the average.
 
