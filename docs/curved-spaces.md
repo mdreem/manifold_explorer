@@ -80,6 +80,12 @@ One grid of balls and rods in a space whose curvature κ you choose, from H³ (�
 (1). `spaceOfCurvature` in `src/math/space.ts` covers all values. The viewer's pose is kept in a form that
 all three spaces share, so that "Side by side" stays in step.
 
+- **In S³ alone you can fly as far as you like.** Straight on leads through the antipode of the centre and
+  back after 2πR.
+- **In H³, in E³ and side by side, flights end 9 m from the centre** (a choice). There space goes on for ever and
+  you would only lose the grid. You slide along that edge, and the status line says that you are there. If
+  you turn the dial from S³ to flat while you are farther out, you are brought back to it.
+
 ## Walking in any space
 
 The crowd, the player and the figures only see an interface (`src/ground/ground.ts`): a frame for a
