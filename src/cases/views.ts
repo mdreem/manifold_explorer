@@ -181,11 +181,12 @@ export const views: readonly StartView[] = [
   {
     caseId: "black-hole",
     title: "Just above the horizon",
-    blurb: "Hovering at r = 2.3 M and looking up: the whole sky shrinks to a bright porthole.",
+    blurb:
+      "Hovering at r = 2.3 M over the falling gas and looking up: the whole sky shrinks to a round window, with the disc's light squeezed round it.",
     params: {
       fov: "120",
       discOut: "25",
-      at: "p1_0_-2.3_0_0_-0.361158_-2.40772_0_0_0_1_0_0_0_1_1_0_0_0",
+      at: "p1_0_-1.7619_0_1.47841_-0.361158_-1.84442_0_1.54765_0_1_0_0.642788_0_0.766044_0.766044_0_-0.642788_0",
     },
     thumb: "view-porthole",
   },
