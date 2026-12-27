@@ -113,6 +113,8 @@ export interface FrameParams {
     color: readonly [number, number, number];
     /** At infinity: an ideal point (null vector) in H³, a direction (w = 0) in E³. */
     atInfinity?: boolean;
+    /** In S³: its light also comes the long way round, so it reaches both sides of everything. */
+    bothWays?: boolean;
   };
   /** Lower bound for sin²(d) in the lamp falloff, so light near the lamp stays finite. */
   readonly lampFloor?: number;
@@ -379,7 +381,7 @@ export class CurvedRenderer {
     f.set([...frame.fogColor, frame.fogDensity], 20);
     if (frame.lamp) {
       f.set(Array.from(frame.lamp.position).slice(0, 4), 24);
-      f.set([...frame.lamp.color, frame.lamp.atInfinity ? 2 : 1], 28);
+      f.set([...frame.lamp.color, frame.lamp.atInfinity ? 2 : frame.lamp.bothWays ? 3 : 1], 28);
     } else {
       f.fill(0, 24, 32);
     }

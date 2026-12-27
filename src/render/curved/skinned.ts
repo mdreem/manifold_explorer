@@ -86,8 +86,10 @@ export function apparentDistance(frame: Mat4, v: Viewpoint, size: number): numbe
   // To a moving observer things ahead look smaller by the Doppler factor and things behind larger,
   // and some that are behind the camera come into view.
   if (v.boost) return metres * dopplerOf(v.boost, [x, y, z]);
-  // Behind the camera, by more than its size. In S³ light comes round from there.
-  if (v.curvature < 1 && z * v.unit > size) return undefined;
+  // Behind the camera, by more than its size. In S³ light comes round from there. In H³ z is sinh of
+  // the distance from the plane of the camera.
+  const reach = v.curvature < 0 ? Math.sinh(size / v.unit) : size / v.unit;
+  if (v.curvature < 1 && z > reach) return undefined;
   return metres;
 }
 

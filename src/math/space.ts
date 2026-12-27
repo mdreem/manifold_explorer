@@ -29,13 +29,26 @@ export interface Space {
   distanceFromOrigin(p: Vec4): number;
 }
 
+/**
+ * Parallel transport of the tangent vector n (n_w = 0) along the geodesic from the origin e_w to p,
+ * in the space of curvature k = ±1: n − k ⟨n, p⟩ (p + e_w) / (1 + p_w). The projection of n onto the
+ * tangent space at p is something else: it scales the part of n along the geodesic by cos d or
+ * cosh d, which turns it over in S³ beyond d = π/2.
+ */
+function carried(p: Vec4, n: Vec4, k: 1 | -1): Vec4 {
+  const a = (-k * (n[0] * p[0] + n[1] * p[1] + n[2] * p[2])) / (1 + p[3]);
+  return vec4(n[0] + a * p[0], n[1] + a * p[1], n[2] + a * p[2], a * (p[3] + 1));
+}
+
 export const SPHERICAL: Space = {
   curvature: 1,
   exp(x, y, z) {
     return S3.exp(S3.ORIGIN, S3.tangentAtOrigin(x, y, z));
   },
   normalAt(p, n) {
-    return normalize(orthogonalize(n, p));
+    // At the antipode every direction leads there; take the one along x.
+    if (p[3] < -1 + 1e-12) return vec4(-n[0], n[1], n[2], 0);
+    return carried(p, n, 1);
   },
   translation(x, y, z) {
     return S3.translation(S3.tangentAtOrigin(x, y, z));
@@ -84,7 +97,7 @@ export const HYPERBOLIC: Space = {
     return H3.exp(H3.ORIGIN, H3.tangentAtOrigin(x, y, z));
   },
   normalAt(p, n) {
-    return H3.tangent(p as H3.H3Point, n);
+    return carried(p, n, -1);
   },
   translation(x, y, z) {
     return H3.translation(H3.tangentAtOrigin(x, y, z));
@@ -92,7 +105,8 @@ export const HYPERBOLIC: Space = {
   inverse: (m) => H3.inverse(m as H3.H3Isometry),
   reorthonormalize: (m) => H3.reorthonormalize(m),
   midpoint: (a, b) => H3.point(add(a, b)),
-  distanceFromOrigin: (p) => Math.acosh(Math.max(1, p[3])),
+  // acosh(w) would lose distances below 1e-8, where w rounds to 1.
+  distanceFromOrigin: (p) => Math.asinh(Math.hypot(p[0], p[1], p[2])),
 };
 
 export function spaceOf(curvature: 1 | 0 | -1): Space {
@@ -150,7 +164,8 @@ export function rotationTowards(d: readonly number[]): Mat4 {
 export function logFromOrigin(space: Space, p: Vec4): [number, number, number] {
   const d = space.distanceFromOrigin(p);
   const n = Math.hypot(p[0], p[1], p[2]);
-  if (n < 1e-15) return [0, 0, 0];
+  // At the antipode of S³ every direction is right; take the one along x.
+  if (n < 1e-15) return [space.curvature > 0 && p[3] < 0 ? d : 0, 0, 0];
   return [(p[0] / n) * d, (p[1] / n) * d, (p[2] / n) * d];
 }
 

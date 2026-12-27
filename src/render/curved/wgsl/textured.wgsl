@@ -107,7 +107,7 @@ fn picture(in: VsOut, texel: vec3f, leaf: bool) -> vec3f {
     from_sky = pow(fill / (fill + sun.g), 2.2);
     return arriving_from(paint * (fill + sun), other.xyz, in.p, in.chi);
   }
-  let light = surface_light(p, n) + frame.light.w;
+  let light = fill_light(p, n) + lamp_light(p, n, leaf) + frame.light.w;
   return arriving_from(paint * light, other.xyz, in.p, in.chi);
 }
 

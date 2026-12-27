@@ -143,7 +143,11 @@ export class FlightView implements View<FlightSim> {
         time: sim.time,
         fogColor: hexToRgb(k.fogColor),
         fogDensity: k.fog,
-        lamp: lamp && { position: transformVec(view, lamp), color: [0.5, 0.42, 0.3] },
+        lamp: lamp && {
+          position: transformVec(view, lamp),
+          color: [0.5, 0.42, 0.3],
+          bothWays: k.antipodal,
+        },
         headlight: lamp ? 0.08 : 0.85,
         ambient: lamp ? 0.02 : 0.12,
         antipodal: k.antipodal,

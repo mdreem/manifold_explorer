@@ -35,6 +35,19 @@ fn shift_rgb(c: vec3f, g: f32) -> vec3f {
 // would show nothing but white ahead and black behind. The identity at g = 1.
 fn shift_display(c: vec3f, g: f32) -> vec3f {
   let s = bb(6500.0 * g) / max(bb(6500.0), vec3f(1e-6));
-  let y = max(dot(s, vec3f(0.2126, 0.7152, 0.0722)), 1e-12);
+  let y = shift_luminance(s);
   return c * s * pow(y, -7.0 / 8.0);
+}
+
+fn shift_luminance(s: vec3f) -> f32 {
+  return max(dot(s, vec3f(0.2126, 0.7152, 0.0722)), 1e-12);
+}
+
+// The same for a colour that is already as the screen wants it (sRGB, about light^(1/2.2)): the hue
+// is a ratio of light, so it goes through the same curve. The brightness on the screen changes
+// by the eighth root as above.
+fn shift_encoded(c: vec3f, g: f32) -> vec3f {
+  let s = bb(6500.0 * g) / max(bb(6500.0), vec3f(1e-6));
+  let y = shift_luminance(s);
+  return c * pow(max(s / y, vec3f(0.0)), vec3f(1.0 / 2.2)) * pow(y, 1.0 / 8.0);
 }
