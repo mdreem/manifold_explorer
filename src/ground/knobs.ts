@@ -25,7 +25,7 @@ export const GROUND_KNOBS = [
   },
 ] as const satisfies readonly KnobDef[];
 
-/** Whose eyes you see through while walking; at the top of the panel in every walking world. */
+/** Whose eyes you see through while walking; always in sight in the panel, not under "Advanced". */
 export const VIEW_KNOBS = [
   {
     kind: "select",
