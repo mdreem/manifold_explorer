@@ -45,6 +45,15 @@ fn straight_glow(x: vec3f, d: vec3f, pt: f32, end: f32, a: f32) {
   }
 }
 
+// The time (Kerr–Schild) of light at the length `end` of a straight line from x, against that at x.
+fn straight_time(x: vec3f, d: vec3f, pt: f32, end: f32, a: f32) -> f32 {
+  var sum = 0.0;
+  for (var i = 0.5; i < 32.0; i += 1.0) {
+    sum += passing(x + end * i / 32.0 * d, d, pt, a).time;
+  }
+  return sum * end / 32.0;
+}
+
 // Light that gravity does not bend: straight lines in these coordinates, from the camera in the
 // direction d. What light goes through in energy stays as it is, so colours still shift.
 fn trace_straight(x: vec3f, d: vec3f, pt: f32) -> Seen {
@@ -73,7 +82,11 @@ fn trace_straight(x: vec3f, d: vec3f, pt: f32) -> Seen {
         return lit(vec3f(0.0));
       }
       let p = light.p;
-      let seen = disc_light(xc, rc, pt, xc.x * p.z - xc.y * p.y, abs(p.w), dot(kerr_field(xc, a).l, p.yzw), a);
+      var when = vec2f(0.0);
+      if (STREAKS) {
+        when = vec2f(ks_angle(xc, rc, a), straight_time(x, d, pt, to_disc, a));
+      }
+      let seen = disc_light(xc, rc, pt, xc.x * p.z - xc.y * p.y, abs(p.w), dot(kerr_field(xc, a).l, p.yzw), a, when);
       if (seen.w > 0.5) {
         if (GLOWING) {
           straight_glow(x, d, pt, to_disc, a);

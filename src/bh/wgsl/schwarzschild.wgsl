@@ -40,6 +40,11 @@ fn trace_schwarzschild(x0: vec3f, p: vec4f) -> Seen {
   // u and du/dφ = −(dr/dλ)/L, as dφ/dλ = L/r².
   var s = vec2f(1.0 / r0, -radial / L);
   var phi = 0.0;
+  // The same ray in Mino time, φ / L, for the light's travel time.
+  let c = MinoC(0.0, -p.x, lvec.z, L * L, L * L, 0.0);
+  if (STREAKS) {
+    start_time(c, vec2f(s.x, s.y * L), 0.0);
+  }
   // Past here, heading out, the rest of the bend is under a pixel and the disc is behind.
   var u_stop = min(1.0 / BINET_R, 0.25 / r0);
   if (P.disc.z > 0.5) {
@@ -65,6 +70,11 @@ fn trace_schwarzschild(x0: vec3f, p: vec4f) -> Seen {
     let k3 = binet(s + 0.5 * h * k2);
     let k4 = binet(s + h * k3);
     let sn = s + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
+    var w = vec4f(0.0);
+    if (STREAKS) {
+      let half = vec2f(hermite(s, sn, h, 0.5 * h), herm(s.y, k1.y, sn.y, binet(sn).y, h, 0.5) * L);
+      w = pass_time(c, h / L, vec3f(max(half.x, 1e-6), half.y, 0.0), vec3f(max(sn.x, 1e-6), sn.y * L, 0.0));
+    }
     // Where u reaches the surface (or the horizon) within this step, linearly; else past it.
     let hit = sn.x >= u_surf;
     let ph = phi + h * select(2.0, clamp((u_surf - s.x) / (sn.x - s.x), 0.0, 1.0), hit);
@@ -79,7 +89,11 @@ fn trace_schwarzschild(x0: vec3f, p: vec4f) -> Seen {
           // dr/dλ = −L u′, and from it p_r in Kerr–Schild coordinates.
           let du = (hermite(s, sn, h, pc - phi + 0.01) - hermite(s, sn, h, pc - phi - 0.01)) / 0.02;
           let pr = (-L * du * rc - 2.0 * p.x) / max(rc - 2.0, 1e-3);
-          let d = disc_light(xc, rc, p.x, lvec.z, length(lvec.xy) / rc, pr, 0.0);
+          var when = vec2f(0.0);
+          if (STREAKS) {
+            when = vec2f(atan2(xc.y, xc.x), time_at(c, w, h / L, (pc - phi) / h, vec2f(uc, du * L)));
+          }
+          let d = disc_light(xc, rc, p.x, lvec.z, length(lvec.xy) / rc, pr, 0.0, when);
           if (d.w > 0.5) {
             return lit(d.rgb);
           }

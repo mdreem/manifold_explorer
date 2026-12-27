@@ -1,11 +1,12 @@
 // The thin disc, and the gas that falls from its inner edge.
 
-fn disc_temperature(r: f32) -> f32 {
+// The row of the disc's table at radius r (discTable in src/cases/black-hole/scene.ts).
+fn disc_row(r: f32) -> vec4f {
   let n = u32(P.disc.w);
   let u = clamp(log(r / P.disc.x) / log(P.disc.y / P.disc.x), 0.0, 1.0) * f32(n - 1u);
   let i = u32(floor(u));
   let j = min(i + 1u, n - 1u);
-  return mix(disc_t[i], disc_t[j], u - f32(i));
+  return mix(disc_table[i], disc_table[j], u - f32(i));
 }
 
 // Light of a disc whose gas scatters it, against the same flux sent out evenly, at an angle with
@@ -34,8 +35,9 @@ fn gas_below(r: f32) -> bool {
 // The disc where a ray crosses the equator at xc (BL radius rc), for a photon with covariant
 // p_t, angular momentum L_z = (x × p)_z, |p_z| and p_r (Kerr–Schild). Down to the ISCO the emitter
 // is on a prograde Kepler orbit, u = u^t (1, −Ω y, Ω x, 0), so p·u = u^t (p_t + Ω L_z). Below, it
-// falls. w = 0: no light there (gap).
-fn disc_light(xc: vec3f, rc: f32, pt: f32, lz: f32, pz: f32, pr: f32, a: f32) -> vec4f {
+// falls. w = 0: no light there (gap). For streaks, `seen` is the Kerr–Schild angle there and the time
+// against the camera's; the light returned is the mean.
+fn disc_light(xc: vec3f, rc: f32, pt: f32, lz: f32, pz: f32, pr: f32, a: f32, seen: vec2f) -> vec4f {
   // The light's energy for the camera (1) over that for the gas.
   var g = 1.0;
   if (rc < P.plunge.x) {
@@ -53,7 +55,11 @@ fn disc_light(xc: vec3f, rc: f32, pt: f32, lz: f32, pz: f32, pr: f32, a: f32) ->
   // On the equator ∂_z has length 1 and is upright for the gas too, which stays in that plane.
   let even = P.disc.z < 1.5;
   let share = select(limb_darkening(min(pz * g, 1.0)), 1.0, even);
-  let t = disc_temperature(rc);
+  let row = disc_row(rc);
+  let t = row.x;
   let by = select(1.0, g, P.shift.x > 0.5);
+  if (STREAKS && t > 1.0) {
+    disc_spot = DiscSpot(vec3f(row.w, seen - row.zy), t, by, P.shift.y * share);
+  }
   return vec4f(bb(by * t) * evened(t, by) * P.shift.y * share, select(0.0, 1.0, t > 1.0));
 }

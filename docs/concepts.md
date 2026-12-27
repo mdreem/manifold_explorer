@@ -38,6 +38,10 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   right values. Along the shortest way this is harmless. Along any other it can blow errors up. → _Black hole_
 - **ISCO.** The innermost circular orbit that is stable. A thin disc ends there, and its gas falls in. → _Black hole_
 - **Plunging region.** Between ISCO and horizon. Gas falls there with the energy and angular momentum it had at the ISCO.
+- **Differential rotation.** Inner gas goes round faster than outer gas, so a disc pulls every clump into a streak that trails behind. → _Black hole_
+- **Magnetorotational instability.** Why such discs are turbulent at all: magnetic field lines tie inner to outer gas like springs, and the pull
+  between them grows.
+- **Random field.** A pattern known only by its statistics: how strong, how large, how long-lived. Two pictures of it differ, their averages don't.
 - **Inner shadow.** The dark middle that is left when gas glows down to the horizon: the picture of the horizon, smaller than the shadow.
 - **Magnetically arrested disc.** Gas that has dragged in so much magnetic field that the field holds it back. Strong jets come from this state.
 - **Shadow.** From far away the dark region of a hole without spin has a radius of √27 M, not 2 M: rays aimed closer than that fall in.

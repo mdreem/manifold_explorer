@@ -200,9 +200,8 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
   let D = r * r - 2.0 * r + a * a;
   s.rho = vec2f(1.0 / r, -(D * dot(s.m, p.yzw) + 2.0 * r * p.x + a * c.L) / (r * r));
   s.psi = -phi_shift(a, r);
-  if (KNOTS) {
-    ray_rate = slow_time_rate(c, s.rho, s.m.z);
-    ray_time = -ks_ahead(r, a) - far_time(c, s.rho);
+  if (TIMED) {
+    start_time(c, s.rho, s.m.z);
   }
   let rh = P.body.x;
   let r_ph = 2.0 * (1.0 + cos(2.0 / 3.0 * acos(-a)));
@@ -234,6 +233,12 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
     sn.v = vt * (sqrt(max(c.w0 + c.ae2 * sn.m.z * sn.m.z, 0.0)) / max(length(vt), 1e-12));
     sn.rho = on_radial(c, sn.rho);
     let dn = mino_deriv(c, sn);
+    var w = vec4f(0.0);
+    if (TIMED) {
+      let half = vec3f(max(herm(s.rho.x, s.rho.y, sn.rho.x, sn.rho.y, h, 0.5), 1e-6),
+        herm(s.rho.y, d1.rho.y, sn.rho.y, dn.rho.y, h, 0.5), herm(s.m.z, s.v.z, sn.m.z, sn.v.z, h, 0.5));
+      w = pass_time(c, h, half, vec3f(sn.rho, sn.m.z));
+    }
     var hit = 2.0;
     if (sn.rho.x <= 0.0) {
       hit = herm_root(s.rho.x, s.rho.y, sn.rho.x, sn.rho.y, h);
@@ -243,17 +248,24 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
       if (t <= hit) {
         let rc = 1.0 / herm(s.rho.x, s.rho.y, sn.rho.x, sn.rho.y, h, t);
         if (rc >= P.disc.x && rc <= P.disc.y) {
-          // The disc's light depends on r and the constants only (it is axisymmetric). On the
+          // The disc's mean light depends on r and the constants only (it is axisymmetric). On the
           // equator Q = p_θ², and p_θ = −r p_z.
           let xc = vec3f(sqrt(rc * rc + a * a), 0.0, 0.0);
           let pz = sqrt(max(c.w0 - c.L * c.L, 0.0)) / rc;
           // Δ p_r is −ρ′ / ρ² in Boyer–Lindquist coordinates.
-          let pr = (-herm(s.rho.y, d1.rho.y, sn.rho.y, dn.rho.y, h, t) * rc * rc - 2.0 * rc * p.x - a * c.L)
+          let slope = herm(s.rho.y, d1.rho.y, sn.rho.y, dn.rho.y, h, t);
+          let pr = (-slope * rc * rc - 2.0 * rc * p.x - a * c.L)
             / max(rc * rc - 2.0 * rc + a * a, 1e-3);
-          let dl = disc_light(xc, rc, p.x, c.L, pz, pr, a);
+          var when = vec2f(0.0);
+          if (STREAKS) {
+            let angle = atan2(herm(s.m.y, s.v.y, sn.m.y, sn.v.y, h, t), herm(s.m.x, s.v.x, sn.m.x, sn.v.x, h, t))
+              + herm(s.psi, d1.psi, sn.psi, dn.psi, h, t) + phi_shift(a, rc);
+            when = vec2f(angle, time_at(c, w, h, t, vec2f(1.0 / rc, slope)));
+          }
+          let dl = disc_light(xc, rc, p.x, c.L, pz, pr, a, when);
           if (dl.w > 0.5) {
             if (GLOWING) {
-              mino_glow(c, s, d1, sn, dn, h, t);
+              mino_glow(c, s, d1, sn, dn, h, w, t);
             }
             return lit(dl.rgb);
           }
@@ -261,7 +273,7 @@ fn trace_mino(x: vec3f, p: vec4f, a: f32) -> Seen {
       }
     }
     if (GLOWING) {
-      mino_glow(c, s, d1, sn, dn, h, min(hit, 1.0));
+      mino_glow(c, s, d1, sn, dn, h, w, min(hit, 1.0));
     }
     if (hit <= 1.0) {
       let mf = normalize(vec3f(herm(s.m.x, s.v.x, sn.m.x, sn.v.x, h, hit),

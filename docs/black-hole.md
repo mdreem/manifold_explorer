@@ -53,6 +53,28 @@ to jets stays possible, but nature hardly shows it.
 - **Limb darkening.** Light that leaves straight up comes from deeper, hotter gas than light that
   leaves at a grazing angle: ½ + ¾ cos θ, with θ measured by the gas itself.
 
+**Streaks in the thin disc** (`src/bh/streaks.ts`)
+
+- **Why.** A real disc is turbulent, so its gas is not equally hot all the way round. The disc also turns faster further
+  in (_differential rotation_), which pulls every clump of gas into a streak that trails behind.
+- **Pattern.** [Lee and Gammie 2020](sources.md#lee2020) describe it by a _random field_ that goes with the gas: streaks tilted by
+  20° against the circles, with sizes in proportion to the radius, fading in about an orbit. They put in the tilt by hand.
+  Here clumps are born round and the disc's own turning does the rest. The mean tilt comes out at 15° to 20° by itself, which is
+  also what simulations of small patches of disc find for the magnetic field, 15° to 17° ([Guan et al. 2009](sources.md#guan2009)).
+- **Why streaks fade.** A fixed pattern would wind up tighter and tighter. So each clump lives for one orbit. It is strongest after
+  a quarter of it, while others are born.
+- **How it is made.** The field is a sum of many clumps at random places and times ([_sparse convolution_](sources.md#lewis1989)).
+  For each one the shader turns the gas back to the moment when the clump was born, where it is still round. So nothing has to be
+  stored or simulated, and any moment can be looked up at once.
+- **Heat.** The field changes the temperature. Colour, brightness and shift follow from that as before. The mean is lowered a little so
+  that the disc gives off the same heat, which goes as T⁴. The field has a limit (2.4 times its typical size), a **choice**: otherwise a
+  few tiny spots would give off most of the heat at high contrast.
+- **Falling gas** keeps the pattern that it had when it left the disc, and stretches it on its way.
+- **Light's travel time.** Each place is seen at the moment when its light left it, as for the [knots in the jets](#the-jets). The
+  far side of the disc is seen earlier than the near side.
+- **Small streaks.** Where a clump is smaller than a pixel it would flicker. The shader compares neighbouring pixels and fades it
+  into the average.
+
 **The gas that falls in from the thin disc** (`src/bh/plunge.ts`)
 
 - **Motion.** Below the ISCO no circle is stable. The gas keeps the energy and angular momentum that it had
@@ -235,6 +257,7 @@ The "Effects" folder has a checkbox for each part of the physics, all on at the 
 | Doppler + gravitational shift (`shift`) | Every source shows its own colours and brightness.                                                                                                                    |
 | Brightness change (`beaming`)           | Colours shift, brightness stays. For the stars this is worked out as if all had 6500 K (**approximation**).                                                           |
 | Limb darkening (`discLimb`)             | The disc sends out the same light in all directions.                                                                                                                  |
+| Streaks in the disc (`discStreaks`)     | The disc's average, the same all the way round.                                                                                                                       |
 
 "Straight" depends on the coordinates, so the picture without bending is an illustration and not a
 measurement. The difference between the two is still a fair impression of what gravity does.
@@ -246,6 +269,10 @@ measurement. The difference between the two is still a fair impression of what g
 | Spacetime, light paths, shadow, shifts            | **Exact**         | Up to the integrator's steps. The benchmark found mean errors below 1 of 255.                                                                                                                                                                |
 | Run of temperature across the thin disc           | **Exact**         | For a thin, steady disc with the given pull at its edge, from 1.2 ISCO radii out.                                                                                                                                                            |
 | Limb darkening                                    | **Approximation** | The law for a grey atmosphere that scatters.                                                                                                                                                                                                 |
+| Streaks: how the gas carries and stretches them   | **Exact**         | For the orbits and the free fall of this model, with the light's travel time. That the gas takes no new clumps along below 0.8 ISCO radii is an estimate.                                                                                    |
+| Streaks: shape and tilt                           | **Approximation** | Round clumps that are sheared, 1 orbit long. Only their statistics mean something, not the single streak. "Round" is meant in ln r and angle, without the bending of space.                                                                  |
+| Streaks: contrast                                 | **Estimate**      | 0.15 as a power of ten at the start. Simulations give 0.1 to 0.2, quasars have been explained with 0.35 to 0.5 ([Dexter and Agol 2011](sources.md#dexter2011)).                                                                              |
+| Streaks: size                                     | **Choice**        | 10 % of the radius at the start, so that they can be seen. By the simulations of Guan et al. that belongs to a disc about 0.3 to 0.5 radii thick. One of 0.1 would have clumps of 2 to 4 %, thinner ones even smaller.                       |
 | Peak temperature                                  | **Choice**        | 9000 K at the start (slider: 2000 to 30,000 K), so that the colours are visible. Discs around real stellar black holes reach about 10⁷ K and shine in X-rays.                                                                                |
 | Gas falling from the ISCO: motion                 | **Approximation** | Free fall. Simulations agree best for slow spins; at a spin of 0.9 the gas is not yet that fast before it is swallowed.                                                                                                                      |
 | Gas falling from the ISCO: heat                   | **Approximation** | No heat gained or lost, pressure from radiation. Simulations find some extra heating.                                                                                                                                                        |

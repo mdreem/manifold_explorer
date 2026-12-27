@@ -4,14 +4,15 @@ import { flowGrid, flowRows } from "../../bh/flow";
 import { horizon, isco, lower, metric } from "../../bh/kerr";
 import { KNOT_COUNT, KNOT_WIDTH } from "../../bh/knots";
 import { discHeat, iscoConstants } from "../../bh/plunge";
+import { STREAK_REPEAT, carried, streakExcess } from "../../bh/streaks";
 import type { BhKnobs } from "./knobs";
-import { flowGas, flowOn, jetsAgainstFlow, jetsOn, spinOf, thinDiscOn } from "./parts";
+import { flowGas, flowOn, jetsAgainstFlow, jetsOn, spinOf, streaksOn, thinDiscOn } from "./parts";
 import type { BhSim } from "./sim";
 
-/** Entries of the table of the disc's temperatures. */
+/** Rows of the thin disc's table. */
 export const DISC_SAMPLES = 256;
 /** Numbers in the shader's uniforms. */
-export const UNIFORMS = 72;
+export const UNIFORMS = 76;
 /** Colour temperature of the average star (K). */
 const STARLIGHT = 6500;
 
@@ -49,23 +50,48 @@ export function discRadii(k: BhKnobs): [number, number] {
   return [rin, Math.max(rin + 0.5, k.discOut)];
 }
 
+/** The radii of the thin disc's table: from its inner to its outer edge, evenly in ln r. */
+function discGrid(k: BhKnobs): number[] {
+  const [rin, rout] = discRadii(k);
+  return Array.from(
+    { length: DISC_SAMPLES },
+    (_, i) => rin * Math.pow(rout / rin, i / (DISC_SAMPLES - 1)),
+  );
+}
+
 /**
- * Temperatures (K) of the disc from its inner to its outer edge, evenly in ln r: T ∝ F^¼ with the
+ * Temperatures (K) of the disc at these radii: T ∝ F^¼ with the
  * flux of a steady disc, and the falling gas below the ISCO. Scaled so that the peak of a disc that
  * reaches in to the ISCO is the knob's value.
  */
 export function discTemperatures(k: BhKnobs): Float32Array<ArrayBuffer> {
   const a = spinOf(k);
-  const [rin, rout] = discRadii(k);
   const edge = isco(a);
   const pull = k.discPull / 100;
   let peak = 0;
   for (let r = edge; r < edge * 6; r += 0.01) peak = Math.max(peak, discHeat(a, r, pull));
-  return Float32Array.from({ length: DISC_SAMPLES }, (_, i) => {
-    const r = rin * Math.pow(rout / rin, i / (DISC_SAMPLES - 1));
-    return (k.discT * discHeat(a, r, pull)) / peak;
-  });
+  return Float32Array.from(discGrid(k), (r) => (k.discT * discHeat(a, r, pull)) / peak);
 }
+
+/** The thin disc for the shader (`disc_table` in src/bh/wgsl/kerr.wgsl). */
+export function discTable(k: BhKnobs): Float32Array<ArrayBuffer> {
+  const t = discTemperatures(k);
+  const pattern = carried(spinOf(k), discGrid(k));
+  return Float32Array.from(
+    pattern.flatMap(({ r, time, angle }, i) => [t[i], time, angle, Math.log(r)]),
+  );
+}
+
+/** By how much streaks that change ln T this strongly lower its mean, worked out anew only when they change. */
+let lowering = { change: 0, by: 0 };
+function lowered(change: number): number {
+  if (lowering.change !== change) lowering = { change, by: streakExcess(4 * change) / 4 };
+  return lowering.by;
+}
+
+/** How many clumps fit side by side round the disc, for the knob's size in percent of the radius. */
+export const clumpsAround = (k: BhKnobs): number =>
+  Math.round((2 * Math.PI) / (k.discStreakSize / 100));
 
 /**
  * The most energy that light can have for the camera against what it has far away: 1 / p_t, with p_t the
@@ -105,6 +131,10 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
   const rows = flowOn(k) ? flowRows(flowGas(k), bluest(sim)) : 0;
   d.set([k.flowGain, first, density, rows], 64);
   d[59] = Math.exp(-first - rows / density);
+  if (streaksOn(k)) {
+    const change = Math.LN10 * k.discStreakContrast;
+    d.set([sim.time % STREAK_REPEAT, change, clumpsAround(k), lowered(change)], 72);
+  }
   // Glowing gas is followed out to where it has faded.
   const reach = jetsOn(k) ? Number(k.jetReach) : JET_REACH;
   d[58] = 2.25 / reach;

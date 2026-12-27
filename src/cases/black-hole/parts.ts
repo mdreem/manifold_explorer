@@ -54,3 +54,4 @@ export function jetsAgainstFlow(k: BhKnobs): number {
 export const flowOn = (k: BhKnobs): boolean =>
   k.disc && k.discKind === "thick" && k.body !== "star";
 export const thinDiscOn = (k: BhKnobs): boolean => k.disc && !flowOn(k);
+export const streaksOn = (k: BhKnobs): boolean => thinDiscOn(k) && k.discStreaks;

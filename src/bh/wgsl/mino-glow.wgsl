@@ -7,9 +7,7 @@ struct MinoStep {
   sn: MinoS,
   dn: MinoS,
   h: f32,
-  // For the knots: the slow part of the time (see knots.wgsl) at the ends, and its slope.
-  w0: vec2f,
-  w1: vec2f,
+  w: vec4f, // for the knots: the slow part of the time and its rate at both ends (pass_time)
 };
 
 fn step_rho(j: ptr<function, MinoStep>, t: f32) -> f32 {
@@ -47,7 +45,7 @@ fn step_when(c: MinoC, j: ptr<function, MinoStep>, t: f32, seen: JetPoint) -> Je
   let h = (*j).h;
   var q = seen;
   let slope = herm((*j).s.rho.y, (*j).d.rho.y, (*j).sn.rho.y, (*j).dn.rho.y, h, t);
-  q.t = herm((*j).w0.x, (*j).w0.y, (*j).w1.x, (*j).w1.y, h, t) + far_time(c, vec2f(q.rho, slope));
+  q.t = herm((*j).w.x, (*j).w.y, (*j).w.z, (*j).w.w, h, t) + far_time(c, vec2f(q.rho, slope));
   q.phi = atan2(m.y, m.x) + herm((*j).s.psi, (*j).d.psi, (*j).sn.psi, (*j).dn.psi, h, t);
   return q;
 }
@@ -67,20 +65,8 @@ fn mino_flow(c: MinoC, j: ptr<function, MinoStep>, start: f32, part: f32) {
 
 // The light of jets and flow on the part [0, end] of a step. For the jets, a look at a few places tells whether the wall is
 // near; only there does the ray get cut into finer pieces.
-fn mino_glow(c: MinoC, s: MinoS, d: MinoS, sn: MinoS, dn: MinoS, h: f32, end: f32) {
-  var j = MinoStep(s, d, sn, dn, h, vec2f(0.0), vec2f(0.0));
-  if (KNOTS) {
-    // Simpson's rule for the slow part of the time.
-    let mid = step_m(&j, 0.5);
-    let slope = herm(s.rho.y, d.rho.y, sn.rho.y, dn.rho.y, h, 0.5);
-    let r0 = ray_rate;
-    let r1 = slow_time_rate(c, vec2f(step_rho(&j, 0.5), slope), mid.z);
-    let r2 = slow_time_rate(c, sn.rho, sn.m.z);
-    j.w0 = vec2f(ray_time, r0);
-    ray_time += h / 6.0 * (r0 + 4.0 * r1 + r2);
-    j.w1 = vec2f(ray_time, r2);
-    ray_rate = r2;
-  }
+fn mino_glow(c: MinoC, s: MinoS, d: MinoS, sn: MinoS, dn: MinoS, h: f32, w: vec4f, end: f32) {
+  var j = MinoStep(s, d, sn, dn, h, w);
   // In turns, as the gas dims the jets behind it.
   let part = end / f32(JET_LOOKS);
   let pieces = select(JET_PIECES, JET_PIECES_FAR, P.jet_grid.z < 0.01);
