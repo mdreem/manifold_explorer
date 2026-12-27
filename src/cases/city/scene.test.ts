@@ -89,5 +89,10 @@ describe("exposure", () => {
     expect(at({ exposure: 2 })).toBe(4);
     expect(at({ beta: 0.8 })).toBeLessThan(0.2);
     expect(at({ beta: 0.8, adapt: false })).toBe(1);
+    // Looking back, where eyes adapt as far as they can.
+    expect(at({ beta: -0.99 })).toBe(30);
+    // The glow of warm walls is glare too when only the colours of sunlight change.
+    expect(at({ beta: 0.99, beaming: false, fov: 40 })).toBeLessThan(0.5);
+    expect(at({ beta: 0.99, beaming: false, heat: false, fov: 40 })).toBeCloseTo(1, 12);
   });
 });

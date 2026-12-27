@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lorentzFactor } from "../math/boost";
-import { addVelocity } from "../relativity/observer";
+import { passerBy } from "../relativity/observer";
 import type { V3 } from "../relativity/worldline";
 import type { SpeedReadout } from "../shell/case";
 import { cityReadout, lightSpeedReadout, travelReadout } from "./speed-readout";
@@ -37,7 +37,7 @@ describe("speed box: worlds where moving has no light-speed effects", () => {
 
 describe("speed box: worlds where your motion is real motion", () => {
   it("tells someone standing still that only the view moves", () => {
-    const r = cityReadout(STILL, [0, 0, -0.2], 0.2, 40, true);
+    const r = cityReadout(STILL, [0, 0, -0.2], 0.2, 40, { doppler: true, aberration: true });
     expect(r.title).toBe("The view moves at");
     expect(r.value).toBe("0.20 c");
     expect(row(r, "You")).toBe("standing still");
@@ -47,13 +47,19 @@ describe("speed box: worlds where your motion is real motion", () => {
 
   it("shows the relativistic sum, not the plain one", () => {
     const own: V3 = [0, 0, -0.5];
-    const r = cityReadout(own, addVelocity(own, FORWARD, 0.5), 0.5, 40, true);
+    const r = cityReadout(own, passerBy(own, FORWARD, 0.5).velocity, 0.5, 40, {
+      doppler: true,
+      aberration: true,
+    });
     expect(r.value).toBe("0.80 c");
     expect(row(r, "You")).toBe("0.50 c · 20.0 m/s");
   });
 
   it("is about you alone without a boost", () => {
-    const r = cityReadout([0, 0, -0.35], [0, 0, -0.35], 0, 40, false);
+    const r = cityReadout([0, 0, -0.35], [0, 0, -0.35], 0, 40, {
+      doppler: false,
+      aberration: true,
+    });
     expect(r.title).toBe("You move at");
     expect(r.value).toBe("0.35 c");
     expect(row(r, "In metres")).toBe("14.0 m/s");

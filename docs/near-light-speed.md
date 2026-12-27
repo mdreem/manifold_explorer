@@ -52,6 +52,10 @@ A shadow map stores, for each spot on the ground, how high the thing is that sha
 elsewhere. Its shadow is a fixed spot on board, and so is contracted and older than the car above it.
 Shade gets the colour of the sky.
 
+A moving surface gets light from all sides, each with a shift of its own. The average over the half of the
+sky that it faces has a closed form (`received_around` in `src/relativity/wgsl/motion.wgsl`, checked by
+numerical integration).
+
 ### Drawing less
 
 A fast observer has nearly the whole city in view, but most of it is behind the first houses. Whether
@@ -96,6 +100,14 @@ With fast cars and no light delay you see contraction alone, the picture that mo
 **It looks odd, but is right:** coloured rings ahead at about 0.9 c (the gaps of water vapour), an
 orange glow ahead at 0.97 c, a close fast car in several colours at once, and trees that turn pink at 0.2 to 0.3 c
 (their infrared).
+
+## Two motions at once
+
+If you move and add a view boost along another line, the two together are not one boost but a boost and
+a rotation (_Wigner's rotation_). The observer who passes you holds the camera as you do, as seen by you. Seen
+from the city, that camera is turned. So what is straight ahead for you stays straight ahead, with the shifts of both
+motions multiplied (`passerBy` in `src/relativity/observer.ts`). "North, along the street" is the line of the street as
+it runs for you: contracted along your way.
 
 ## The view boost in every world
 

@@ -1,7 +1,8 @@
 import { type LightState, lightState } from "../../city/traffic";
 import { PITCH } from "../../city/street";
 import { EYE, keepOut } from "../../city/walk";
-import { addVelocity, gammaOf } from "../../relativity/observer";
+import { type Axes3, gammaOf, lineAboard, passerBy } from "../../relativity/observer";
+import type { LightBoost } from "../../math/boost";
 import type { V3 } from "../../relativity/worldline";
 import type { SpeedReadout } from "../../shell/case";
 import { type ControlSet, FLY_LINES } from "../../shell/controls";
@@ -41,7 +42,15 @@ const FLYING: ControlSet = {
 };
 
 /** The camera's axes in the city: right, up and back. */
-export type CameraAxes = readonly [V3, V3, V3];
+export type CameraAxes = Axes3;
+
+/** The observer whose view is drawn. */
+export interface CityObserver {
+  readonly axes: CameraAxes;
+  /** Their velocity through the city, along those axes. */
+  readonly velocity: V3;
+  readonly boost: LightBoost;
+}
 
 /** A direction in the city, along the camera's axes. */
 export const alongAxes = (axes: CameraAxes, v: V3): V3 =>
@@ -118,6 +127,7 @@ export class CitySim implements Simulation<CityKnobs> {
     this.pitch = steep(xs[4]);
     this.flying = xs[5] === 1;
     this._driven = xs[6];
+    this._walked = 0;
     this.rapidity = [0, 0, 0];
     return true;
   }
@@ -143,11 +153,17 @@ export class CitySim implements Simulation<CityKnobs> {
     return [0, 1, 2].map((i) => r * right[i] + u * up[i] - f * back[i]) as unknown as V3;
   }
 
-  /** The observer's velocity: your own and the boost together, along the camera's axes. */
-  observer(): V3 {
-    const axes = this.axes();
-    const direction: V3 = this.k.boostDir === "north" ? alongAxes(axes, [0, 0, -1]) : [0, 0, -1];
-    return addVelocity(alongAxes(axes, this.ownVelocity()), direction, this.k.beta);
+  /** The observer: someone who passes you with the boost and holds their camera like yours. */
+  observer(): CityObserver {
+    const yours = this.axes();
+    const own = alongAxes(yours, this.ownVelocity());
+    const direction: V3 =
+      this.k.boostDir === "north" ? lineAboard(own, alongAxes(yours, [0, 0, -1])) : [0, 0, -1];
+    const { velocity, boost, turned } = passerBy(own, direction, this.k.beta);
+    const axes = turned.map((t) =>
+      [0, 1, 2].map((i) => t[0] * yours[0][i] + t[1] * yours[1][i] + t[2] * yours[2][i]),
+    ) as unknown as CameraAxes;
+    return { axes, velocity, boost };
   }
 
   /** What the signals for traffic along x or z showed when light left that has come `ago` metres. */
@@ -166,7 +182,9 @@ export class CitySim implements Simulation<CityKnobs> {
     // Shift doubles the rapidity, the measure of speed that adds up.
     const top = Math.atanh(k.speed) * (input.boost ? 2 : 1);
     const [r, u, f] = input.move;
-    const target = [r, this.flying ? u : 0, f].map((x) => x * top);
+    const way = [r, this.flying ? u : 0, f];
+    // Two keys at once are no faster than one.
+    const target = way.map((x) => (x * top) / Math.max(1, Math.hypot(...way)));
     substeps(dt, 1 / 60, (h) => {
       easeVelocity(this.rapidity, target, h);
       const v = this.ownVelocity();
@@ -177,7 +195,7 @@ export class CitySim implements Simulation<CityKnobs> {
       this._driven += k.traffic * k.c * passed;
       this._walked += PACE * passed;
     });
-    if (Math.hypot(...this.observer()) >= 0.9) this.reached.push("fast");
+    if (Math.hypot(...this.observer().velocity) >= 0.9) this.reached.push("fast");
   }
 
   status(): string {
@@ -186,8 +204,9 @@ export class CitySim implements Simulation<CityKnobs> {
   }
 
   speed(): SpeedReadout {
-    const { beta, c, doppler } = this.k;
-    return cityReadout(this.ownVelocity(), this.observer(), beta, c, doppler);
+    const { beta, c, doppler, aberration } = this.k;
+    const own = this.ownVelocity();
+    return cityReadout(own, this.observer().velocity, beta, c, { doppler, aberration });
   }
 
   achieved(): string[] {

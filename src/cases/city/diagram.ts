@@ -5,13 +5,14 @@ import { BLOCK, PITCH } from "../../city/street";
 import { kindOf } from "../../city/plan";
 import { type V3 } from "../../relativity/worldline";
 import { restDirection } from "../../relativity/observer";
+import type { CameraAxes } from "./sim";
 
 export interface CityMap {
   readonly eye: V3;
-  /** Direction you look in and to your right, level. */
-  readonly ahead: readonly [number, number];
+  /** The camera's axes in the city. */
+  readonly axes: CameraAxes;
   readonly fovX: number;
-  /** Your velocity in the city, along right, up and back of the camera. */
+  /** The velocity that bends the picture, along the camera's axes. */
   readonly velocity: V3;
   readonly cars: readonly Car[];
 }
@@ -48,14 +49,15 @@ export function drawCityMap({ ctx, width, height }: DiagramContext, m: CityMap):
     }
 
   // The wedge of directions in the picture, carried back into the city's frame edge by edge.
-  const [ax, az] = m.ahead;
+  const [right, up, back] = m.axes;
   ctx.beginPath();
   ctx.moveTo(cx, cy);
   for (let k = 0; k <= 32; k++) {
     const a = m.fovX * (k / 32 - 0.5);
-    const [r, , b] = restDirection(m.velocity, [Math.sin(a), 0, -Math.cos(a)]);
-    const l = (1.5 * side) / Math.max(1e-6, Math.hypot(r, b));
-    ctx.lineTo(cx + l * (r * -az - b * ax), cy + l * (r * ax - b * az));
+    const [r, u, b] = restDirection(m.velocity, [Math.sin(a), 0, -Math.cos(a)]);
+    const [east, south] = [0, 2].map((i) => r * right[i] + u * up[i] + b * back[i]);
+    const l = (1.5 * side) / Math.max(1e-6, Math.hypot(east, south));
+    ctx.lineTo(cx + l * east, cy + l * south);
   }
   ctx.closePath();
   ctx.fillStyle = "rgba(255, 214, 120, 0.2)";

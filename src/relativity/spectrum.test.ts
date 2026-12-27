@@ -11,6 +11,7 @@ import {
   movingShift,
   shadeOf,
   shiftOf,
+  shiftRows,
 } from "./spectrum";
 
 /** The picture of a surface with these five numbers, shifted by D. */
@@ -59,6 +60,10 @@ describe("Doppler-shifted surface colours", () => {
     const glow = (D: number): number => luminance(shiftOf(D).columns[6]);
     expect(glow(4.36)).toBeLessThan(0.01);
     expect(glow(9.95)).toBeGreaterThan(10);
+  });
+
+  it("are numbers at every shift", () => {
+    expect(shiftRows().every(Number.isFinite)).toBe(true);
   });
 
   it("are the same for a thing that moves with no shift on the way in", () => {
