@@ -65,7 +65,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   if (seen.what == SKY) {
     light = sky(d, prints[0], prints[1], pixel, shift_of(seen.sent));
   } else if (seen.what == SHIP_HIT) {
-    let p = seen.at / P.scene.x - SHIP_AT;
+    let p = (seen.at - P.ship.xyz) / P.scene.x;
     light = shifted(ship_colour(p, ship_normal(p)), shift_of(seen.sent), whole());
   } else {
     let soft = smoothstep(0.15, 0.6, seen.age * pixel / BEACON);

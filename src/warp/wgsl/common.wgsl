@@ -14,6 +14,7 @@ struct Params {
   look: vec4f,    // colour shifts on (1/0), exposure, glow of the wall, brightness (fades between passes)
   scene: vec4f,   // size of the ship (0: none), the track's half-width (0: none), grid (1/0),
                   // whole change in brightness (1) or toned down (0)
+  ship: vec4f,    // the ship's X
 };
 
 @group(0) @binding(0) var<uniform> P: Params;

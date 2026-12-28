@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IDLE_INPUT } from "../../shell/case-host";
 import type { InputFrame } from "../../shell/input";
-import { profile } from "../../warp/geometry";
+import { type Vec3, profile, trace } from "../../warp/geometry";
 import type { WarpKnobs } from "./knobs";
 import { bubbleOf, cameraFrame, holdRadius, rayTowards } from "./scene";
 import { WarpSim } from "./sim";
@@ -104,6 +104,58 @@ describe("outside", () => {
     expect(sim.at[0]).toBeLessThan(0);
     sim.onButton("again");
     expect(sim.at[0]).toBe(6);
+  });
+});
+
+describe("alongside", () => {
+  /** The angle to the ship's middle in the picture, and the light's shift: from the ray that meets it. */
+  const sees = (sim: WarpSim) => {
+    const back = sim.axes[2];
+    const q = back.map((x) => -x) as Vec3;
+    const { path, end } = trace(bubbleOf(sim.k), sim.at, q, { keepPath: true });
+    return { miss: Math.min(...path!.map((p) => Math.hypot(...p))), end };
+  };
+
+  it.each([0, 0.5, 1, 2, 10])("has the ship straight in front at %s c", (warp) => {
+    const sim = open({ seat: "alongside", warp, away: 12 });
+    expect(sees(sim).miss).toBeLessThan(0.05);
+    const start = sim.at;
+    run(sim, 3);
+    expect(sim.at).toEqual(start);
+    expect(sim.brightness).toBe(1);
+  });
+
+  it("keeps it there when the distance, the speed or your own place changes", () => {
+    const sim = open({ seat: "alongside", warp: 2 });
+    sim.update(1 / 60, IDLE_INPUT, { ...sim.k, away: 30 });
+    expect(Math.hypot(sim.at[1], sim.at[2])).toBeCloseTo(30, 6);
+    expect(sees(sim).miss).toBeLessThan(0.05);
+    sim.update(1 / 60, IDLE_INPUT, { ...sim.k, warp: 0.7 });
+    expect(sees(sim).miss).toBeLessThan(0.05);
+    run(sim, 2, { ...FORWARD, move: [0, 0, -1] });
+    expect(sim.at[1]).toBeLessThan(-32);
+    expect(sees(sim).miss).toBeLessThan(0.05);
+  });
+
+  it("changes places with outside without losing the moment", () => {
+    const sim = open({ seat: "alongside", warp: 2 });
+    const { at, axes } = sim;
+    sim.update(0, IDLE_INPUT, { ...sim.k, seat: "outside" });
+    expect(sim.at).toEqual(at);
+    sim.axes.flat().forEach((x, i) => expect(x).toBeCloseTo(axes.flat()[i], 9));
+    expect(sim.brightness).toBe(1);
+    run(sim, 1);
+    expect(sim.at[0]).toBeCloseTo(at[0] - 2, 3);
+    const later = sim.at;
+    sim.update(0, IDLE_INPUT, { ...sim.k, seat: "alongside" });
+    run(sim, 1);
+    expect(sim.at).toEqual(later);
+  });
+
+  it("goes to the ship when it could not be seen yet", () => {
+    const sim = open({ seat: "outside", warp: 2 });
+    sim.update(0, IDLE_INPUT, { ...sim.k, seat: "alongside" });
+    expect(sees(sim).miss).toBeLessThan(0.05);
   });
 });
 

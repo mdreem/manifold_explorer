@@ -2,8 +2,7 @@ import { legend, title } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 import { type Vec3, dot3, norm3 } from "../../shell/motion";
 import { drift, outrunRadius, radiusAt, trace } from "../../warp/geometry";
-import { SHIP_PLACE } from "../../warp/params";
-import { bubbleOf, cameraFrame, halfWidthOf, rayTowards, shipSizeOf } from "./scene";
+import { bubbleOf, cameraFrame, halfWidthOf, rayTowards, shipOf } from "./scene";
 import type { WarpSim } from "./sim";
 
 const BLUER = "rgba(120,175,255,0.85)";
@@ -116,7 +115,7 @@ export function drawWarpDiagram({ ctx, width, height }: DiagramContext, sim: War
     ctx.fill();
   };
   if (k.ship) {
-    const ship = SHIP_PLACE.map((x) => shipSizeOf(k) * x) as Vec3;
+    const ship = shipOf(k).at;
     dot(place(ship[0], dot3(ship, side)), "#7fd8c8", 3);
   }
   dot(place(at[0], dot3(at, side)), "#ff7a50", 4);

@@ -382,7 +382,7 @@ export const tours: readonly Tour[] = [
       },
       {
         caption:
-          "To the right is the bubble as it flies on. To the left, light from before it passed is still coming in, the oldest last, so that image runs backwards.",
+          "To the right is the bubble as it flies on. To the left, light from before it passed is still coming in, the oldest last. So a dark trail runs backwards.",
         seconds: 5,
       },
     ],

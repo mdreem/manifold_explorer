@@ -1,10 +1,7 @@
 import { type Bubble, type Vec3, reachOf } from "./geometry";
 
 /** Floats in `Params` of wgsl/common.wgsl. */
-export const PARAMS_LENGTH = 36;
-
-/** The ship's place in the bubble's frame, in units of its size: SHIP_AT in wgsl/scene.wgsl. */
-export const SHIP_PLACE: Vec3 = [2.4, 0, -1.2];
+export const PARAMS_LENGTH = 40;
 
 /** What the shaders need to know of a frame; see `Params` in wgsl/common.wgsl. */
 export interface ViewParams {
@@ -28,6 +25,8 @@ export interface ViewParams {
   readonly brightness: number;
   /** Size of the ship and half-width of the track, 0 for none. */
   readonly ship: number;
+  /** The ship's place in the bubble's frame. */
+  readonly shipAt: Vec3;
   readonly halfWidth: number;
   readonly grid: boolean;
 }
@@ -41,4 +40,5 @@ export function packParams(d: Float32Array, p: ViewParams): void {
   d.set([v, radius, sigma, reachOf(p.bubble)], 24);
   d.set([p.doppler ? 1 : 0, p.exposure, p.glow, p.brightness], 28);
   d.set([p.ship, p.halfWidth, p.grid ? 1 : 0, p.beaming ? 1 : 0], 32);
+  d.set(p.shipAt, 36);
 }
