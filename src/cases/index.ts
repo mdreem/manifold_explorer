@@ -1,5 +1,16 @@
 import type { CaseEntry } from "../shell/case";
-import { CLOSED, COMPACT, CURVED, DEVELOPER, EXOTIC, FAST } from "./classes";
+import {
+  CLOSED,
+  DEVELOPER,
+  FAST,
+  HYPERBOLIC,
+  ONE_BODY,
+  SHORTCUTS,
+  SPHERICAL,
+  TIME_TRAVEL,
+  TWISTED,
+  TWO_BODIES,
+} from "./classes";
 
 /**
  * Every case the shell can switch to. The first one is the default. Each is loaded on first
@@ -9,7 +20,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "s3-flight",
     title: "The 3-sphere",
-    group: CURVED,
+    group: SPHERICAL,
     blurb: "S³: fly straight on and come back from behind, in a finite space with no edge.",
     mode: "fly",
     challenges: [
@@ -21,7 +32,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "s3-world",
     title: "A world inside the 3-sphere",
-    group: CURVED,
+    group: SPHERICAL,
     blurb: "Walk with a crowd on a sphere in S³ that morphs from bowl to flat ground to planet.",
     mode: "walk",
     challenges: [
@@ -34,7 +45,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "horosphere",
     title: "Flat ground in hyperbolic space",
-    group: CURVED,
+    group: HYPERBOLIC,
     blurb:
       "A horosphere in H³: perfectly flat underfoot, yet it curves up like a bowl that never closes.",
     mode: "walk",
@@ -44,7 +55,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "curvature",
     title: "The curvature dial",
-    group: CURVED,
+    group: HYPERBOLIC,
     blurb: "One slider from hyperbolic through flat to spherical space: watch the same grid bend.",
     mode: "fly",
     challenges: [
@@ -94,7 +105,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "black-hole",
     title: "Black hole",
-    group: COMPACT,
+    group: ONE_BODY,
     blurb:
       "Orbit a black hole (or a compact star) with a glowing disc, every light ray bent by gravity.",
     mode: "fly",
@@ -108,7 +119,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "two-black-holes",
     title: "Two black holes",
-    group: COMPACT,
+    group: TWO_BODIES,
     blurb:
       "Two shadows, with thin eyebrows beside them and thinner ones beside those: light between two holes is chaotic.",
     mode: "fly",
@@ -122,7 +133,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "neutron-star",
     title: "Neutron star",
-    group: COMPACT,
+    group: ONE_BODY,
     blurb: "A star so dense that it bends its far side into view. Hover, orbit, or land on it.",
     mode: "fly",
     challenges: [
@@ -135,7 +146,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "wormhole",
     title: "Wormhole",
-    group: EXOTIC,
+    group: SHORTCUTS,
     blurb: "Fly through a throat into a second universe and look back.",
     mode: "fly",
     challenges: [
@@ -147,7 +158,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "warp",
     title: "Warp drive",
-    group: EXOTIC,
+    group: SHORTCUTS,
     blurb:
       "Ride Alcubierre's warp bubble past light speed, or watch it fly past and bend the stars.",
     mode: "fly",
@@ -160,7 +171,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "waves",
     title: "Gravitational wave",
-    group: COMPACT,
+    group: TWO_BODIES,
     blurb: "Hover near two black holes that merge, and watch their wave sway the stars.",
     mode: "fly",
     challenges: [
@@ -172,7 +183,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "godel",
     title: "Gödel's universe",
-    group: EXOTIC,
+    group: TIME_TRAVEL,
     blurb:
       "A universe that turns: light goes in circles, and a walker is back before they set off.",
     mode: "fly",
@@ -186,7 +197,7 @@ export const cases: readonly CaseEntry[] = [
   {
     id: "thurston",
     title: "Twisted spaces",
-    group: CURVED,
+    group: TWISTED,
     blurb:
       "Nil and Sol, two Thurston geometries: spaces that look different in different directions.",
     mode: "fly",

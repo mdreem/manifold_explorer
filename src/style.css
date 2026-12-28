@@ -466,6 +466,24 @@ kbd {
   margin: 2px 0 10px;
   color: #9fb4dc;
 }
+.gallery-class h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  margin: 18px 0 8px;
+  padding-left: 10px;
+  border-left: 3px solid #5b8cff;
+  font-size: 15px;
+}
+.class-blurb + h4 {
+  margin-top: 12px;
+}
+.subclass-blurb {
+  font-size: 13px;
+  font-weight: 400;
+  color: #aab3c8;
+}
 /* A world and what belongs to it: one frame, the world large, its views small beside it. */
 .world {
   display: grid;
