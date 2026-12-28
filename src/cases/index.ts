@@ -157,6 +157,18 @@ export const cases: readonly CaseEntry[] = [
     create: async () => (await import("./warp/warp-case")).warpDrive(),
   },
   {
+    id: "waves",
+    title: "Gravitational wave",
+    group: "Gravity",
+    blurb: "Hover near two black holes that merge, and watch their wave sway the stars.",
+    mode: "fly",
+    challenges: [
+      { id: "merged", text: "Be there when the two holes merge." },
+      { id: "quiet", text: "Wait until the wave has passed, and see how far off the stars stay." },
+    ],
+    create: async () => (await import("./waves/waves-case")).gravitationalWave(),
+  },
+  {
     id: "thurston",
     title: "Twisted spaces",
     group: "Thurston geometries",
