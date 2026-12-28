@@ -5,7 +5,7 @@ speed of light, with a ship at rest inside. Ride along, or float beside the trac
 
 **Why.** The bubble itself is invisible. You see only what it does to the light that passes through it,
 and that is odd enough: light from behind that never arrives, things that come into sight only once they
-are past, and a dark trail that runs backwards.
+are past, and a second, dark image of the bubble that runs backwards.
 
 ## How it works
 
@@ -30,10 +30,15 @@ are past, and a dark trail that runs backwards.
 
 ### Things to look for
 
-- **From outside, faster than light:** nothing warns you. The bubble is past before you see it. Then the ship flies on in one
-  direction, and a dark, reddened trail runs off in the other. The trail is light that crossed the bubble before it
-  passed you, with the oldest arriving last. The ship is not in it: it is seen only once, because its light
-  can not get out ahead of the bubble.
+- **From outside, faster than light:** nothing warns you. The bubble is past before you see it. Then you see the bubble twice. One
+  image flies on with the ship in it. The other, small and dark, goes back to where the bubble came from:
+  it is light that met the front wall on the way to you, and the oldest arrives last. At first a dark band joins the two.
+  The ship is only in the first, because its own light can not get out ahead of the bubble.
+- **The image that goes back is hard to see**, and that is right. It is a dark spot with a bent rim that sends out no
+  light. In front of the grid, beacons or many stars it shows as a hole, and in front of black sky as nothing. It also shrinks as it
+  goes. "Show the wall" paints both images.
+- **The map** for those outside is at rest with the track. It shows where the bubble is now and the two places where it is
+  seen. These are about right: light is taken to go straight on through the wall (`imagesOf`).
 - **Alongside:** nobody can keep up beside a bubble faster than light, and slower than light someone who did would see
   their own aberration on top. So this view is a film from a row of cameras at rest along the track, each taking one picture
   as its turn comes. Each picture is exactly what the view from outside shows at that place, so
@@ -65,7 +70,7 @@ are past, and a dark trail that runs backwards.
   (`geometry.test.ts`).
 - Outside, against Müller and Weiskopf: the horizon of an observer beside the track, the direction in which one point of the
   sky is seen three times at once (10.83°, 30.83° and 67.86°; the paper has 10.82°, 30.83° and
-  67.85°), and three images of one ball. The ship is met by one ray only, and the dark trail by none that reach it.
+  67.85°), and three images of one ball. The ship is met by one ray only, and no ray through the image that goes back reaches it.
 - The shipped shader runs in Node against rays that were followed in double precision with finer steps, from eleven places inside
   and outside (`trace.gpu.test.ts`). As for the wormhole, errors are given as the change of aim that would explain
   them.

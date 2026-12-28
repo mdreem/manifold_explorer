@@ -198,6 +198,37 @@ export function placeAbreast(b: Bubble, away: number): number {
 }
 
 /**
+ * Where someone at rest outside, at X, sees the bubble: the places of its middle when the light left it at
+ * its wall, along x and counted from where it is now. A line from there to X points the way it is seen.
+ * They are about right, for the map: this lets light go straight on through the wall.
+ *
+ * `ship` is the image with the ship in it. Its light is carried along as far as the wall, so it has gone A + R when the
+ * bubble has moved v A since. Faster than light it comes into sight only after the bubble has passed. `old` is light
+ * that met the front wall from outside, with nothing to carry it. It shows an older place the later it arrives.
+ */
+export function imagesOf(b: Bubble, at: Vec3): { ship?: number; old?: number } {
+  const { v, radius } = b;
+  const away = Math.hypot(at[1], at[2]);
+  if (Math.hypot(at[0], away) <= radius) return {};
+  const ship = agesOf(v, at[0], away, radius)[0];
+  const old = v > 1 ? agesOf(v, at[0], away, 0)[1] : undefined;
+  return { ship: ship && -v * ship, old: old && -v * old };
+}
+
+/** The solutions A > 0 of (x + v A)² + away² = (A + carried)², smallest first. */
+function agesOf(v: number, x: number, away: number, carried: number): number[] {
+  const a = v * v - 1;
+  const half = v * x - carried;
+  const c = x * x + away * away - carried * carried;
+  if (Math.abs(a) < 1e-9) return half < 0 ? [-c / (2 * half)] : [];
+  const root = half * half - a * c;
+  if (root < 0) return [];
+  return [(-half - Math.sqrt(root)) / a, (-half + Math.sqrt(root)) / a]
+    .filter((t) => t > 0)
+    .sort((p, q) => p - q);
+}
+
+/**
  * Half the opening angle of the cone of stars behind that never reach the ship: above light speed,
  * E > 0 on board leaves only stars with cos θ > −1/v. 0 up to light speed.
  */

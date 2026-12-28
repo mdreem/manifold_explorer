@@ -1,7 +1,7 @@
 import { legend, title } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 import { type Vec3, dot3, norm3 } from "../../shell/motion";
-import { drift, outrunRadius, radiusAt, trace } from "../../warp/geometry";
+import { drift, imagesOf, outrunRadius, radiusAt, trace } from "../../warp/geometry";
 import { bubbleOf, cameraFrame, halfWidthOf, rayTowards, shipOf } from "./scene";
 import type { WarpSim } from "./sim";
 
@@ -18,15 +18,118 @@ function across([, y, z]: Vec3, least: number): Vec3 | undefined {
   return Math.hypot(y, z) > least ? norm3([0, y, z]) : undefined;
 }
 
+const NOW = "#c8d0e0";
+const SEEN = "#7fd8c8";
+const OLDER = "#ff9a6a";
+const YOU = "#ffd25a";
+
+export function drawWarpDiagram(d: DiagramContext, sim: WarpSim): void {
+  if (sim.k.seat === "aboard") drawAboard(d, sim);
+  else drawTrack(d, sim);
+}
+
 /**
- * A map that travels with the bubble: the plane through its line of flight and the camera, with the
+ * A map at rest with the track, for those outside. Faster than light the bubble is far from where it is
+ * seen, and is seen in two places at once. On a map that moves with it they would all be one.
+ */
+function drawTrack({ ctx, width, height }: DiagramContext, sim: WarpSim): void {
+  const { k, at } = sim;
+  const b = bubbleOf(k);
+  const away = Math.hypot(at[1], at[2]);
+  const { ship, old } = imagesOf(b, at);
+  const images = [
+    { x: old, colour: OLDER },
+    { x: ship, colour: SEEN },
+  ].flatMap(({ x, colour }) => (x === undefined ? [] : [{ x, colour }]));
+  const top = 24;
+  const bottom = height - 50;
+
+  // Flight goes right and you are at the bottom. All of it fits.
+  const xs = [0, at[0], ...images.map((i) => i.x)];
+  const margin = 1.6 * b.radius;
+  const left = Math.min(...xs) - margin;
+  const right = Math.max(...xs) + margin;
+  const tall = away + 2 * margin;
+  const scale = Math.min(width / (right - left), (bottom - top) / tall);
+  const place = (x: number, y: number): [number, number] => [
+    width / 2 + scale * (x - (left + right) / 2),
+    (top + bottom) / 2 - scale * (y + away / 2),
+  ];
+
+  title(ctx, "Where the bubble is, and where you see it");
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, top, width, bottom - top);
+  ctx.clip();
+  ctx.lineWidth = 1;
+
+  // Its way.
+  ctx.strokeStyle = "#2c3a55";
+  ctx.setLineDash([1, 5]);
+  ctx.beginPath();
+  ctx.moveTo(0, place(0, 0)[1]);
+  ctx.lineTo(width, place(0, 0)[1]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const you = place(at[0], -away);
+  const ring = (x: number, colour: string) => {
+    ctx.strokeStyle = colour;
+    ctx.beginPath();
+    ctx.arc(...place(x, 0), Math.max(scale * b.radius, 4), 0, 2 * Math.PI);
+    ctx.stroke();
+  };
+  const dot = (p: [number, number], colour: string, r: number) => {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.arc(...p, r, 0, 2 * Math.PI);
+    ctx.fill();
+  };
+
+  for (const { x, colour } of images) {
+    ctx.strokeStyle = colour;
+    ctx.beginPath();
+    ctx.moveTo(...you);
+    ctx.lineTo(...place(x, 0));
+    ctx.stroke();
+    ring(x, colour);
+    if (k.ship && x === ship) dot(place(x, 0), colour, 2);
+  }
+
+  ctx.setLineDash([3, 3]);
+  ring(0, NOW);
+  ctx.setLineDash([]);
+  if (k.ship) dot(place(0, 0), NOW, 2);
+  if (k.warp > 0) {
+    const [x, y] = place(1.2 * b.radius, 0);
+    ctx.beginPath();
+    ctx.moveTo(x, y - 4);
+    ctx.lineTo(x + 5, y);
+    ctx.lineTo(x, y + 4);
+    ctx.stroke();
+  }
+  dot(you, YOU, 4);
+  ctx.restore();
+
+  legend(ctx, 10, height - 34, [
+    [NOW, "where it is now"],
+    [YOU, "you"],
+  ]);
+  legend(ctx, width / 2 - 20, height - 34, [
+    [SEEN, ship === undefined ? "not in sight yet" : "where you see it"],
+    ...(old !== undefined ? ([[OLDER, "its old light, going back"]] as [string, string][]) : []),
+  ]);
+}
+
+/**
+ * For those on board, a map that travels with the bubble: the plane through its line of flight and the camera, with the
  * light that reaches the camera from across its field of view.
  */
-export function drawWarpDiagram({ ctx, width, height }: DiagramContext, sim: WarpSim): void {
+function drawAboard({ ctx, width, height }: DiagramContext, sim: WarpSim): void {
   const { k, at, axes } = sim;
   const b = bubbleOf(k);
   const forward = axes[2].map((x) => -x) as Vec3;
-  // Outside, you are at the bottom and look up, so that left and right are as in the picture.
+  // Further out, you are at the bottom and look up, so that left and right are as in the picture.
   const out = across(at, 0.3 * b.radius)?.map((x) => -x) as Vec3 | undefined;
   const side = out ?? across(forward, 0.2) ?? [0, 1, 0];
 
