@@ -116,7 +116,7 @@ export const WARP_KNOBS = [
     kind: "boolean",
     key: "wall",
     basic: true,
-    hint: "Paints the wall of the bubble violet, as an aid. A real one would be invisible, except for what it does to the light from behind it.",
+    hint: "Paints the wall of the bubble violet, as an aid, in both of its images if there are two. A real one would be invisible, except for what it does to the light from behind it.",
     label: "Show the wall",
     default: false,
   },

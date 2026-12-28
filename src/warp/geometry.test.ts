@@ -4,6 +4,8 @@ import {
   type Bubble,
   type Vec3,
   hiddenCone,
+  imagesOf,
+  placeAbreast,
   outrunRadius,
   profile,
   radiusAt,
@@ -106,6 +108,62 @@ describe("light", () => {
     }
     expect(hiddenCone(2)).toBeCloseTo(60 * DEG);
     expect(hiddenCone(0.9)).toBe(0);
+  });
+});
+
+describe("images of the bubble", () => {
+  const at = (x: number): Vec3 => [x, -8, 0];
+
+  /** For rays in the plane of the flight: where the bubble was when each left it, and how close it came to the middle. */
+  const fan = (b: Bubble, from: Vec3) =>
+    Array.from({ length: 641 }, (_, i) => {
+      const angle = (i / 4 - 80) * DEG;
+      const q: Vec3 = [Math.sin(angle), Math.cos(angle), 0];
+      const { path, times } = trace(b, from, q, { scale: 0.2, keepPath: true });
+      const r = path!.map((p) => Math.hypot(...p));
+      const nearest = Math.min(...r);
+      return { nearest, x: -b.v * times![r.findIndex((d) => d <= Math.max(b.radius, nearest))] };
+    });
+  const closest = (rays: ReturnType<typeof fan>) =>
+    rays.reduce((p, q) => (q.nearest < p.nearest ? q : p));
+
+  it.each([
+    [0.5, 3],
+    [0.9, -8],
+    [2, -14],
+    [2, -24],
+    [2, -34],
+    [5, -50],
+  ])("show the ship at %s c where the ray that meets it comes from, seen from %s", (v, x) => {
+    const b = { v, radius: 2, sigma: 2 };
+    const met = closest(fan(b, at(x)));
+    expect(met.nearest).toBeLessThan(0.2);
+    expect(Math.abs(imagesOf(b, at(x)).ship! - met.x)).toBeLessThan(b.radius);
+  });
+
+  it("go apart after a pass faster than light, the old one without the ship", () => {
+    const b = { v: 2, radius: 2, sigma: 2 };
+    expect(imagesOf(b, at(0))).toEqual({});
+    expect(imagesOf(b, at(-8))).toEqual({});
+    const now = imagesOf(b, at(-24));
+    const later = imagesOf(b, at(-28));
+    // On the track: the bubble has moved by 4 in the meantime.
+    expect(later.ship! + 4).toBeGreaterThan(now.ship! + 1);
+    expect(later.old! + 4).toBeLessThan(now.old! - 1);
+    // Rays from around the old image stay in the front wall or outside it.
+    const old = closest(fan(b, at(-24)).filter((p) => p.x < (now.ship! + now.old!) / 2));
+    expect(old.nearest).toBeGreaterThan(1.5);
+    expect(Math.abs(old.x - now.old!)).toBeLessThan(2 * b.radius);
+  });
+
+  it("are one up to light speed", () => {
+    expect(imagesOf({ v: 0.9, radius: 2, sigma: 2 }, at(-20)).old).toBeUndefined();
+  });
+
+  it("are straight sideways from the place abreast", () => {
+    const b = { v: 3, radius: 2, sigma: 2 };
+    const x = placeAbreast(b, 10);
+    expect(Math.abs(imagesOf(b, [x, -10, 0]).ship! - x)).toBeLessThan(1);
   });
 });
 
