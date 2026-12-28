@@ -211,4 +211,26 @@ export const views: readonly StartView[] = [
     params: { traffic: "0.8", density: "1", at: "p1_38_1.65_16_-0.9_0_0_5" },
     thumb: "view-fast-cars",
   },
+  {
+    caseId: "warp",
+    title: "Faster than its own light",
+    blurb:
+      "From outside, just after a bubble went by at 2 c: a dark lens with its own small world, and the last of its older light behind it.",
+    params: { seat: "outside", warp: "2", at: "p1_-16_-9_0.6_0_0_1_0_-1_0_0" },
+    thumb: "view-warp-outside",
+  },
+  {
+    caseId: "warp",
+    title: "Looking back at 2 c",
+    blurb: "Straight behind it is black: light from there can not catch up with the ship.",
+    params: { warp: "2", at: "p1_0_0_0_0_0_1_0.94_-0.34_0_0" },
+    thumb: "view-warp-back",
+  },
+  {
+    caseId: "warp",
+    title: "Just below light speed",
+    blurb: "A bubble at 0.9 c passes: the grid bunches up in front of it and is torn out behind.",
+    params: { seat: "outside", warp: "0.9", at: "p1_-1_-9_0.6_0_0_1_0_-1_0_0" },
+    thumb: "view-warp-slow",
+  },
 ];

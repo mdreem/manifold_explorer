@@ -1,0 +1,80 @@
+# Warp drive
+
+**What.** Alcubierre's warp bubble: a patch of flat space that is carried along at up to ten times the
+speed of light, with a ship at rest inside. Ride along, or float beside the track while it flies past.
+
+**Why.** The bubble itself is invisible. You see only what it does to the light that passes through it,
+and that is odd enough: light from behind that never arrives, things that come into sight only once they
+are past, and an image that flies backwards.
+
+## How it works
+
+- **Space is a river** (`src/warp/geometry.ts`). ds² = −dt² + (dx − v f(r) dt)² + dy² + dz². At every
+  moment space is flat, and all clocks that drift with it agree. Only the drift is special: space moves at v f(r),
+  so at v inside the bubble (f = 1) and not at all far away (f = 0). Light swims at the speed of light
+  against the water, and the water carries it. Nothing overtakes light in its own patch of
+  water, though the patch itself may move at any speed.
+- **From the bubble, nothing changes.** With X = x − v t the river stands still in its bed and runs backwards at
+  v (1 − f). So what you see depends only on where you are in the bubble's frame, and not on when. Things
+  beside the track are looked up at the place where they were when their light left.
+- **Light keeps a number**: E = |q| + v (1 − f) q_x, with q its frequency and direction. This gives the
+  colour from both ends of a ray, without following it. On board, light from straight ahead
+  arrives with 1 + v times its frequency, light from exactly sideways is unchanged, and light from behind has 1 − v.
+  From v = 1 on, that is nothing: stars within arccos(1/v) of straight behind never reach the ship. At
+  2 c this cone is 60° wide on each side.
+- **Each pixel follows its ray back** (`src/warp/wgsl/trace.wgsl`), but only through the wall, with
+  steps that suit its thickness. Outside, rays are straight, so stars, beacons and grid are found
+  by formula.
+- **A horizon** lies where the river runs at the speed of light. Rays that lead back to it hang there and redden without
+  end. They are drawn black. On board it also limits how far out you can go: beyond, no engine keeps up.
+
+### Things to look for
+
+- **From outside, faster than light:** nothing warns you. The bubble is past before you see it. Then you see it
+  twice: one image goes on with the ship, the other goes back to where it came from.
+- **The front wall is a strong lens** for anybody on board who is not exactly in the middle: it can enlarge what is ahead about
+  five times. That is why the view on board starts from the exact middle, and the ship is
+  drawn a little ahead of it and below.
+- **A sharp wall bends light over a shorter way.** Turn σ up to see the bubble's outline.
+
+## Exact and estimated
+
+| What                               |                   | Note                                                                                                                                                                                        |
+| ---------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Light paths, delay, colour shift   | **Exact**         | For Alcubierre's shape. The shader agrees with a finer calculation to 2e-4 rad.                                                                                                             |
+| Edge of the bubble                 | **Approximation** | Beyond R + 6/σ, where f is below 1e-5, space counts as flat.                                                                                                                                |
+| Constant speed                     | **Choice**        | Each setting is a bubble that has always gone at this speed. Nobody knows how one could start or speed up, so moving the slider is no acceleration.                                         |
+| That there is a bubble at all      | **Choice**        | This one takes negative energy at any speed, and faster than light every bubble does. Fuchs et al. found a slower kind that does without, but it needs a heavy shell and has another shape. |
+| Beacons and grid stay in place     | **Choice**        | They are held at rest beside the track. Loose things at rest would be picked up by the bubble and carried along (Sanches et al.).                                                           |
+| You, floating outside              | **Choice**        | You also hold your place, until the river is too fast for that. Then you drift with it.                                                                                                     |
+| Brightness                         | **Choice**        | Toned down to its eighth root. "Full change in brightness" shows all of it: white ahead, black behind.                                                                                      |
+| Colours of stars, beacons and grid | **Approximation** | Shifted as black bodies.                                                                                                                                                                    |
+| No matter and no glow in the wall  | **Choice**        | A bubble near light speed in air would glow brighter than a terawatt, by the shock ahead of it (Fell and Loeb).                                                                             |
+
+## Checked
+
+- On board: 1 + v ahead, no change sideways, 1 − v behind, and the hidden cone, as in Clark et al.
+  (`geometry.test.ts`).
+- Outside, against Müller and Weiskopf: the horizon of an observer beside the track, the direction in which one point of the
+  sky is seen three times at once (10.83°, 30.83° and 67.86°; the paper has 10.82°, 30.83° and
+  67.85°), and three images of one ball.
+- The shipped shader runs in Node against rays that were followed in double precision with finer steps, from eleven places inside
+  and outside (`trace.gpu.test.ts`). As for the wormhole, errors are given as the change of aim that would explain
+  them.
+- With a software graphics driver a pixel takes about as long as one of the black hole. Frame times on a real graphics card were not measured.
+
+## Is this the right design?
+
+Yes. The bubble's laws are in `src/warp`, which draws nothing, and the world is a folder of its own like all
+others. A table as for the [wormhole](wormhole.md) would also work on board, since everything is
+symmetric about the line of flight. Outside, it would have to be made again for each place, and close to the horizon its
+entries lie too far apart. Following rays only where space bends is simpler, and right everywhere.
+
+## Sources
+
+[Alcubierre 1994](sources.md#alcubierre1994) (the bubble), [Clark et al. 1999](sources.md#clark1999) (the view
+on board), [Müller and Weiskopf 2011](sources.md#mueller2011) (the view from both sides, and the numbers in the
+tests), [Bobrick and Martire 2021](sources.md#bobrick2021) (what a bubble needs),
+[Fuchs et al. 2024](sources.md#fuchs2024) (one without negative energy),
+[Sanches et al. 2026](sources.md#sanches2026) (things in the way),
+[Fell and Loeb 2026](sources.md#fell2026) (what a bubble in air would look like).

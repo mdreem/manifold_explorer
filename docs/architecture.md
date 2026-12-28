@@ -21,7 +21,7 @@ shell ──► case ──► its own simulation and renderer
                      ├─ quotient/    closed spaces: gluings, and the copies in sight
                      ├─ render/      projective rasterizer, stars, light
                      ├─ relativity/  motion and colour near light speed
-                     └─ bh/ wormhole/ thurston/ ground/ city/ scenery/ people/
+                     └─ bh/ wormhole/ warp/ thurston/ ground/ city/ scenery/ people/
 ```
 
 A case declares its knobs and controls as data, and implements `init`, `update`, `render` and
@@ -51,6 +51,7 @@ src/people/         realistic people (Microsoft Rocketbox): loading, and the wal
 src/scenery/        generated trees and houses: growth, house grammar, looks, placing
 src/bh/             Kerr–Schild geodesics (CPU f64 and WGSL), black-body colours
 src/wormhole/       wormhole geometry, ship transport, and the ray-table shaders
+src/warp/           light around a warp bubble (CPU f64 and WGSL)
 src/thurston/       Nil and Sol as Lie groups: geodesic flow, parallel transport, lattices
 src/ground/         walking on a ground in any space: you and the crowd, the Ground interface,
                     planes and horospheres (frame · slide), closed up by lattices; bumpy terrain
@@ -109,7 +110,7 @@ _architecture fitness functions_.
 | Load people and pictures once, and share them between worlds   | They are several megabytes, and every walking world shows them. They are counted by their users and freed by the last one (`src/shell/shared.ts`): a _flyweight_ with _reference counting_.                                                                    |
 | Share drawing code only where it costs no time                 | Speed was put above reuse from the start. Interaction code is shared everywhere, so that all worlds handle the same way.                                                                                                                                       |
 | Rasterize where light runs straight in some model of the space | S³, E³ and H³ have such a model, so graphics cards draw them at full speed.                                                                                                                                                                                    |
-| Trace rays where there is none                                 | Black holes, Nil and Sol bend light in ways that no fixed picture of the space straightens.                                                                                                                                                                    |
+| Trace rays where there is none                                 | Black holes, the warp bubble, Nil and Sol bend light in ways that no fixed picture of the space straightens. Where part of the way is straight, as outside the bubble, a formula replaces the steps.                                                           |
 | Use a symmetry before using computing power                    | The wormhole needs one table instead of a ray per pixel, a hole without spin needs one plane per ray, and a spinning one has a third constant of motion.                                                                                                       |
 | Solve moving things in their own rest frame                    | There they stand still and have their full length. One change of frame then gives contraction, light delay and shadows together, so they can not disagree.                                                                                                     |
 | Keep colour in tables over the shift                           | The spectrum is summed once at the start. A pixel only looks it up.                                                                                                                                                                                            |
