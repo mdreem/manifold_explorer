@@ -191,6 +191,43 @@ export const views: readonly StartView[] = [
     thumb: "view-porthole",
   },
   {
+    caseId: "two-black-holes",
+    title: "Shadows without end",
+    blurb:
+      "The left edge, 12 times larger and coloured by hole: every shadow has a thinner one of the other hole beside it.",
+    params: { zoom: "12", paint: "1", at: "p1_0_-15_1.5_0_0_0_0_0_1_0.420521_-0.90181_0.0995037" },
+    thumb: "view-pair-eyebrows",
+  },
+  {
+    caseId: "two-black-holes",
+    title: "A shadow like a ring",
+    blurb:
+      "One hole right behind the other: light comes round the near one on all sides, or falls into the far one.",
+    params: { at: "p1_-15_-0.4_0.3_0_0_0_0_0_1_-0.999445_-0.0266519_0.0199889" },
+    thumb: "view-pair-ring",
+  },
+  {
+    caseId: "two-black-holes",
+    title: "Frayed edges",
+    blurb:
+      "At a distance of 1 M light can circle between the holes for good. The shadows get wild where it nearly does.",
+    params: {
+      apart: "1",
+      zoom: "8",
+      paint: "1",
+      at: "p1_0_-15_1.5_0_0_0_0_0_1_-5.77949e-17_-0.943862_-0.33034",
+    },
+    thumb: "view-pair-frayed",
+  },
+  {
+    caseId: "two-black-holes",
+    title: "Between two black holes",
+    blurb:
+      "In the gap: a wall of darkness on either side, and the sky squeezed into the band that is left.",
+    params: { apart: "3", fov: "100", at: "p1_0_-0.6_0.1_0_0_0_0_0_1_0.287348_-0.957826_0" },
+    thumb: "view-pair-gap",
+  },
+  {
     caseId: "city",
     title: "A red light turns green",
     blurb: "At 0.2 c the red lamp ahead looks green, and trees glow pink with their infrared.",

@@ -1,7 +1,7 @@
 # Manifold Explorer
 
 Fly and walk through curved spaces in real time, in the browser: the 3-sphere, closed universes,
-black holes, a wormhole, a warp drive, Nil and Sol, and a city near light speed. TypeScript + WebGPU.
+black holes, a pair of them, a wormhole, a warp drive, Nil and Sol, and a city near light speed. TypeScript + WebGPU.
 
 **[Open the app](https://dreevich.dev/manifold_explorer/)** · [Using the app](docs/using-the-app.md) ·
 [Documentation](docs/README.md) · [Articles](docs/articles/README.md)
@@ -16,19 +16,20 @@ It needs a browser with WebGPU: current Chrome or Edge, Safari 26+, or Firefox 1
 
 ## Worlds
 
-| World                                                                                      | What you see                                                                        | How it works                                                           |
-| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| [The 3-sphere](https://dreevich.dev/manifold_explorer/#case=s3-flight)                     | Fly straight on and come back from behind, in a finite space with no edge           | [Curved spaces](docs/curved-spaces.md#the-3-sphere)                    |
-| [A world inside the 3-sphere](https://dreevich.dev/manifold_explorer/#case=s3-world)       | Walk with a crowd on ground that turns from a bowl into a plane into a planet       | [Curved spaces](docs/curved-spaces.md#a-world-inside-the-3-sphere)     |
-| [Flat ground in hyperbolic space](https://dreevich.dev/manifold_explorer/#case=horosphere) | Ground that is flat underfoot, yet rises all round like a bowl that never closes    | [Curved spaces](docs/curved-spaces.md#flat-ground-in-hyperbolic-space) |
-| [The curvature dial](https://dreevich.dev/manifold_explorer/#case=curvature)               | One grid that bends from hyperbolic through flat to spherical space                 | [Curved spaces](docs/curved-spaces.md#the-curvature-dial)              |
-| [Closed universes](https://dreevich.dev/manifold_explorer/#case=closed)                    | Fly through a wall and come back in through another; every figure is you            | [Closed universes](docs/closed-universes.md)                           |
-| [The endless floor](https://dreevich.dev/manifold_explorer/#case=torus-floor)              | Walk off one edge and come back at the other, on a Klein bottle even mirrored       | [Closed universes](docs/closed-universes.md#the-endless-floor)         |
-| [Black hole](https://dreevich.dev/manifold_explorer/#case=black-hole)                      | Orbit or fall into a black hole, or visit a compact star, with every light ray bent | [Black hole](docs/black-hole.md)                                       |
-| [Wormhole](https://dreevich.dev/manifold_explorer/#case=wormhole)                          | Fly through a throat into a second universe and look back                           | [Wormhole](docs/wormhole.md)                                           |
-| [Warp drive](https://dreevich.dev/manifold_explorer/#case=warp)                            | Ride in a bubble of space faster than light, or watch it fly past after it is gone  | [Warp drive](docs/warp-drive.md)                                       |
-| [Twisted spaces](https://dreevich.dev/manifold_explorer/#case=thurston)                    | Nil and Sol, which look different in different directions                           | [Twisted spaces](docs/twisted-spaces.md)                               |
-| [Relativistic city](https://dreevich.dev/manifold_explorer/#case=city)                     | A city where light is slow: streets bend and colours shift as you speed up          | [Near light speed](docs/near-light-speed.md)                           |
+| World                                                                                      | What you see                                                                          | How it works                                                           |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| [The 3-sphere](https://dreevich.dev/manifold_explorer/#case=s3-flight)                     | Fly straight on and come back from behind, in a finite space with no edge             | [Curved spaces](docs/curved-spaces.md#the-3-sphere)                    |
+| [A world inside the 3-sphere](https://dreevich.dev/manifold_explorer/#case=s3-world)       | Walk with a crowd on ground that turns from a bowl into a plane into a planet         | [Curved spaces](docs/curved-spaces.md#a-world-inside-the-3-sphere)     |
+| [Flat ground in hyperbolic space](https://dreevich.dev/manifold_explorer/#case=horosphere) | Ground that is flat underfoot, yet rises all round like a bowl that never closes      | [Curved spaces](docs/curved-spaces.md#flat-ground-in-hyperbolic-space) |
+| [The curvature dial](https://dreevich.dev/manifold_explorer/#case=curvature)               | One grid that bends from hyperbolic through flat to spherical space                   | [Curved spaces](docs/curved-spaces.md#the-curvature-dial)              |
+| [Closed universes](https://dreevich.dev/manifold_explorer/#case=closed)                    | Fly through a wall and come back in through another; every figure is you              | [Closed universes](docs/closed-universes.md)                           |
+| [The endless floor](https://dreevich.dev/manifold_explorer/#case=torus-floor)              | Walk off one edge and come back at the other, on a Klein bottle even mirrored         | [Closed universes](docs/closed-universes.md#the-endless-floor)         |
+| [Black hole](https://dreevich.dev/manifold_explorer/#case=black-hole)                      | Orbit or fall into a black hole, or visit a compact star, with every light ray bent   | [Black hole](docs/black-hole.md)                                       |
+| [Two black holes](https://dreevich.dev/manifold_explorer/#case=two-black-holes)            | Two shadows with thinner ones beside them, without end: chaotic light, exactly traced | [Two black holes](docs/two-black-holes.md)                             |
+| [Wormhole](https://dreevich.dev/manifold_explorer/#case=wormhole)                          | Fly through a throat into a second universe and look back                             | [Wormhole](docs/wormhole.md)                                           |
+| [Warp drive](https://dreevich.dev/manifold_explorer/#case=warp)                            | Ride in a bubble of space faster than light, or watch it fly past after it is gone    | [Warp drive](docs/warp-drive.md)                                       |
+| [Twisted spaces](https://dreevich.dev/manifold_explorer/#case=thurston)                    | Nil and Sol, which look different in different directions                             | [Twisted spaces](docs/twisted-spaces.md)                               |
+| [Relativistic city](https://dreevich.dev/manifold_explorer/#case=city)                     | A city where light is slow: streets bend and colours shift as you speed up            | [Near light speed](docs/near-light-speed.md)                           |
 
 The documentation says for each world why it was built, what is exact and what is estimated, how it
 was checked, and which [sources](docs/sources.md) it rests on. The separate ray tracer

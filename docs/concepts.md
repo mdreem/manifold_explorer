@@ -38,6 +38,13 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   behind all colour shifts. → _Warp drive_
 - **Energy conditions.** Rules that all ordinary matter obeys, such as: nobody measures a negative energy density. Warp
   bubbles faster than light break them. → _Warp drive_
+- **Extremal black hole.** One with as much charge (or spin) as it can have. For charge, its pull on another of its kind is
+  exactly balanced. → _Two black holes_
+- **Fermat's principle.** Where nothing changes with time, gravity bends light as a lens does: space gets a refractive index.
+  → _Two black holes_
+- **Chaotic scattering.** The smallest change of aim decides where a ray ends. Between two holes the edges of the shadows become
+  a fractal. → _Two black holes_
+- **Integrable.** Having enough constants of motion to solve a path by formulas. One hole is, two are not. → _Two black holes_
 - **Carter's constant.** The third such number near a spinning hole. No visible symmetry explains it.
 - **Mino time.** A clock for which distance and height angle of a path no longer influence each other.
 - **Projection onto a constraint.** After a step of a numerical solution, moving it back to where conserved numbers have their

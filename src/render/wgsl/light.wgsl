@@ -51,3 +51,21 @@ fn shift_encoded(c: vec3f, g: f32) -> vec3f {
   let y = shift_luminance(s);
   return c * pow(max(s / y, vec3f(0.0)), vec3f(1.0 / 2.2)) * pow(y, 1.0 / 8.0);
 }
+
+// What light of a black body at t, shifted by g, is multiplied by to leave only the eighth root of its
+// change in brightness, or, where that is wanted, the `whole` of it.
+fn toned(t: f32, g: f32, whole: bool) -> f32 {
+  if (whole) {
+    return 1.0;
+  }
+  let y = shift_luminance(bb(g * t)) / shift_luminance(bb(t));
+  return pow(y, -7.0 / 8.0);
+}
+
+// A colour shifted by g, with the same choice.
+fn shifted(c: vec3f, g: f32, whole: bool) -> vec3f {
+  if (whole) {
+    return shift_rgb(c, g);
+  }
+  return shift_display(c, g);
+}
