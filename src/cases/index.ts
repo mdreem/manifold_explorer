@@ -117,6 +117,19 @@ export const cases: readonly CaseEntry[] = [
     create: async () => (await import("./wormhole/wormhole-case")).wormhole(),
   },
   {
+    id: "warp",
+    title: "Warp drive",
+    group: "Gravity",
+    blurb:
+      "Ride Alcubierre's warp bubble past light speed, or watch it fly past and bend the stars.",
+    mode: "fly",
+    challenges: [
+      { id: "passed", text: "From outside, watch a bubble pass that is faster than light." },
+      { id: "carried", text: "From outside, get in its way and let it pick you up." },
+    ],
+    create: async () => (await import("./warp/warp-case")).warpDrive(),
+  },
+  {
     id: "thurston",
     title: "Twisted spaces",
     group: "Thurston geometries",

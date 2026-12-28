@@ -32,6 +32,12 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 - **Tetrad.** An observer's own clock and three axes. It turns directions on the screen into light rays.
 - **★ [Constants of motion](articles/constants-of-motion.md).** Symmetry gives numbers that never change along a path. With them, a ray's fate can be
   known without following it.
+- **River model.** Gravity as flat space that flows. Light swims in it at its usual speed and is carried along. A horizon is where
+  the river is as fast as light. → _Warp drive_
+- **Stationary.** Nothing changes with time for a suitable observer. Each such symmetry gives a constant of motion, here the one
+  behind all colour shifts. → _Warp drive_
+- **Energy conditions.** Rules that all ordinary matter obeys, such as: nobody measures a negative energy density. Warp
+  bubbles faster than light break them. → _Warp drive_
 - **Carter's constant.** The third such number near a spinning hole. No visible symmetry explains it.
 - **Mino time.** A clock for which distance and height angle of a path no longer influence each other.
 - **Projection onto a constraint.** After a step of a numerical solution, moving it back to where conserved numbers have their

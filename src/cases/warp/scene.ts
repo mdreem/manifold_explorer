@@ -1,0 +1,85 @@
+import { boostFrame } from "../../math/boost";
+import { type Axes, type Vec3, dot3 } from "../../shell/motion";
+import { type Bubble, profile, radiusAt } from "../../warp/geometry";
+import { packParams } from "../../warp/params";
+import type { WarpKnobs } from "./knobs";
+import type { WarpSim } from "./sim";
+
+/** The colours of the beacons repeat after this length of track, and so does the grid. */
+export const TRACK_PERIOD = 12;
+/** Size of the ship against the bubble's radius. */
+const SHIP_SIZE = 0.13;
+export const shipSizeOf = (k: WarpKnobs): number => (k.ship ? SHIP_SIZE * k.radius : 0);
+/** The fastest, against space around it, that a camera on board is held in place. */
+const HOLD = 0.9;
+
+const FLIGHT: Vec3 = [1, 0, 0];
+
+/** The bubble that the knobs describe. */
+export const bubbleOf = (k: WarpKnobs): Bubble => ({ v: k.warp, radius: k.radius, sigma: k.sigma });
+
+/**
+ * How far the beacons and the grid are from the middle of the track: just outside the wall, where the
+ * bubble hardly moves space any more.
+ */
+export const halfWidthOf = (k: WarpKnobs): number => k.radius + 1 + 1.5 / k.sigma;
+
+/**
+ * How far from the middle someone on board can be and still keep up. Space runs back past them at
+ * v (1 − f), which must stay below light speed.
+ */
+export const holdRadius = (b: Bubble): number =>
+  b.v > HOLD ? radiusAt(b, 1 - HOLD / b.v) : Infinity;
+
+/** What the camera's frame depends on. */
+type Camera = Pick<WarpSim, "k" | "at" | "axes">;
+
+/** The way the view boost goes, in the camera's axes (right, up, back). */
+export const boostDirection = ({ k, axes }: Camera): Vec3 =>
+  k.boostDir === "flight" ? (axes.map((a) => dot3(a, FLIGHT)) as Vec3) : [0, 0, -1];
+
+/**
+ * The camera's tetrad as (x, y, z; t) for someone who drifts with space. Outside the camera drifts
+ * itself. On board it is held in place against the drift. The view boost comes on top.
+ */
+export function cameraFrame(c: Camera): Float64Array[] {
+  const { k, at, axes } = c;
+  const drifting = [[0, 0, 0, 1], ...axes.map((a) => [...a, 0])];
+  const against = k.seat === "aboard" ? k.warp * profile(bubbleOf(k), Math.hypot(...at)).rest : 0;
+  const held = boostFrame(
+    drifting,
+    axes.map((a) => dot3(a, FLIGHT)),
+    against,
+  );
+  return boostFrame(held, boostDirection(c), k.beta);
+}
+
+/** The start of the ray that the camera sees in direction `d` (in the picture), as in view.wgsl. */
+export function rayTowards(axes: Axes, [e0, ...e]: readonly Float64Array[], d: Vec3): Vec3 {
+  const parts = axes.map((a) => dot3(a, d));
+  return [0, 1, 2].map((c) => e.reduce((sum, x, i) => sum + parts[i] * x[c], -e0[c])) as Vec3;
+}
+
+/** Writes the shaders' uniforms for a picture this large. */
+export function writeUniforms(d: Float32Array, sim: WarpSim, width: number, height: number): void {
+  const { k } = sim;
+  const fy = 1 / Math.tan((k.fov * Math.PI) / 360);
+  packParams(d, {
+    bubble: bubbleOf(k),
+    at: sim.at,
+    track: sim.track,
+    frame: cameraFrame(sim),
+    fx: (fy * height) / width,
+    fy,
+    pixel: 2 / (fy * height),
+    stepScale: k.stepScale,
+    doppler: k.doppler,
+    beaming: k.beaming,
+    exposure: k.exposure,
+    glow: k.wall ? 1 : 0,
+    brightness: sim.brightness,
+    ship: shipSizeOf(k),
+    halfWidth: k.track === "none" ? 0 : halfWidthOf(k),
+    grid: k.track === "all",
+  });
+}

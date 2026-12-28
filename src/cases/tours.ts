@@ -189,6 +189,52 @@ export const tours: readonly Tour[] = [
     ],
   },
   {
+    id: "past-light-speed",
+    thumb: "tour-past-light-speed",
+    title: "Past light speed",
+    blurb: "Ride a warp bubble through light speed, look back, then watch one from outside.",
+    caseId: "warp",
+    params: { warp: "0" },
+    steps: [
+      {
+        caption:
+          "A ship in a warp bubble, still at rest. The grid and the beacons mark the space outside.",
+      },
+      {
+        caption:
+          "Now the bubble carries its patch of space along, faster and faster. The ship stands still in it. Light from ahead turns bluer.",
+        knobs: { warp: 0.9 },
+        tween: 6,
+        seconds: 7,
+      },
+      {
+        caption:
+          "We turn round. Light from behind can hardly catch up with us: it is red and faint.",
+        seconds: 4,
+        look: [Math.PI / 4, 0, 0],
+      },
+      {
+        caption:
+          "Past light speed the middle goes black. Light from the stars straight behind never gets here any more. Nothing was felt on board.",
+        knobs: { warp: 2 },
+        tween: 6,
+        seconds: 8,
+      },
+      {
+        caption:
+          "The same bubble from beside the track. You can not see it coming: it is faster than its own light. It has passed before its picture gets here.",
+        knobs: { seat: "outside" },
+        tween: 0,
+        seconds: 10,
+      },
+      {
+        caption:
+          "To the right is the bubble as it flies on. To the left, light from before it passed is still coming in, the oldest last, so that image runs backwards.",
+        seconds: 5,
+      },
+    ],
+  },
+  {
     id: "nil-sol",
     thumb: "tour-nil-sol",
     title: "Twisted spaces",
