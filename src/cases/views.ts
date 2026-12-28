@@ -271,6 +271,42 @@ export const views: readonly StartView[] = [
     thumb: "view-warp-slow",
   },
   {
+    caseId: "godel",
+    title: "One traveller, twice",
+    blurb: "Back from a loop into the past, with the clock to prove it, and about to leave on it.",
+    params: { at: "p1_0_0_1.686_0_0_1_0_-1_0_-8_10" },
+    thumb: "view-godel-twice",
+  },
+  {
+    caseId: "godel",
+    title: "Lanterns with rings",
+    blurb:
+      "Straight up along a column of lanterns. Light goes round, so each is also a ring or more.",
+    params: { fov: "110", at: "p1_-3_-2.5_1.686_0_1_0_0_0_-1_-44_10" },
+    thumb: "view-godel-rings",
+  },
+  {
+    caseId: "godel",
+    title: "The Earth at the edge of sight",
+    blurb:
+      "Front and mirrored back of one Earth are about to merge. A little further out it is gone.",
+    params: {
+      earth: "still",
+      earthAt: "0.93",
+      fov: "60",
+      at: "p1_0_0_1.686_-0.12_0.09_0.98_0.8_-0.58_0.15_-44_0",
+    },
+    thumb: "view-godel-earth",
+  },
+  {
+    caseId: "godel",
+    title: "Yourself, all round",
+    blurb:
+      "Close to the horizon: a red jumper and dark trousers, drawn out all the way round. They are yours.",
+    params: { fov: "30", earth: "none", traveller: "0", at: "p1_0_0_1.686_0_0_1_0.8_0.6_0_-44_0" },
+    thumb: "view-godel-self",
+  },
+  {
     caseId: "neutron-star",
     title: "On the ground",
     blurb:

@@ -16,6 +16,9 @@ Eleven avatars from **Microsoft Rocketbox** with recorded walks (`scripts/people
 - There are several levels of detail, chosen by apparent size. In S³ someone near your antipode looks large,
   and is drawn in full.
 
+- [Gödel's universe](godel.md) follows light rays instead of drawing triangles. There the same people come with a tree of boxes for each
+  picture of their walk (`src/people/traced.ts`).
+
 The "simple" figure is gr_raytracer's character, cut from about 148,000 triangles to 5,000 and split into
 stiff parts (`scripts/character/build_character.py`).
 

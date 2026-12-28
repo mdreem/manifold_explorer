@@ -16,6 +16,7 @@ it is exact and what is estimated, how it was checked, and which sources it rest
 | [Neutron star](neutron-star.md)             | A measured pulsar whose gravity brings its far side into view                                                |
 | [Wormhole](wormhole.md)                     | The throat between two universes, the planet beyond                                                          |
 | [Warp drive](warp-drive.md)                 | A bubble of space that outruns light, from on board and from outside                                         |
+| [Gödel's universe](godel.md)                | All matter turns, light goes in circles, and a walk leads into the past                                      |
 | [Gravitational wave](gravitational-wave.md) | Two black holes merge, and their wave sways the stars                                                        |
 | [Near light speed](near-light-speed.md)     | The relativistic city, and the view boost in all worlds                                                      |
 | [Scenery and people](scenery-and-people.md) | Trees, houses, ground, city buildings and walkers                                                            |

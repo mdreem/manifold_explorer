@@ -2,7 +2,7 @@
   "name": "manifold-explorer",
   "private": true,
   "version": "0.1.0",
-  "description": "Realtime curved spaces in the browser: S³, closed universes, black holes, a pair of them, a neutron star, a wormhole, a warp drive, a gravitational wave and a city near light speed.",
+  "description": "Realtime curved spaces in the browser: S³, closed universes, black holes, a pair of them, a neutron star, a wormhole, a warp drive, a gravitational wave, Gödel's universe and a city near light speed.",
   "license": "MIT",
   "homepage": "https://dreevich.dev/manifold_explorer/",
   "repository": {

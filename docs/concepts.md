@@ -45,6 +45,14 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 - **Chaotic scattering.** The smallest change of aim decides where a ray ends. Between two holes the edges of the shadows become
   a fractal. → _Two black holes_
 - **Integrable.** Having enough constants of motion to solve a path by formulas. One hole is, two are not. → _Two black holes_
+- **Closed timelike curve.** A way that is slower than light everywhere and yet ends in its own past. → _Gödel's universe_
+- **Homogeneous space, Lie group as a space.** Every point looks like every other, and points can be multiplied like numbers. Then the
+  view from one place, plus a multiplication, is the view from everywhere. → _Gödel's universe_, _Twisted spaces_
+- **Magnetic geodesic.** The path of a charge in a magnetic field on a curved surface. Light in a turning space goes exactly like that,
+  seen from above, so it runs in circles. → _Gödel's universe_
+- **Synchronization, holonomy.** Clocks set one by the other round a loop need not agree with themselves at the end. The gap grows with the area
+  inside, and once it is larger than the walk takes, the loop leads into the past. → _Gödel's universe_
+- **Caustic.** Where neighbouring rays cross. Images merge there in pairs, one of them mirrored, and vanish. → _Gödel's universe_
 - **Carter's constant.** The third such number near a spinning hole. No visible symmetry explains it.
 - **Mino time.** A clock for which distance and height angle of a path no longer influence each other.
 - **Projection onto a constraint.** After a step of a numerical solution, moving it back to where conserved numbers have their
