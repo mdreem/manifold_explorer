@@ -12,6 +12,7 @@ it is exact and what is estimated, how it was checked, and which sources it rest
 | [Closed universes](closed-universes.md)     | Glued spaces, the endless floor                                                                              |
 | [Twisted spaces](twisted-spaces.md)         | Nil and Sol                                                                                                  |
 | [Black hole](black-hole.md)                 | Light and ships near a Schwarzschild or Kerr hole or a compact star, the disc, the stars                     |
+| [Neutron star](neutron-star.md)             | A measured pulsar whose gravity brings its far side into view                                                |
 | [Wormhole](wormhole.md)                     | The throat between two universes, the planet beyond                                                          |
 | [Warp drive](warp-drive.md)                 | A bubble of space that outruns light, from on board and from outside                                         |
 | [Near light speed](near-light-speed.md)     | The relativistic city, and the view boost in all worlds                                                      |

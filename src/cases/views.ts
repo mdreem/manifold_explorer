@@ -233,4 +233,28 @@ export const views: readonly StartView[] = [
     params: { seat: "outside", warp: "0.9", at: "p1_-1_-9_0.6_0_0_1_0_-1_0_0" },
     thumb: "view-warp-slow",
   },
+  {
+    caseId: "neutron-star",
+    title: "On the ground",
+    blurb:
+      "30 m up, where you would weigh hundreds of billions of times as much as on Earth. Light bends down over the horizon, so it is almost twice as far away as it would be without gravity.",
+    params: { fov: "90", at: "p1_12.52_0_0_1_0_0_0_0.1_-1_0_0_0_0" },
+    thumb: "view-star-ground",
+  },
+  {
+    caseId: "neutron-star",
+    title: "The Earth as a neutron star",
+    blurb:
+      "The map that Robert Nemiroff used in 1993: Africa in front, and the Pacific round the back comes into view at the edge.",
+    params: { paint: "earth", slowMotion: "50" },
+    thumb: "view-star-earth",
+  },
+  {
+    caseId: "neutron-star",
+    title: "Smaller than any real one",
+    blurb:
+      "2.3 suns in a ball 16 km across. Light can go round it, so you see the whole surface at once and then again at the edge, mirrored.",
+    params: { radius: "8", mass: "2.3", at: "p1_30_0_8_0_0_1_1_0_0.267_1_0_0_0" },
+    thumb: "view-star-small",
+  },
 ];
