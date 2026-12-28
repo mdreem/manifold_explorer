@@ -105,6 +105,19 @@ export const cases: readonly CaseEntry[] = [
     create: async () => (await import("./black-hole/bh-case")).blackHoleCase(),
   },
   {
+    id: "neutron-star",
+    title: "Neutron star",
+    group: "Gravity",
+    blurb: "A star so dense that it bends its far side into view. Hover, orbit, or land on it.",
+    mode: "fly",
+    challenges: [
+      { id: "flat", text: "Switch off light bending: how much is gone?" },
+      { id: "orbit", text: "Ride a free orbit within 12 GM/c² of the centre (37 km)." },
+      { id: "land", text: "Fly down to the ground." },
+    ],
+    create: async () => (await import("./neutron-star/neutron-star-case")).neutronStar(),
+  },
+  {
     id: "wormhole",
     title: "Wormhole",
     group: "Gravity",
