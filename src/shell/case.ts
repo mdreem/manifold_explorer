@@ -205,11 +205,18 @@ export const isPosable = (c: Case): c is Case & Posable =>
 /** The knob key every case uses for its render-resolution scale (Quality folder). */
 export const RENDER_SCALE_KEY = "renderScale";
 
+/** A class of worlds: a section of the gallery, and what its worlds have in common. */
+export interface WorldClass {
+  readonly title: string;
+  /** One plain-language line under the title. */
+  readonly blurb: string;
+}
+
 export interface CaseEntry {
   readonly id: string;
   readonly title: string;
-  /** Gallery section, e.g. "Curved space". */
-  readonly group: string;
+  /** Its class, e.g. "Curved space". Worlds of one class name the same object. */
+  readonly group: WorldClass;
   /** One plain-language line for the gallery tile. */
   readonly blurb: string;
   /** How you move there, shown as a badge. */

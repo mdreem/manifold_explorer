@@ -122,3 +122,5 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 
 - **Microkernel.** A small core that knows nothing of its plug-ins. → [Architecture](architecture.md)
 - **Vertical slice.** All that one feature needs in one folder, instead of one folder per technical layer.
+- **Information scent.** People follow what looks likely to lead to what they want, so a link has to show where it leads. → the
+  gallery (G), where each starting view stands beside its world
