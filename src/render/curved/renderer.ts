@@ -111,7 +111,10 @@ export interface FrameParams {
   readonly lamp?: {
     position: ArrayLike<number>;
     color: readonly [number, number, number];
-    /** At infinity: an ideal point (null vector) in H³, a direction (w = 0) in E³. */
+    /**
+     * At infinity: an ideal point (null vector) in H³, a direction (w = 0) in E³. In H³ its
+     * negative is light that runs the other way, towards that point.
+     */
     atInfinity?: boolean;
     /** In S³: its light also comes the long way round, so it reaches both sides of everything. */
     bothWays?: boolean;

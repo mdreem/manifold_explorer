@@ -72,7 +72,9 @@ all round like a bowl that never closes. From outside it falls away like a plane
 - **Flights end 8 curvature radii up.** The numbers that say where you are grow like cosh of the distance, and
   far enough out their digits no longer hold a place. A link to a flight therefore holds the way there and your
   rotation (`src/math/canonical-pose.ts`), whose numbers stay small.
-- **A lamp at ξ** lights every point of the horosphere equally.
+- **The sun is overhead everywhere.** Inside, it is a lamp at the ideal point ξ, which lights every point of the
+  horosphere equally. Outside, up is the other way, so the light runs the other way along the same geodesics: it
+  comes down from the sky and meets at ξ. No single lamp could do that, but it is just as even.
 
 ## The curvature dial
 

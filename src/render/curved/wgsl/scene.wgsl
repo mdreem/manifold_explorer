@@ -139,6 +139,7 @@ fn lamp_light(p: vec4f, n: vec4f, leaf: bool) -> vec3f {
     } else if (k < -0.5) {
       if (frame.lamp_color.w > 1.5) {
         // A lamp at an ideal point (l null): uniform on its horospheres, brighter towards it.
+        // With −l the light runs towards that point, along the same geodesics and as bright.
         let c = -gdot(p, l, k);
         s2 = c * c;
       } else {
