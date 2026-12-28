@@ -267,8 +267,16 @@ export const views: readonly StartView[] = [
     caseId: "warp",
     title: "Just below light speed",
     blurb: "A bubble at 0.9 c passes: the grid bunches up in front of it and is torn out behind.",
-    params: { seat: "outside", warp: "0.9", at: "p1_-1_-9_0.6_0_0_1_0_-1_0_0" },
+    params: { seat: "outside", warp: "0.9", at: "p1_-8_-9_0.6_0_0_1_0_-1_0_0" },
     thumb: "view-warp-slow",
+  },
+  {
+    caseId: "warp",
+    title: "Alongside at 2 c",
+    blurb:
+      "The picture keeps up with the ship while the track races by. Choose how far away you are.",
+    params: { seat: "alongside", warp: "2" },
+    thumb: "view-warp-alongside",
   },
   {
     caseId: "godel",

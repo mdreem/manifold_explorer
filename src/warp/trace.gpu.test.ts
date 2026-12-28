@@ -24,7 +24,16 @@ async function follow({ bubble, at, halfWidth = 0, ship = 0 }: Setup, starts: re
     [0, 0, 1, 0],
   ];
   packParams(data, {
-    ...{ bubble, at, frame, halfWidth, ship, track: 0, grid: halfWidth > 0 },
+    ...{
+      bubble,
+      at,
+      frame,
+      halfWidth,
+      ship,
+      shipAt: [0.96, 0, -0.48],
+      track: 0,
+      grid: halfWidth > 0,
+    },
     ...{ fx: 1, fy: 1, pixel: 1e-3, stepScale: 0.3 },
     ...{ doppler: true, beaming: true, exposure: 1, glow: 0, brightness: 1 },
   });

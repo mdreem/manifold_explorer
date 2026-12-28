@@ -5,6 +5,7 @@ import { effectKnob } from "../effects";
 import { boostKnobs } from "../observer-boost";
 
 const outside: NonNullable<KnobDef["visible"]> = (v) => v.seat === "outside";
+const offBoard: NonNullable<KnobDef["visible"]> = (v) => v.seat !== "aboard";
 
 export const WARP_KNOBS = [
   {
@@ -28,10 +29,26 @@ export const WARP_KNOBS = [
     kind: "select",
     key: "seat",
     basic: true,
-    hint: "On board you travel with the ship. Outside you float beside the track while the bubble flies past, again and again.",
+    hint: "On board you travel with the ship. Alongside the picture goes with it: no camera could keep up beside a bubble faster than light, so this is a film from a whole row of cameras at rest along the track, each taking one picture as its turn comes. Outside you are one of these cameras, and the bubble flies past again and again. Switching between the last two keeps the moment.",
     label: "Watch from",
-    options: { "On board": "aboard", "Outside, as it flies past": "outside" },
+    options: {
+      "On board": "aboard",
+      "Alongside, following the ship": "alongside",
+      "Outside, as it flies past": "outside",
+    },
     default: "aboard",
+  },
+  {
+    kind: "number",
+    key: "away",
+    basic: true,
+    hint: "How far from the ship's way the camera is. Flying in or out changes it too.",
+    label: "Distance from the ship",
+    min: 3,
+    max: 60,
+    step: 0.5,
+    default: 7,
+    visible: offBoard,
   },
   {
     kind: "number",
@@ -91,7 +108,7 @@ export const WARP_KNOBS = [
     kind: "boolean",
     key: "ship",
     basic: true,
-    hint: "A ship at rest in the bubble, a little ahead of the middle. It is weightless there, and its clocks run like those far away.",
+    hint: "A ship at rest in the bubble, close to the middle. Seen from off board it is drawn larger. It is weightless there, and its clocks run like those far away.",
     label: "Ship",
     default: true,
   },

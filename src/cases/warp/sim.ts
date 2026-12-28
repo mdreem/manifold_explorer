@@ -15,7 +15,7 @@ import {
 import type { Simulation } from "../../shell/split-world";
 import { substeps } from "../../shell/substeps";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
-import { hiddenCone, profile } from "../../warp/geometry";
+import { hiddenCone, placeAbreast, profile } from "../../warp/geometry";
 import { WARP_KNOBS, type WarpKnobs } from "./knobs";
 import { TRACK_PERIOD, bubbleOf, holdRadius } from "./scene";
 
@@ -24,25 +24,48 @@ const SIM_STEP = 1 / 240;
 /** Seconds that the picture takes to fade out before the bubble starts again, and to come back. */
 const FADE = 0.6;
 
-/** Where someone outside waits: beside the track, further out than its beacons. */
-const besideTrack = (k: WarpKnobs): number => k.radius + 7;
 /**
  * How far ahead of the bubble they are at the start of a pass, and how far behind at its end. Faster than
  * light it can not be seen coming, so there is nothing to wait for.
  */
 const passFrom = (k: WarpKnobs): number => (k.warp > 1 ? 6 : 10);
-const passTo = (k: WarpKnobs): number => 14 + 10 * k.warp;
+const passTo = (k: WarpKnobs, away: number): number => 14 + Math.max(10, away) * k.warp;
+
+const awayOf = ([, y, z]: Vec3): number => Math.hypot(y, z);
+/** Where the camera alongside has the ship straight in front. */
+const abreast = (k: WarpKnobs, away: number): number => placeAbreast(bubbleOf(k), away);
+/** How high it is, against its distance: enough to look over the row of beacons in between. */
+const OVER = 0.25;
+/** Whether someone there sees the ship within about 40° of straight sideways, leaving out how the wall bends light. */
+function inSight(k: WarpKnobs, at: Vec3): boolean {
+  const away = awayOf(at);
+  const seenAt = (angle: number) =>
+    abreast(k, away) - away * (Math.tan(angle) + k.warp * (1 / Math.cos(angle) - 1));
+  // Faster than light the first glimpse of it is at the angle whose sine is −1/v.
+  const first = Math.max(-0.7, k.warp > 1 ? -Math.asin(1 / k.warp) : -0.7);
+  return at[0] < seenAt(first) && at[0] > seenAt(0.7);
+}
+/** The same place, but further out by this much. */
+function outBy([x, y, z]: Vec3, more: number): Vec3 {
+  const away = Math.hypot(y, z);
+  const f = Math.max(away + more, 0.5) / Math.max(away, 1e-6);
+  return [x, y * f, z * f];
+}
 
 const UP: Vec3 = [0, 0, 1];
 const mod = (x: number, m: number): number => ((x % m) + m) % m;
 
 /** The place and the axes that a world starts with. */
 function startOf(k: WarpKnobs): { at: Vec3; axes: Axes } {
-  if (k.seat === "outside")
+  if (k.seat !== "aboard") {
+    const outside = k.seat === "outside";
+    const up = outside ? 0.3 * k.radius : OVER * k.away;
+    const side = -Math.sqrt(k.away ** 2 - up ** 2);
     return {
-      at: [passFrom(k), -besideTrack(k), 0.3 * k.radius],
-      axes: orthonormalAxes(UP, [0, -1, 0]),
+      at: [outside ? passFrom(k) : abreast(k, k.away), side, up],
+      axes: orthonormalAxes(UP, [0, side, outside ? 0 : up]),
     };
+  }
   // In the very middle, over the ship and looking ahead.
   return { at: [0, 0, 0], axes: orthonormalAxes(UP, [-1, 0, 0]) };
 }
@@ -50,7 +73,9 @@ function startOf(k: WarpKnobs): { at: Vec3; axes: Axes } {
 /**
  * Someone on board of a warp bubble, or outside while it flies past. Places are in the bubble's frame.
  * There space runs back at v (1 − f). Outside you drift with it, which far away means to stand still
- * beside the track, and in the bubble to be carried along. On board you are held against it.
+ * beside the track, and in the bubble to be carried along. On board you are held against it. Alongside each
+ * picture is what someone outside sees at that place, so only the place is held and not the
+ * observer.
  */
 export class WarpSim implements Simulation<WarpKnobs> {
   k: WarpKnobs = defaultsOf(WARP_KNOBS);
@@ -83,9 +108,9 @@ export class WarpSim implements Simulation<WarpKnobs> {
   /** 0 to 1: the picture is dark for a moment while the bubble goes back to its start. */
   get brightness(): number {
     const { k, _at } = this;
-    if (k.seat === "aboard") return 1;
+    if (k.seat !== "outside") return 1;
     const pace = k.warp * k.timeScale;
-    const left = pace > 0 ? (_at[0] + passTo(k)) / pace : Infinity;
+    const left = pace > 0 ? (_at[0] + passTo(k, awayOf(_at))) / pace : Infinity;
     return Math.min(1, Math.max(0, Math.min(this.passTime, left) / FADE));
   }
 
@@ -128,11 +153,14 @@ export class WarpSim implements Simulation<WarpKnobs> {
   }
 
   update(dt: number, input: InputFrame, k: WarpKnobs): void {
-    const moved = k.seat !== this.k.seat;
+    const old = this.k;
     this.k = k;
-    if (!this.started || moved) {
+    if (!this.started || this.leaves(old.seat)) {
       this.started = true;
       this.reset();
+    } else if (k.seat !== "aboard") {
+      if (k.away !== old.away) this.moveTo(outBy(this._at, k.away - old.away), old);
+      else this.moveTo(this._at, old);
     }
     this._axes = lookAxes(this._axes, input.look);
     const target = flyTarget(input, k.speed);
@@ -144,12 +172,36 @@ export class WarpSim implements Simulation<WarpKnobs> {
       const drift =
         k.seat === "outside" ? -k.warp * profile(b, Math.hypot(...this._at)).rest * time : 0;
       const [x, y, z] = this._at;
-      this._at = [x + h * own[0] + drift, y + h * own[1], z + h * own[2]];
+      this.moveTo([x + h * own[0] + drift, y + h * own[1], z + h * own[2]], k);
       this._track = mod(this._track + k.warp * time, TRACK_PERIOD);
       this.passTime += h;
     });
     if (k.seat === "aboard") this.keepUp();
-    else this.watchPass();
+    else if (k.seat === "outside") this.watchPass();
+  }
+
+  /** Whether a change of seat starts afresh. Between alongside and outside it keeps the moment. */
+  private leaves(old: WarpKnobs["seat"]): boolean {
+    const { seat } = this.k;
+    if (seat === old) return false;
+    if (seat === "aboard" || old === "aboard") return true;
+    return seat === "alongside" && !inSight(this.k, this._at);
+  }
+
+  /**
+   * Alongside, the camera also falls back or catches up when its distance or the bubble (`old` before)
+   * changes, so that the ship stays where it is in the picture.
+   */
+  private moveTo(at: Vec3, old: WarpKnobs): void {
+    const { k, _at } = this;
+    const same =
+      at[1] === _at[1] &&
+      at[2] === _at[2] &&
+      k.warp === old.warp &&
+      k.radius === old.radius &&
+      k.sigma === old.sigma;
+    if (same || k.seat !== "alongside" || old.seat !== "alongside") this._at = at;
+    else this._at = [at[0] + abreast(k, awayOf(at)) - abreast(old, awayOf(_at)), at[1], at[2]];
   }
 
   /** On board nobody gets to where space runs back faster than they could keep up with. */
@@ -181,7 +233,7 @@ export class WarpSim implements Simulation<WarpKnobs> {
       this.passed = true;
       this.reached.push("passed");
     }
-    if (x < -passTo(k)) this.passAgain();
+    if (x < -passTo(k, awayOf(this._at))) this.passAgain();
   }
 
   status(): string {
@@ -190,6 +242,10 @@ export class WarpSim implements Simulation<WarpKnobs> {
       const [x, y, z] = this._at;
       const far = Math.hypot(x, y, z).toFixed(1);
       return `bubble ${far} away · ${x > 0 ? "coming" : "leaving"}`;
+    }
+    if (k.seat === "alongside") {
+      const away = awayOf(this._at);
+      return `${away.toFixed(1)} from its way · light took about ${away.toFixed(1)} to get here`;
     }
     const cone = (hiddenCone(k.warp) * 180) / Math.PI;
     return cone > 0

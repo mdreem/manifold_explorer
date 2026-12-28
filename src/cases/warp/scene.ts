@@ -7,9 +7,16 @@ import type { WarpSim } from "./sim";
 
 /** The colours of the beacons repeat after this length of track, and so does the grid. */
 export const TRACK_PERIOD = 12;
-/** Size of the ship against the bubble's radius. */
-const SHIP_SIZE = 0.13;
-export const shipSizeOf = (k: WarpKnobs): number => (k.ship ? SHIP_SIZE * k.radius : 0);
+/**
+ * The ship's size, 0 for none, and its place in the bubble. For someone on board it is small, a little ahead
+ * of the middle and below it: the middle itself is kept for the camera, because only there the view is
+ * the same all round the flight. For those outside it is in the middle, and large enough to be seen.
+ */
+export function shipOf(k: WarpKnobs): { size: number; at: Vec3 } {
+  const aboard = k.seat === "aboard";
+  const size = (aboard ? 0.13 : 0.35) * k.radius;
+  return { size: k.ship ? size : 0, at: aboard ? [2.4 * size, 0, -1.2 * size] : [0, 0, 0] };
+}
 /** The fastest, against space around it, that a camera on board is held in place. */
 const HOLD = 0.9;
 
@@ -63,6 +70,7 @@ export function rayTowards(axes: Axes, [e0, ...e]: readonly Float64Array[], d: V
 /** Writes the shaders' uniforms for a picture this large. */
 export function writeUniforms(d: Float32Array, sim: WarpSim, width: number, height: number): void {
   const { k } = sim;
+  const ship = shipOf(k);
   const fy = 1 / Math.tan((k.fov * Math.PI) / 360);
   packParams(d, {
     bubble: bubbleOf(k),
@@ -78,7 +86,8 @@ export function writeUniforms(d: Float32Array, sim: WarpSim, width: number, heig
     exposure: k.exposure,
     glow: k.wall ? 1 : 0,
     brightness: sim.brightness,
-    ship: shipSizeOf(k),
+    ship: ship.size,
+    shipAt: ship.at,
     halfWidth: k.track === "none" ? 0 : halfWidthOf(k),
     grid: k.track === "all",
   });

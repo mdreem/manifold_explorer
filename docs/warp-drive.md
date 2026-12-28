@@ -5,7 +5,7 @@ speed of light, with a ship at rest inside. Ride along, or float beside the trac
 
 **Why.** The bubble itself is invisible. You see only what it does to the light that passes through it,
 and that is odd enough: light from behind that never arrives, things that come into sight only once they
-are past, and an image that flies backwards.
+are past, and a dark trail that runs backwards.
 
 ## How it works
 
@@ -30,8 +30,15 @@ are past, and an image that flies backwards.
 
 ### Things to look for
 
-- **From outside, faster than light:** nothing warns you. The bubble is past before you see it. Then you see it
-  twice: one image goes on with the ship, the other goes back to where it came from.
+- **From outside, faster than light:** nothing warns you. The bubble is past before you see it. Then the ship flies on in one
+  direction, and a dark, reddened trail runs off in the other. The trail is light that crossed the bubble before it
+  passed you, with the oldest arriving last. The ship is not in it: it is seen only once, because its light
+  can not get out ahead of the bubble.
+- **Alongside:** nobody can keep up beside a bubble faster than light, and slower than light someone who did would see
+  their own aberration on top. So this view is a film from a row of cameras at rest along the track, each taking one picture
+  as its turn comes. Each picture is exactly what the view from outside shows at that place, so
+  switching between the two keeps the moment. The camera is so far behind the bubble that the ship is seen straight sideways, and there its light has its own colour at any speed (`placeAbreast`). For the view of
+  one observer who keeps up below light speed, set "Observer boost" along the flight to the same speed.
 - **The front wall is a strong lens** for anybody on board who is not exactly in the middle: it can enlarge what is ahead about
   five times. That is why the view on board starts from the exact middle, and the ship is
   drawn a little ahead of it and below.
@@ -47,6 +54,7 @@ are past, and an image that flies backwards.
 | That there is a bubble at all      | **Choice**        | This one takes negative energy at any speed, and faster than light every bubble does. Fuchs et al. found a slower kind that does without, but it needs a heavy shell and has another shape. |
 | Beacons and grid stay in place     | **Choice**        | They are held at rest beside the track. Loose things at rest would be picked up by the bubble and carried along (Sanches et al.).                                                           |
 | You, floating outside              | **Choice**        | You also hold your place, until the river is too fast for that. Then you drift with it.                                                                                                     |
+| Size of the ship                   | **Choice**        | Off board it is drawn 2.7 times as large as on board, and in the middle, so that it can be seen.                                                                                            |
 | Brightness                         | **Choice**        | Toned down to its eighth root. "Full change in brightness" shows all of it: white ahead, black behind.                                                                                      |
 | Colours of stars, beacons and grid | **Approximation** | Shifted as black bodies.                                                                                                                                                                    |
 | No matter and no glow in the wall  | **Choice**        | A bubble near light speed in air would glow brighter than a terawatt, by the shock ahead of it (Fell and Loeb).                                                                             |
@@ -57,7 +65,7 @@ are past, and an image that flies backwards.
   (`geometry.test.ts`).
 - Outside, against Müller and Weiskopf: the horizon of an observer beside the track, the direction in which one point of the
   sky is seen three times at once (10.83°, 30.83° and 67.86°; the paper has 10.82°, 30.83° and
-  67.85°), and three images of one ball.
+  67.85°), and three images of one ball. The ship is met by one ray only, and the dark trail by none that reach it.
 - The shipped shader runs in Node against rays that were followed in double precision with finer steps, from eleven places inside
   and outside (`trace.gpu.test.ts`). As for the wormhole, errors are given as the change of aim that would explain
   them.

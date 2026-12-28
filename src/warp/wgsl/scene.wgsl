@@ -55,11 +55,6 @@ fn beacons(w: vec3f, u: vec3f, reach: f32) -> Meeting {
   return best;
 }
 
-// Where the ship is, in units of its size: a little ahead of the bubble's middle and below it. The middle
-// itself is kept for the camera, because only there the view is the same all round the flight.
-// SHIP_PLACE in src/warp/params.ts is the same.
-const SHIP_AT = vec3f(2.4, 0.0, -1.2);
-
 // The ship, in units of its size and about its centre: a slim hull along x inside a ring.
 fn ship_distance(p: vec3f) -> f32 {
   let x = clamp(p.x, -0.75, 0.75);
@@ -82,7 +77,7 @@ fn ship_normal(p: vec3f) -> vec3f {
 // Where the piece of a ray from a to b meets the ship, as a part of it from 0 to 1, or −1.
 fn meet_ship(a: vec3f, b: vec3f) -> f32 {
   let size = P.scene.x;
-  let p = a / size - SHIP_AT;
+  let p = (a - P.ship.xyz) / size;
   let d = (b - a) / size;
   let far = length(d);
   let u = d / far;

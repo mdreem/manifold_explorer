@@ -12,7 +12,8 @@ const about: About = {
   tryThis: [
     "Drag the warp speed slowly from 0.5 past 1 and look back: the stars behind redden and go dark, and above light speed some never reach you.",
     "Look exactly sideways: the stars there stay where they are and keep their colour, at any speed.",
-    "Watch from outside at 2 c: after the bubble has passed, a second image of it flies backwards.",
+    "Watch from outside at 2 c: you see nothing until the bubble is past. Then a dark trail runs back to where it came from: older light, which arrives last.",
+    "Follow the ship alongside, change the distance, then switch to outside: it flies on from the very picture you had.",
     "Set the speed of time to 0 while the bubble passes, and look around.",
     "Outside, fly into the middle of the track ahead of the bubble, and let it pick you up.",
   ],

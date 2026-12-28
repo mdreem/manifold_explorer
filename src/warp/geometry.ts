@@ -175,6 +175,29 @@ export function shift(b: Bubble, r: number, seen: number, star: number): number 
 }
 
 /**
+ * Where, in the bubble's frame, someone at rest and `away` from the line of flight sees the middle of the
+ * bubble exactly sideways. The bubble has flown on while its light came, so this is behind it. Light that sets out
+ * sideways (q_x = 0) keeps its direction and colour, even in the wall. Space only carries it back,
+ * by v (1 − f) per unit of the way.
+ */
+export function placeAbreast(b: Bubble, away: number): number {
+  const river = (x: number, y: number) => -b.v * profile(b, Math.hypot(x, y)).rest;
+  const bent = Math.min(away, reachOf(b));
+  const n = Math.ceil((bent * b.sigma * (1 + b.v)) / 0.3);
+  const h = bent / n;
+  let x = 0;
+  for (let i = 0; i < n; i++) {
+    const y = i * h;
+    const k1 = river(x, y);
+    const k2 = river(x + (h / 2) * k1, y + h / 2);
+    const k3 = river(x + (h / 2) * k2, y + h / 2);
+    const k4 = river(x + h * k3, y + h);
+    x += (h / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+  }
+  return x - b.v * (away - bent);
+}
+
+/**
  * Half the opening angle of the cone of stars behind that never reach the ship: above light speed,
  * E > 0 on board leaves only stars with cos θ > −1/v. 0 up to light speed.
  */
