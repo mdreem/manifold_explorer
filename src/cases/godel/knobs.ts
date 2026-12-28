@@ -89,7 +89,7 @@ export const GODEL_KNOBS = [
     kind: "boolean",
     key: "lanterns",
     basic: true,
-    hint: "A column of lanterns over the middle and under it. Seen from the column's axis, each is a ball with rings around it.",
+    hint: "A column of lanterns, above the floor and under it. Seen from below or above, each is a ball with rings around it.",
     label: "Lanterns",
     default: true,
   },
@@ -142,7 +142,7 @@ export const GODEL_KNOBS = [
     min: 0.25,
     max: 1,
     step: 0.05,
-    default: 0.75,
+    default: 0.5,
   },
   {
     kind: "number",

@@ -168,13 +168,23 @@ fn meet_walker(r: Ray) {
     let dh = (to - begin) / steps;
     var last = walker(r, begin, first);
     for (var i = 1.0; i <= steps; i += 1.0) {
+      // Light and walker together get closer by less than 2 m for each metre of the ray. So whoever is
+      // far off can be passed over for a while.
+      let leap = floor((R * asinh(last.far / R) - 2.0) / (2.2 * length_at(r, dh)));
+      if (leap >= 1.0) {
+        i += leap;
+        if (i > steps) {
+          break;
+        }
+        last = walker(r, begin + dh * (i - 1.0), first);
+      }
       let h1 = begin + dh * i;
       let next = walker(r, h1, first);
       // How near this piece comes to them.
       let d = next.p - last.p;
       let s = clamp(-dot(last.p.xz, d.xz) / max(dot(d.xz, d.xz), 1e-9), 0.0, 1.0);
       let gap = last.p + s * d;
-      if (min(last.far, next.far) < 4.0 && length(gap.xz) < 1.5 * WIDE) {
+      if (min(last.far, next.far) < 2.5 && length(gap.xz) < 1.5 * WIDE) {
         // Again from closer by, since their way is not straight. Then one piece, just long enough, on
         // which their pose is the one at its middle.
         var middle = h1 - dh * (1.0 - s);

@@ -38,6 +38,14 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   behind all colour shifts. → _Warp drive_
 - **Energy conditions.** Rules that all ordinary matter obeys, such as: nobody measures a negative energy density. Warp
   bubbles faster than light break them. → _Warp drive_
+- **Closed timelike curve.** A way that is slower than light everywhere and yet ends in its own past. → _Gödel's universe_
+- **Homogeneous space, Lie group as a space.** Every point looks like every other, and points can be multiplied like numbers. Then the
+  view from one place, plus a multiplication, is the view from everywhere. → _Gödel's universe_, _Twisted spaces_
+- **Magnetic geodesic.** The path of a charge in a magnetic field on a curved surface. Light in a turning space goes exactly like that,
+  seen from above, so it runs in circles. → _Gödel's universe_
+- **Synchronization, holonomy.** Clocks set one by the other round a loop need not agree with themselves at the end. The gap grows with the area
+  inside, and once it is larger than the walk takes, the loop leads into the past. → _Gödel's universe_
+- **Caustic.** Where neighbouring rays cross. Images merge there in pairs, one of them mirrored, and vanish. → _Gödel's universe_
 - **Carter's constant.** The third such number near a spinning hole. No visible symmetry explains it.
 - **Mino time.** A clock for which distance and height angle of a path no longer influence each other.
 - **Projection onto a constraint.** After a step of a numerical solution, moving it back to where conserved numbers have their
@@ -51,6 +59,12 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 - **Inner shadow.** The dark middle that is left when gas glows down to the horizon: the picture of the horizon, smaller than the shadow.
 - **Magnetically arrested disc.** Gas that has dragged in so much magnetic field that the field holds it back. Strong jets come from this state.
 - **Shadow.** From far away the dark region of a hole without spin has a radius of √27 M, not 2 M: rays aimed closer than that fall in.
+- **Compactness.** GM/(c² R): how close a thing of radius R is to being a black hole, which has ½. The Earth has 7 · 10⁻¹⁰, a neutron
+  star up to about ⅓. It alone decides how much of a star is in sight. → _Neutron star_
+- **Light ring** (photon sphere). At 3 GM/c² light can go round in a circle. Whatever is smaller than that shows its surface more than
+  once. → _Neutron star_
+- **Pulse-profile modelling.** Weighing and measuring a star by the flicker of its hot spots: the more it bends light, the less a
+  spot fades when it goes round the back. → _Neutron star_
 - **Critical curve, magnification.** The line on the sky where lensing enlarges things without limit. A star that crosses it flares up.
 - **Blandford–Znajek process.** A magnetic field takes rotation energy out of a spinning hole and drives the jets. → _Black hole_
 - **Stagnation surface.** Where the plasma in a jet neither falls in nor flows out. It moves closer to the hole as the spin grows.

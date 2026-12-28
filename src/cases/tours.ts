@@ -189,6 +189,60 @@ export const tours: readonly Tour[] = [
     ],
   },
   {
+    id: "round-a-neutron-star",
+    thumb: "tour-round-a-neutron-star",
+    title: "Round a neutron star",
+    blurb: "See its far side from the front, ride an orbit, then stand on the ground.",
+    caseId: "neutron-star",
+    params: { bending: "0", slowMotion: "0" },
+    steps: [
+      {
+        caption:
+          "A ball 25 km across with the mass of two suns. The net on it is painted on. This is how it would look if light went straight: you see less than half of it.",
+      },
+      {
+        caption:
+          "Now light bends as it really does. The star looks larger, and ground from round the back comes into view all along its edge.",
+        knobs: { bending: true },
+        seconds: 6,
+      },
+      {
+        caption:
+          "It turns 347 times per second, here slowed down 10,000 times. The bright spots are hot ground at a million degrees. They hardly ever leave your sight.",
+        knobs: { slowMotion: 100 },
+        tween: 1,
+        seconds: 14,
+      },
+      {
+        caption: "Closer, and into a free orbit, which here takes about a third of light speed.",
+        knobs: { ride: "orbit" },
+        tween: 0,
+        seconds: 12,
+        until: "orbit",
+        move: [0, 0, 0.7],
+      },
+      {
+        caption: "The stars ahead bunch up and turn bluer, because now you really are that fast.",
+        seconds: 7,
+        look: [-0.08, 0, 0],
+      },
+      {
+        caption: "Out of the orbit again, and down.",
+        knobs: { ride: "hover", slowMotion: 0 },
+        tween: 0,
+        seconds: 15,
+        until: "land",
+        move: [0, 0, 1],
+      },
+      {
+        caption:
+          "The ground. Light bends down over the horizon, so you see almost twice as far as on a ball of this size without gravity.",
+        seconds: 5,
+        look: [0, 0.3, 0],
+      },
+    ],
+  },
+  {
     id: "past-light-speed",
     thumb: "tour-past-light-speed",
     title: "Past light speed",
@@ -267,7 +321,7 @@ export const tours: readonly Tour[] = [
       },
       {
         caption:
-          "They are back already, from the left, and have not left yet! The older one's clock is a minute ahead: that is how long the loop took them.",
+          "They are back already, from the left, and have not left yet! The older one's clock is over a minute ahead: that is how long the loop took them.",
         seconds: 7,
       },
       {
