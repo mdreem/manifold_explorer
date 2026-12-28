@@ -29,7 +29,8 @@ link, resolution, GPU and browser, ready to paste.
 
 [Architecture](architecture.md) explains the parts, the [folders](architecture.md#the-folders) and how a
 world is built. A change to a world also changes [its page](README.md#keeping-this-true). A named
-starting view is a link with a name, in `src/cases/views.ts`.
+starting view is a link with a name, in `src/cases/views.ts`. A new world names its class, one of those in
+`src/cases/classes.ts`, and the gallery places it and its views from that.
 
 ## Deploy
 

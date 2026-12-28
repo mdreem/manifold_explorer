@@ -50,7 +50,14 @@ class Fake implements Case {
 }
 
 function entry(id: string, make: () => Fake): CaseEntry {
-  return { id, title: id, group: "", blurb: "", mode: "fly", create: async () => make() };
+  return {
+    id,
+    title: id,
+    group: { title: "", blurb: "" },
+    blurb: "",
+    mode: "fly",
+    create: async () => make(),
+  };
 }
 
 const host = () => new CaseHost(ctx, () => Promise.resolve());

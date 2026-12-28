@@ -375,8 +375,10 @@ kbd {
   display: none;
 }
 .gallery-box {
-  width: min(1040px, 100%);
-  padding: 16px 20px 20px;
+  --pad: 20px;
+  box-sizing: border-box;
+  width: min(1082px, 100%);
+  padding: 16px var(--pad) 20px;
   border-radius: 10px;
   background: rgba(12, 15, 25, 0.97);
   border: 1px solid #2f3850;
@@ -405,17 +407,111 @@ kbd {
   letter-spacing: 0.06em;
   color: #9fb4dc;
 }
-.gallery-grid {
+/* The heading and the jump bar stay in view while the worlds scroll. */
+.gallery-bar {
+  z-index: 2;
+  position: sticky;
+  top: -24px;
+  margin: -16px calc(-1 * var(--pad)) 0;
+  padding: 12px var(--pad) 8px;
+  border-radius: 10px 10px 0 0;
+  background: #0c0f19;
+  border-bottom: 1px solid #232b40;
+}
+.gallery-jump {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.gallery-jump button,
+.tours-all {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: 14px;
+  border: 1px solid #2f3850;
+  background: #141a28;
+  color: #cdd4e4;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.gallery-jump button:hover,
+.tours-all:hover {
+  border-color: #5b8cff;
+}
+.gallery-jump button[aria-current] {
+  background: #24407c;
+  border-color: #5b8cff;
+  color: #fff;
+}
+.gallery-jump button:focus-visible,
+.tours-all:focus-visible {
+  outline: 2px solid #8fb3ff;
+  outline-offset: -2px;
+}
+.gallery-class {
+  margin-top: 28px;
+}
+.gallery-box .gallery-class h3 {
+  margin: 0;
+  font-size: 18px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #e6eaf4;
+}
+.class-blurb {
+  margin: 2px 0 10px;
+  color: #9fb4dc;
+}
+/* A world and what belongs to it: one frame, the world large, its views small beside it. */
+.world {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
+  grid-template-columns: 270px 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid #232b40;
+  background: rgba(255, 255, 255, 0.025);
+}
+.world-views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-content: start;
+}
+.tours-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0 8px;
+}
+.gallery-box .tours-head h3 {
+  margin: 0;
+}
+.tour-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 190px;
+  gap: 10px;
+  padding-bottom: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3a4560 transparent;
+}
+.tour-row.open {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
 }
 .tile {
   position: relative;
   display: flex;
   flex-direction: column;
   text-align: left;
-  padding: 0 0 10px;
+  padding: 0;
   border-radius: 8px;
   border: 1px solid #2a3248;
   background: #141a28;
@@ -440,9 +536,6 @@ kbd {
   object-fit: cover;
   background: #0a0d16;
 }
-.tile.highlight img {
-  filter: saturate(0.7) brightness(0.8);
-}
 .badge {
   position: absolute;
   top: 8px;
@@ -453,14 +546,62 @@ kbd {
   font-size: 11px;
   font-weight: 600;
 }
+.tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px 10px;
+}
 .tile-title {
-  margin: 8px 10px 2px;
   font-weight: 600;
 }
+.world-tile .tile-title {
+  font-size: 16px;
+}
 .tile-blurb {
-  margin: 0 10px;
   font-size: 12.5px;
   color: #aab3c8;
+}
+.tile-world {
+  font-size: 12px;
+  color: #f0c75a;
+}
+.view-tile {
+  flex-direction: row;
+}
+.view-tile img {
+  flex: none;
+  width: 112px;
+  height: 100%;
+  min-height: 76px;
+  aspect-ratio: auto;
+}
+.view-tile .tile-text {
+  padding: 6px 10px;
+}
+.view-tile .tile-title {
+  font-size: 13.5px;
+}
+.view-tile .tile-blurb,
+.tour .tile-blurb {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 12px;
+}
+/* A world without views of its own puts its text where they would be. */
+.world-tile:only-child {
+  grid-column: 1 / -1;
+  flex-direction: row;
+}
+.world-tile:only-child img {
+  width: 270px;
+}
+.world-tile:only-child .badge {
+  right: auto;
+  left: 210px;
 }
 .touch-stick {
   position: fixed;
@@ -530,8 +671,54 @@ kbd {
     white-space: normal;
     text-align: center;
   }
-  .gallery-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  .gallery-box {
+    --pad: 12px;
+  }
+  /* The views of a world become a row under it that scrolls sideways. */
+  .world {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .world-tile,
+  .world-tile:only-child {
+    flex-direction: row;
+  }
+  .world-tile img,
+  .world-tile:only-child img {
+    flex: none;
+    width: 42%;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+  .world-tile .badge,
+  .world-tile:only-child .badge {
+    top: auto;
+    bottom: 8px;
+    right: auto;
+    left: 8px;
+  }
+  .world-views {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 136px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .view-tile {
+    flex-direction: column;
+  }
+  .view-tile img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+  }
+  .view-tile .tile-blurb {
+    display: none;
+  }
+  .tour-row {
+    grid-auto-columns: 160px;
+  }
+  .tour-row.open {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
 }
 #panel {
@@ -837,7 +1024,7 @@ body.map-open #status {
   background: #ffd977;
   outline: 2px solid #fff3c4;
 }
-.badge.tour-badge {
+.tour .badge {
   background: #f0c75a;
   color: #1a1406;
 }
