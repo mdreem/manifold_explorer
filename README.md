@@ -1,7 +1,7 @@
 # Manifold Explorer
 
 Fly and walk through curved spaces in real time, in the browser: the 3-sphere, closed universes,
-black holes, a pair of them, a wormhole, a warp drive, Nil and Sol, and a city near light speed. TypeScript + WebGPU.
+black holes, a pair of them, a neutron star, a wormhole, a warp drive, Nil and Sol, and a city near light speed. TypeScript + WebGPU.
 
 **[Open the app](https://dreevich.dev/manifold_explorer/)** · [Using the app](docs/using-the-app.md) ·
 [Documentation](docs/README.md) · [Articles](docs/articles/README.md)
@@ -26,6 +26,7 @@ It needs a browser with WebGPU: current Chrome or Edge, Safari 26+, or Firefox 1
 | [The endless floor](https://dreevich.dev/manifold_explorer/#case=torus-floor)              | Walk off one edge and come back at the other, on a Klein bottle even mirrored         | [Closed universes](docs/closed-universes.md#the-endless-floor)         |
 | [Black hole](https://dreevich.dev/manifold_explorer/#case=black-hole)                      | Orbit or fall into a black hole, or visit a compact star, with every light ray bent   | [Black hole](docs/black-hole.md)                                       |
 | [Two black holes](https://dreevich.dev/manifold_explorer/#case=two-black-holes)            | Two shadows with thinner ones beside them, without end: chaotic light, exactly traced | [Two black holes](docs/two-black-holes.md)                             |
+| [Neutron star](https://dreevich.dev/manifold_explorer/#case=neutron-star)                  | See the far side of a star from the front, orbit it at half light speed, or land      | [Neutron star](docs/neutron-star.md)                                   |
 | [Wormhole](https://dreevich.dev/manifold_explorer/#case=wormhole)                          | Fly through a throat into a second universe and look back                             | [Wormhole](docs/wormhole.md)                                           |
 | [Warp drive](https://dreevich.dev/manifold_explorer/#case=warp)                            | Ride in a bubble of space faster than light, or watch it fly past after it is gone    | [Warp drive](docs/warp-drive.md)                                       |
 | [Twisted spaces](https://dreevich.dev/manifold_explorer/#case=thurston)                    | Nil and Sol, which look different in different directions                             | [Twisted spaces](docs/twisted-spaces.md)                               |

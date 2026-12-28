@@ -58,6 +58,12 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 - **Inner shadow.** The dark middle that is left when gas glows down to the horizon: the picture of the horizon, smaller than the shadow.
 - **Magnetically arrested disc.** Gas that has dragged in so much magnetic field that the field holds it back. Strong jets come from this state.
 - **Shadow.** From far away the dark region of a hole without spin has a radius of √27 M, not 2 M: rays aimed closer than that fall in.
+- **Compactness.** GM/(c² R): how close a thing of radius R is to being a black hole, which has ½. The Earth has 7 · 10⁻¹⁰, a neutron
+  star up to about ⅓. It alone decides how much of a star is in sight. → _Neutron star_
+- **Light ring** (photon sphere). At 3 GM/c² light can go round in a circle. Whatever is smaller than that shows its surface more than
+  once. → _Neutron star_
+- **Pulse-profile modelling.** Weighing and measuring a star by the flicker of its hot spots: the more it bends light, the less a
+  spot fades when it goes round the back. → _Neutron star_
 - **Critical curve, magnification.** The line on the sky where lensing enlarges things without limit. A star that crosses it flares up.
 - **Blandford–Znajek process.** A magnetic field takes rotation energy out of a spinning hole and drives the jets. → _Black hole_
 - **Stagnation surface.** Where the plasma in a jet neither falls in nor flows out. It moves closer to the hole as the spin grows.
