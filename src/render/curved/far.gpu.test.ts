@@ -87,6 +87,13 @@ describe.skipIf(!hasGpu)("a lamp", () => {
     }
   });
 
+  it("at infinity in H³ shines from its ideal point, and with −ξ towards it, just as bright", async () => {
+    const from = await run(sides, { k: -1, lamp: [0, 1, 0, 1], kind: 2 });
+    const towards = await run(sides, { k: -1, lamp: [0, -1, 0, -1], kind: 2 });
+    expect([from[0], from[4]]).toEqual([1, 0]);
+    expect([towards[0], towards[4]]).toEqual([0, 1]);
+  });
+
   it("lights both sides of everything in S³ if its light can go all the way round", async () => {
     const got = await run(sides, { k: 1, lamp: above.sphere, kind: 3 });
     expect(got[4]).toBeCloseTo(got[0], 5);

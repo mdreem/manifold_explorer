@@ -4,7 +4,7 @@ import { identity, multiply } from "../../math/mat4";
 import { bumpsOf } from "../../ground/knobs";
 import { latticeWaves } from "../../ground/relief";
 import { Terrain, flatChart } from "../../ground/terrain";
-import { type Vec4, combine, vec4 } from "../../math/vec4";
+import { type Vec4, combine, scale, vec4 } from "../../math/vec4";
 import { MeshBuilder, type MeshData } from "../../render/curved/mesh-data";
 import type { KnobDef } from "../../shell/case";
 import { type KnobsOf, defaultsOf } from "../../shell/knobs";
@@ -41,6 +41,14 @@ function horospherePatch(xi: Vec4, L: number, R: number, n = 64): MeshData {
   b.grid(0, n, n);
   return b.build();
 }
+
+/**
+ * The sun straight overhead everywhere. Inside, it is a lamp at ξ. Outside, up is away from ξ, so
+ * its rays run the other way along the same geodesics and meet at ξ: that is the vector −ξ. Rays
+ * and areas are the same both ways, so the ground is equally bright.
+ */
+const noon = (xi: Vec4, side: HorosphereKnobs["side"]): Vec4 =>
+  side === "inside" ? xi : scale(xi, -1);
 
 const HOROSPHERE_KNOBS = [
   {
@@ -146,7 +154,7 @@ function setup(k: HorosphereKnobs): WorldSetup {
     planted: scattered.planted,
     terrain: scattered.terrain,
     shadows: scattered.shadows,
-    lamp: { position: surface.xi, colour: [0.75, 0.7, 0.6] },
+    lamp: { position: noon(surface.xi, k.side), colour: [0.75, 0.7, 0.6] },
     maxDistance: far,
     wrapHeight: Infinity,
     coords,
