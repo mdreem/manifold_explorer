@@ -92,9 +92,10 @@ function worldBlock(
 }
 
 /**
- * The world picker: a section per class of worlds, and in it a block per world, which is a large
- * tile with the world's starting views as small tiles beside it. A starting view opens its world
- * with a notable scene, space or camera pose already selected. Guided tours stand above in one row.
+ * The world picker: a section per class of worlds, with subheadings in the larger ones, and in it
+ * a block per world, which is a large tile with the world's starting views as small tiles beside
+ * it. A starting view opens its world with a notable scene, space or camera pose already
+ * selected. Guided tours stand above in one row.
  */
 export class Gallery {
   /** Gives the page behind the open gallery back. */
@@ -174,11 +175,18 @@ export class Gallery {
       this.close(pick !== undefined || caseId !== currentId || isView);
       (pick?.onPick ?? this.onPick)(caseId, params);
     };
-    const sections = catalogue(this.cases, this.views, dev).map(({ group, worlds }) => {
+    const sections = catalogue(this.cases, this.views, dev).map(({ group, parts }) => {
       const section = el("section", "gallery-class");
       section.setAttribute("aria-label", group.title);
       section.append(el("h3", undefined, group.title), el("p", "class-blurb", group.blurb));
-      for (const w of worlds) section.append(worldBlock(w, choose, !pick && currentId));
+      for (const { subclass, worlds } of parts) {
+        if (subclass) {
+          const h = el("h4", undefined, subclass.title);
+          h.append(el("span", "subclass-blurb", subclass.blurb));
+          section.append(h);
+        }
+        for (const w of worlds) section.append(worldBlock(w, choose, !pick && currentId));
+      }
       return { title: group.title, section };
     });
     box.append(...sections.map((s) => s.section));

@@ -6,7 +6,8 @@ Safari 26+, or Firefox 141+ on Windows.
 ## Finding a world
 
 **Gallery.** Worlds (G) lists every world by class: curved space, closed universes, near light speed, black
-holes and stars, exotic spacetimes. The bar at the top jumps to a class. Each world is one block, with its
+holes and stars, exotic spacetimes. Larger classes have subheadings, such as one
+black hole or star on its own and two together. The bar at the top jumps to a class. Each world is one block, with its
 starting views beside it. They open a notable scene directly: the back of your own head in S³, the
 Klein-bottle floor, a spinning hole. A first visit without a link starts here. Each world's panel lists its own views under "Start from".
 
