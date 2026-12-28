@@ -130,6 +130,20 @@ export const cases: readonly CaseEntry[] = [
     create: async () => (await import("./warp/warp-case")).warpDrive(),
   },
   {
+    id: "godel",
+    title: "Gödel's universe",
+    group: "Gravity",
+    blurb:
+      "A universe that turns: light goes in circles, and a walker is back before they set off.",
+    mode: "fly",
+    challenges: [
+      { id: "twice", text: "Wait until the traveller is there twice." },
+      { id: "wound", text: "Go from flat space (0) to 4 turns per minute." },
+      { id: "vanished", text: "Watch the Earth go past the edge of sight." },
+    ],
+    create: async () => (await import("./godel/godel-case")).godel(),
+  },
+  {
     id: "thurston",
     title: "Twisted spaces",
     group: "Thurston geometries",

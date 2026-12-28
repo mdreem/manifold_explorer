@@ -144,26 +144,38 @@ interface Person {
   readonly figure: SkinnedFigure;
 }
 
+async function get(name: string): Promise<Response> {
+  const r = await fetch(FOLDER + name);
+  if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+  return r;
+}
+
+/** Who there is. */
+export const fetchPersonInfos = async (): Promise<PersonInfo[]> =>
+  (await (await get("people.json")).json()) as PersonInfo[];
+
+/** One person's shape, clips and looks. Whoever asks closes the atlas. */
+export async function fetchPerson(
+  info: PersonInfo,
+): Promise<{ info: PersonInfo; data: Omit<SkinnedData, "atlas">; atlas: ImageBitmap }> {
+  const [file, image] = await Promise.all([
+    get(`${info.id}.bin`).then((r) => r.arrayBuffer()),
+    get(`${info.id}.webp`).then((r) => r.blob()),
+  ]);
+  const atlas = await createImageBitmap(image, { premultiplyAlpha: "none" });
+  return { info, data: parsePerson(info, file), atlas };
+}
+
 /** Loads everyone, or no one if this is `cancelled` before they are uploaded. */
 async function loadPersons(
   gpu: Gpu,
   cancelled: () => boolean,
 ): Promise<readonly Person[] | undefined> {
-  const get = async (name: string): Promise<Response> => {
-    const r = await fetch(FOLDER + name);
-    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-    return r;
-  };
-  const infos = (await (await get("people.json")).json()) as PersonInfo[];
+  const infos = await fetchPersonInfos();
   const loaded = await Promise.all(
-    infos.map(async (info) => {
-      const [file, image] = await Promise.all([
-        get(`${info.id}.bin`).then((r) => r.arrayBuffer()),
-        get(`${info.id}.webp`).then((r) => r.blob()),
-      ]);
-      const atlas = await createImageBitmap(image, { premultiplyAlpha: "none" });
-      const data = withCoarser(parsePerson(info, file), FAR_CELL);
-      return { info, data, mips: await mipChain(atlas) };
+    infos.map(async (i) => {
+      const { info, data, atlas } = await fetchPerson(i);
+      return { info, data: withCoarser(data, FAR_CELL), mips: await mipChain(atlas) };
     }),
   );
   const persons = cancelled()

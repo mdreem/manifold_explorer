@@ -235,6 +235,49 @@ export const tours: readonly Tour[] = [
     ],
   },
   {
+    id: "own-past",
+    thumb: "tour-own-past",
+    title: "A walk into the past",
+    blurb: "Set a universe turning, then meet someone who is back before they left.",
+    caseId: "godel",
+    params: { rotation: "0", traveller: "0", earth: "still", earthAt: "0.45" },
+    steps: [
+      {
+        caption:
+          "A garden in ordinary flat space. All tiles are equally large, and light goes straight.",
+      },
+      {
+        caption:
+          "Now all matter begins to turn, as in the universe that Kurt Gödel found in 1949. Light bends into circles, and the floor winds up around you.",
+        knobs: { rotation: 4 },
+        tween: 9,
+        seconds: 11,
+      },
+      {
+        caption:
+          "You see only 10 m far now. What looks like more floor behind that is the same floor again. The red and dark band at the horizon is you, seen from behind.",
+        seconds: 6,
+      },
+      {
+        caption:
+          "Someone waits here to go on a trip. The clock over their head shows their own seconds.",
+        knobs: { traveller: true },
+        until: "twice",
+        seconds: 16,
+      },
+      {
+        caption:
+          "They are back already, from the left, and have not left yet! The older one's clock is a minute ahead: that is how long the loop took them.",
+        seconds: 7,
+      },
+      {
+        caption:
+          "Now the younger one sets off to the right, on the loop that ends where you just saw. Past the edge of sight it leads into the past, though they never go faster than light.",
+        seconds: 7,
+      },
+    ],
+  },
+  {
     id: "nil-sol",
     thumb: "tour-nil-sol",
     title: "Twisted spaces",
