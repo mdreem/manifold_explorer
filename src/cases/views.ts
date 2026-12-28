@@ -294,4 +294,32 @@ export const views: readonly StartView[] = [
     params: { radius: "8", mass: "2.3", at: "p1_30_0_8_0_0_1_1_0_0.267_1_0_0_0" },
     thumb: "view-star-small",
   },
+  {
+    caseId: "waves",
+    title: "Nine minutes before the merger",
+    blurb:
+      "Level with the orbit and zoomed in, with time standing still. Each hole also shows a thin second image of the other, bent round its edge.",
+    params: {
+      fov: "25",
+      telescope: "0",
+      timeScale: "0",
+      at: "p1_0_-0.5_0_0_0_1_0_-1_0_-110",
+    },
+    thumb: "view-wave-side",
+  },
+  {
+    caseId: "waves",
+    title: "From above, where the wave is strongest",
+    blurb: "Every star beside the holes runs in a circle, 17 arcminutes across at the merger.",
+    params: { tilt: "0", at: "p1_0_0_0.5_0_1_0_0_0_1_-20" },
+    thumb: "view-wave-above",
+  },
+  {
+    caseId: "waves",
+    title: "What the wave leaves behind",
+    blurb:
+      "Level with the orbit, five minutes after the merger. The stars are at rest again, but not where they were.",
+    params: { tilt: "90", at: "p1_0_-0.5_0_0_0_1_0_-1_0_62" },
+    thumb: "view-wave-after",
+  },
 ];

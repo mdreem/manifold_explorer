@@ -1,7 +1,7 @@
 # Manifold Explorer
 
 Fly and walk through curved spaces in real time, in the browser: the 3-sphere, closed universes,
-black holes, a pair of them, a neutron star, a wormhole, a warp drive, Nil and Sol, and a city near light speed. TypeScript + WebGPU.
+black holes, a pair of them, a neutron star, a wormhole, a warp drive, a gravitational wave, Nil and Sol, and a city near light speed. TypeScript + WebGPU.
 
 **[Open the app](https://dreevich.dev/manifold_explorer/)** · [Using the app](docs/using-the-app.md) ·
 [Documentation](docs/README.md) · [Articles](docs/articles/README.md)
@@ -29,6 +29,7 @@ It needs a browser with WebGPU: current Chrome or Edge, Safari 26+, or Firefox 1
 | [Neutron star](https://dreevich.dev/manifold_explorer/#case=neutron-star)                  | See the far side of a star from the front, orbit it at half light speed, or land      | [Neutron star](docs/neutron-star.md)                                   |
 | [Wormhole](https://dreevich.dev/manifold_explorer/#case=wormhole)                          | Fly through a throat into a second universe and look back                             | [Wormhole](docs/wormhole.md)                                           |
 | [Warp drive](https://dreevich.dev/manifold_explorer/#case=warp)                            | Ride in a bubble of space faster than light, or watch it fly past after it is gone    | [Warp drive](docs/warp-drive.md)                                       |
+| [Gravitational wave](https://dreevich.dev/manifold_explorer/#case=waves)                   | Hover near two black holes that merge, and watch their wave sway the stars            | [Gravitational wave](docs/gravitational-wave.md)                       |
 | [Twisted spaces](https://dreevich.dev/manifold_explorer/#case=thurston)                    | Nil and Sol, which look different in different directions                             | [Twisted spaces](docs/twisted-spaces.md)                               |
 | [Relativistic city](https://dreevich.dev/manifold_explorer/#case=city)                     | A city where light is slow: streets bend and colours shift as you speed up            | [Near light speed](docs/near-light-speed.md)                           |
 

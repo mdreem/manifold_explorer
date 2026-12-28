@@ -295,6 +295,53 @@ export const tours: readonly Tour[] = [
     ],
   },
   {
+    id: "two-holes-merge",
+    thumb: "tour-two-holes-merge",
+    title: "Two holes merge",
+    blurb: "Watch a gravitational wave sway the stars, peak, and leave a mark.",
+    caseId: "waves",
+    params: { turns: "1", timeScale: "0", telescope: "0" },
+    steps: [
+      {
+        caption:
+          "Two black holes, each as heavy as half a million suns. You are half as far away as the Earth is from the Sun. Time stands still. They have one more turn round each other to go.",
+      },
+      {
+        caption:
+          "The round window is a telescope that looks at stars beside the holes. Now time runs, five times as fast as it would. The wave makes every star go round a small loop. The yellow bar is a third of the full Moon.",
+        knobs: { telescope: true, timeScale: 5 },
+        tween: 0,
+        seconds: 12,
+      },
+      {
+        caption:
+          "The holes lose energy to the wave, so they get closer and faster. The loops grow.",
+        knobs: { timeScale: 15 },
+        tween: 1,
+        seconds: 30,
+        until: "merged",
+      },
+      {
+        caption:
+          "One hole now. It rings like a struck bell, and within a few waves it is quiet. A twentieth of the mass has left with the wave.",
+        knobs: { timeScale: 3 },
+        tween: 0,
+        seconds: 12,
+      },
+      {
+        caption: "Wait until all of the wave has gone by.",
+        knobs: { timeScale: 30 },
+        tween: 1,
+        seconds: 25,
+        until: "quiet",
+      },
+      {
+        caption:
+          "The stars are still, but a little off from where they began. That lasting shift is the wave's memory. Your turn: change the tilt and the distance, and start again.",
+      },
+    ],
+  },
+  {
     id: "past-light-speed",
     thumb: "tour-past-light-speed",
     title: "Past light speed",

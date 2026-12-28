@@ -7,23 +7,24 @@ interface Stage {
   readonly pipeline: GPURenderPipeline;
   readonly bindings: GPUBindGroup;
   readonly uniforms: GPUBuffer;
-  readonly colours: GPUBuffer;
+  readonly tables: readonly GPUBuffer[];
 }
 
 /**
  * A picture from one ray per pixel, traced in the fragment shader `fs` of a triangle `vs` that covers the
  * screen. The shader finds its uniforms at binding 0 and the colours of black bodies
- * (render/light.wgsl) at binding 1.
+ * (render/light.wgsl) at binding 1. Tables of the world's own come after that.
  */
 export class RayPass {
   private stage?: Stage;
   private readonly data: Float32Array<ArrayBuffer>;
 
-  /** `floats`: the length of the uniforms. */
+  /** `floats`: the length of the uniforms. `own`: makes the world's own tables. */
   constructor(
     private readonly label: string,
     private readonly shader: string,
     floats: number,
+    private readonly own: () => readonly Float32Array<ArrayBuffer>[] = () => [],
   ) {
     this.data = new Float32Array(floats);
   }
@@ -42,15 +43,18 @@ export class RayPass {
     // Only now: a pipeline that fails leaves nothing behind.
     const buffer = (size: number, usage: number) =>
       device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
-    const table = blackbodyTable();
+    const contents = [blackbodyTable(), ...this.own()];
     const uniforms = buffer(this.data.byteLength, GPUBufferUsage.UNIFORM);
-    const colours = buffer(table.byteLength, GPUBufferUsage.STORAGE);
-    device.queue.writeBuffer(colours, 0, table);
+    const tables = contents.map((table) => {
+      const b = buffer(table.byteLength, GPUBufferUsage.STORAGE);
+      device.queue.writeBuffer(b, 0, table);
+      return b;
+    });
     const bindings = device.createBindGroup({
       layout: pipeline.getBindGroupLayout(0),
-      entries: [uniforms, colours].map((b, binding) => ({ binding, resource: { buffer: b } })),
+      entries: [uniforms, ...tables].map((b, binding) => ({ binding, resource: { buffer: b } })),
     });
-    this.stage = { queue: device.queue, pipeline, bindings, uniforms, colours };
+    this.stage = { queue: device.queue, pipeline, bindings, uniforms, tables };
   }
 
   /** Draws the picture. `write` fills in the uniforms. */
@@ -83,6 +87,6 @@ export class RayPass {
 
   dispose(): void {
     this.stage?.uniforms.destroy();
-    this.stage?.colours.destroy();
+    for (const b of this.stage?.tables ?? []) b.destroy();
   }
 }

@@ -64,6 +64,13 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   once. → _Neutron star_
 - **Pulse-profile modelling.** Weighing and measuring a star by the flicker of its hot spots: the more it bends light, the less a
   spot fades when it goes round the back. → _Neutron star_
+- **Gravitational-wave memory.** What a wave leaves behind: things that floated at rest end up at rest again, but at other
+  distances. By July 2026 it had [not been
+  detected for certain](https://arxiv.org/abs/2607.04909). → _Gravitational wave_
+- **Effective one body.** Replaces two bodies that go round each other by one that moves in a slightly changed
+  black hole. Fitted to simulations, it gives waves in seconds instead of weeks. → _Gravitational wave_
+- **Optical metric.** Gravity seen as a glass that slows light down. Moving glass drags light along (_Fresnel
+  drag_), as moving holes do. → _Gravitational wave_
 - **Critical curve, magnification.** The line on the sky where lensing enlarges things without limit. A star that crosses it flares up.
 - **Blandford–Znajek process.** A magnetic field takes rotation energy out of a spinning hole and drives the jets. → _Black hole_
 - **Stagnation surface.** Where the plasma in a jet neither falls in nor flows out. It moves closer to the hole as the spin grows.
