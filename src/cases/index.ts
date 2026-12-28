@@ -105,6 +105,20 @@ export const cases: readonly CaseEntry[] = [
     create: async () => (await import("./black-hole/bh-case")).blackHoleCase(),
   },
   {
+    id: "two-black-holes",
+    title: "Two black holes",
+    group: "Gravity",
+    blurb:
+      "Two shadows, with thin eyebrows beside them and thinner ones beside those: light between two holes is chaotic.",
+    mode: "fly",
+    challenges: [
+      { id: "zoomed", text: "Zoom in 20 times and find an eyebrow of an eyebrow." },
+      { id: "between", text: "Fly into the gap between the holes." },
+      { id: "float", text: "In free fall, find what lets you float beside them for 5 seconds." },
+    ],
+    create: async () => (await import("./pair/pair-case")).twoBlackHoles(),
+  },
+  {
     id: "neutron-star",
     title: "Neutron star",
     group: "Gravity",
@@ -141,6 +155,18 @@ export const cases: readonly CaseEntry[] = [
       { id: "carried", text: "From outside, get in its way and let it pick you up." },
     ],
     create: async () => (await import("./warp/warp-case")).warpDrive(),
+  },
+  {
+    id: "waves",
+    title: "Gravitational wave",
+    group: "Gravity",
+    blurb: "Hover near two black holes that merge, and watch their wave sway the stars.",
+    mode: "fly",
+    challenges: [
+      { id: "merged", text: "Be there when the two holes merge." },
+      { id: "quiet", text: "Wait until the wave has passed, and see how far off the stars stay." },
+    ],
+    create: async () => (await import("./waves/waves-case")).gravitationalWave(),
   },
   {
     id: "godel",

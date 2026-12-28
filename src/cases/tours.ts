@@ -189,6 +189,58 @@ export const tours: readonly Tour[] = [
     ],
   },
   {
+    id: "two-black-holes",
+    thumb: "tour-two-black-holes",
+    title: "Two black holes",
+    blurb: "Bring two holes together and find shadows beside their shadows, without end.",
+    caseId: "two-black-holes",
+    params: { apart: "10" },
+    steps: [
+      {
+        caption:
+          "Two black holes, far apart. Each has a round shadow: light aimed there falls in and never gets to us.",
+      },
+      {
+        caption:
+          "They come closer. Thin dark eyebrows grow beside the shadows: there, light would have to go round one hole and into the other.",
+        knobs: { apart: 2 },
+        tween: 7,
+        seconds: 8,
+      },
+      {
+        caption:
+          "Coloured by hole: blue is what falls into the left one, orange into the right one. The eyebrow on the left belongs to the right hole.",
+        knobs: { paint: true },
+      },
+      {
+        caption: "We turn to the left edge.",
+        seconds: 3,
+        look: [-0.1493, 0, 0],
+      },
+      {
+        caption:
+          "And zoom in. Outside the orange eyebrow is a thin blue one, whose light would go round both holes first.",
+        knobs: { zoom: 12 },
+        tween: 6,
+        seconds: 7,
+      },
+      {
+        caption:
+          "Outside that is an orange one again, and so on for ever. Such an edge is a fractal, and the light near it is chaotic.",
+        knobs: { zoom: 80 },
+        tween: 6,
+        seconds: 7,
+      },
+      {
+        caption:
+          "Real holes this close would circle and merge. These hold still because both are charged, as strongly as a black hole can be. What they do to light is exact.",
+        knobs: { zoom: 1, paint: false },
+        tween: 4,
+        seconds: 6,
+      },
+    ],
+  },
+  {
     id: "round-a-neutron-star",
     thumb: "tour-round-a-neutron-star",
     title: "Round a neutron star",
@@ -239,6 +291,53 @@ export const tours: readonly Tour[] = [
           "The ground. Light bends down over the horizon, so you see almost twice as far as on a ball of this size without gravity.",
         seconds: 5,
         look: [0, 0.3, 0],
+      },
+    ],
+  },
+  {
+    id: "two-holes-merge",
+    thumb: "tour-two-holes-merge",
+    title: "Two holes merge",
+    blurb: "Watch a gravitational wave sway the stars, peak, and leave a mark.",
+    caseId: "waves",
+    params: { turns: "1", timeScale: "0", telescope: "0" },
+    steps: [
+      {
+        caption:
+          "Two black holes, each as heavy as half a million suns. You are half as far away as the Earth is from the Sun. Time stands still. They have one more turn round each other to go.",
+      },
+      {
+        caption:
+          "The round window is a telescope that looks at stars beside the holes. Now time runs, five times as fast as it would. The wave makes every star go round a small loop. The yellow bar is a third of the full Moon.",
+        knobs: { telescope: true, timeScale: 5 },
+        tween: 0,
+        seconds: 12,
+      },
+      {
+        caption:
+          "The holes lose energy to the wave, so they get closer and faster. The loops grow.",
+        knobs: { timeScale: 15 },
+        tween: 1,
+        seconds: 30,
+        until: "merged",
+      },
+      {
+        caption:
+          "One hole now. It rings like a struck bell, and within a few waves it is quiet. A twentieth of the mass has left with the wave.",
+        knobs: { timeScale: 3 },
+        tween: 0,
+        seconds: 12,
+      },
+      {
+        caption: "Wait until all of the wave has gone by.",
+        knobs: { timeScale: 30 },
+        tween: 1,
+        seconds: 25,
+        until: "quiet",
+      },
+      {
+        caption:
+          "The stars are still, but a little off from where they began. That lasting shift is the wave's memory. Your turn: change the tilt and the distance, and start again.",
       },
     ],
   },

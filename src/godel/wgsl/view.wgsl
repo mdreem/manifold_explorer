@@ -22,14 +22,11 @@ fn vs(@builtin(vertex_index) i: u32) -> VsOut {
   return o;
 }
 
-fn shifted(c: vec3f, g: f32) -> vec3f {
+fn seen_shifted(c: vec3f, g: f32) -> vec3f {
   if (P.look.x < 0.5) {
     return c;
   }
-  if (P.look.y > 0.5) {
-    return shift_rgb(c, g);
-  }
-  return shift_display(c, g);
+  return shifted(c, g, P.look.y > 0.5);
 }
 
 // Stars at rest on level sheets, this far apart (m).
@@ -75,7 +72,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
       light += star_layer(at, dx, dy, near, boost, vec3f(1.0), 1.0, 0.45, STAR_LIGHT, f32(i) + select(50.0, 0.0, climb > 0.0));
     }
   }
-  light = select(light, light * pow(shift_luminance(bb(6500.0 * boost)) / shift_luminance(bb(6500.0)), -7.0 / 8.0), P.look.x > 0.5 && P.look.y < 0.5);
+  light *= toned(6500.0, boost, P.look.x < 0.5 || P.look.y > 0.5);
 
   let away = length_at(r, hit.h);
   if (hit.what == EARTH) {
@@ -89,7 +86,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     light = clock_colour(hit.at.xy, hit.id);
   }
   if (hit.what != NOTHING) {
-    light = shifted(light, boost * hit.shift);
+    light = seen_shifted(light, boost * hit.shift);
   }
 
   let below = -P.cam.z / climb;
@@ -98,7 +95,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let wide = max(abs(dpdxFine(tile)), abs(dpdyFine(tile)));
   if (P.scene.x > 0.5 && below > 0.0 && floor_h < hit.h) {
     let f = floor_colour(tile, wide);
-    light = mix(light, shifted(f.rgb, boost), f.a);
+    light = mix(light, seen_shifted(f.rgb, boost), f.a);
   }
 
   let mapped = vec3f(1.0) - exp(-light * P.look.z * 1.3);

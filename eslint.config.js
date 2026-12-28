@@ -49,7 +49,9 @@ export default tseslint.config(
     rules: imports(noWorlds),
   },
   {
-    files: ["src/{math,quotient,relativity,bh,neutron,wormhole,warp,godel,thurston}/**/*.ts"],
+    files: [
+      "src/{math,quotient,relativity,bh,pair,neutron,wormhole,warp,waves,godel,thurston}/**/*.ts",
+    ],
     // Shader sources are put together from the snippets of several folders.
     ignores: ["**/*.test.ts", "**/shaders.ts"],
     rules: imports(noWorlds, noRenderer),

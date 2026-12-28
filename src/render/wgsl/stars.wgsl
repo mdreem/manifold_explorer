@@ -129,3 +129,24 @@ fn stars(d: vec3f, dx: vec3f, dy: vec3f, pixel: f32, g: f32, n: f32, density: f3
   return star_layer(at, jx, jy, unlensed, g, tint, n, density, STAR_FLUX, id)
     + star_layer(at, jx, jy, unlensed, g, tint, n / STAR_COARSER, density, bright, id + 101.0);
 }
+
+// How the sky direction d changes from this pixel to the next one right and up or down: dx and dy for
+// `stars`. Across an edge, where only one of two neighbours is `on_sky`, that means nothing. There the
+// other way serves, or what a pixel would cover without lensing. Call it where every pixel passes.
+fn sky_footprint(d: vec3f, on_sky: bool, pixel: f32) -> mat2x3f {
+  let here = select(0.0, 1.0, on_sky);
+  var dx = dpdxFine(d);
+  var dy = dpdyFine(d);
+  let edge_x = dpdxFine(here) != 0.0;
+  let edge_y = dpdyFine(here) != 0.0;
+  if (edge_x && edge_y) {
+    let side = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(d.z) < 0.7);
+    dx = normalize(cross(d, side)) * pixel;
+    dy = cross(d, dx);
+  } else if (edge_x) {
+    dx = cross(d, dy);
+  } else if (edge_y) {
+    dy = cross(d, dx);
+  }
+  return mat2x3f(dx, dy);
+}

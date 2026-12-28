@@ -38,6 +38,13 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   behind all colour shifts. → _Warp drive_
 - **Energy conditions.** Rules that all ordinary matter obeys, such as: nobody measures a negative energy density. Warp
   bubbles faster than light break them. → _Warp drive_
+- **Extremal black hole.** One with as much charge (or spin) as it can have. For charge, its pull on another of its kind is
+  exactly balanced. → _Two black holes_
+- **Fermat's principle.** Where nothing changes with time, gravity bends light as a lens does: space gets a refractive index.
+  → _Two black holes_
+- **Chaotic scattering.** The smallest change of aim decides where a ray ends. Between two holes the edges of the shadows become
+  a fractal. → _Two black holes_
+- **Integrable.** Having enough constants of motion to solve a path by formulas. One hole is, two are not. → _Two black holes_
 - **Closed timelike curve.** A way that is slower than light everywhere and yet ends in its own past. → _Gödel's universe_
 - **Homogeneous space, Lie group as a space.** Every point looks like every other, and points can be multiplied like numbers. Then the
   view from one place, plus a multiplication, is the view from everywhere. → _Gödel's universe_, _Twisted spaces_
@@ -65,6 +72,13 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   once. → _Neutron star_
 - **Pulse-profile modelling.** Weighing and measuring a star by the flicker of its hot spots: the more it bends light, the less a
   spot fades when it goes round the back. → _Neutron star_
+- **Gravitational-wave memory.** What a wave leaves behind: things that floated at rest end up at rest again, but at other
+  distances. By July 2026 it had [not been
+  detected for certain](https://arxiv.org/abs/2607.04909). → _Gravitational wave_
+- **Effective one body.** Replaces two bodies that go round each other by one that moves in a slightly changed
+  black hole. Fitted to simulations, it gives waves in seconds instead of weeks. → _Gravitational wave_
+- **Optical metric.** Gravity seen as a glass that slows light down. Moving glass drags light along (_Fresnel
+  drag_), as moving holes do. → _Gravitational wave_
 - **Critical curve, magnification.** The line on the sky where lensing enlarges things without limit. A star that crosses it flares up.
 - **Blandford–Znajek process.** A magnetic field takes rotation energy out of a spinning hole and drives the jets. → _Black hole_
 - **Stagnation surface.** Where the plasma in a jet neither falls in nor flows out. It moves closer to the hole as the spin grows.
