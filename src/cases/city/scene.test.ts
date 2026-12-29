@@ -62,6 +62,15 @@ describe("the picture of the city", () => {
     expect(look({ shadows: false }).scene.casters.people).toEqual([]);
   });
 
+  it("shows cars as far as the city is drawn, where the haze hides that they come and go", () => {
+    for (const reach of [120, 320, 600]) {
+      const { camera, scene } = look({ reach, density: 1 });
+      const away = scene.cars.map((c) => Math.hypot(...c.seen.map((x, i) => x - camera.eye[i])));
+      expect(Math.max(...away)).toBeGreaterThan(0.95 * reach);
+      expect(Math.max(...away)).toBeLessThanOrEqual(reach);
+    }
+  });
+
   it("does not change the simulation", () => {
     const { sim, camera } = look({ beta: 0.4 });
     const before = sim.getPose();

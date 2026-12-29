@@ -52,6 +52,11 @@ export const WALK_LINES: readonly ControlLine[] = [
   { actions: ["boost"], label: "run" },
 ];
 
+/** Walking without gravity, where nothing but you brings you down again. */
+export const FLOAT_LINES: readonly ControlLine[] = WALK_LINES.map((l) =>
+  l.actions?.includes("up") ? { actions: ["up", "down"], label: "float up / down" } : l,
+);
+
 /** A ship that coasts, where the keys fire its engine. */
 export const THRUSTERS: ControlSet = {
   mode: "ship",

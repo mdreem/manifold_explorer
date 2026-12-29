@@ -65,6 +65,12 @@ describe("walking", () => {
     run(walk, 1, move(0, 1, 0), weightless);
     run(walk, 1, IDLE_INPUT, weightless);
     expect(walk.height).toBeGreaterThan(3);
+    expect(walk.controls().lines.some((l) => l.actions?.includes("down"))).toBe(true);
+    // Down again, and no further than the ground.
+    run(walk, 5, move(0, -1, 0), weightless);
+    expect(walk.height).toBe(0);
+    run(walk, 1, IDLE_INPUT, weightless);
+    expect(walk.height).toBe(0);
   });
 });
 

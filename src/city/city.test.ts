@@ -47,6 +47,17 @@ describe("city traffic", () => {
     }
   });
 
+  it("misses no car within reach, however fast they are", () => {
+    for (const beta of [0, 0.25, 0.95])
+      for (const delay of [true, false]) {
+        const wide = carsInSight(EYE, driven, beta, 1, 500, delay);
+        const near = wide.filter((c) => Math.hypot(...c.seen.map((x, i) => x - EYE[i])) <= 200);
+        const places = (cars: typeof wide) => cars.map((c) => c.now.join()).sort();
+        expect(near.length).toBeGreaterThan(20);
+        expect(places(carsInSight(EYE, driven, beta, 1, 200, delay))).toEqual(places(near));
+      }
+  });
+
   it("never lets two cars run into each other, on any street or crossing", () => {
     const length = Object.values(VEHICLES).map((v) => v.stations[v.stations.length - 1].z);
     for (let t = 0; t < PITCH; t += 0.5) {

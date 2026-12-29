@@ -47,22 +47,33 @@ export class InstanceSet {
     });
   }
 
-  /** Replaces the contents with `data` (FLOATS_PER_INSTANCE floats per instance). */
-  write(data: Float32Array, count = data.length / FLOATS_PER_INSTANCE): void {
+  /**
+   * Replaces the contents with `data` (FLOATS_PER_INSTANCE floats per instance). If only the
+   * instances from `changed[0]` up to before `changed[1]` differ from the last time, only those
+   * are sent.
+   */
+  write(
+    data: Float32Array,
+    count = data.length / FLOATS_PER_INSTANCE,
+    changed: readonly [from: number, to: number] = [0, count],
+  ): void {
+    let [from, to] = changed;
     if (count > this.capacity) {
+      [from, to] = [0, count];
       this.buffer.destroy();
       this.capacity = Math.max(count, this.capacity * 2);
       this.buffer = this.allocate();
       this.bindGroup = this.bind();
     }
     this.count = count;
-    if (count > 0) {
+    if (to > from) {
+      const bytes = FLOATS_PER_INSTANCE * 4;
       this.device.queue.writeBuffer(
         this.buffer,
-        0,
+        from * bytes,
         data.buffer,
-        data.byteOffset,
-        count * FLOATS_PER_INSTANCE * 4,
+        data.byteOffset + from * bytes,
+        (to - from) * bytes,
       );
     }
   }

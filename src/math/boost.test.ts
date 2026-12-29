@@ -122,6 +122,10 @@ describe("speedText", () => {
     expect(speedText(1)).toBe("0.00 c");
     expect(speedText(lorentzFactor(0.5))).toBe("0.50 c");
     expect(speedText(20)).toBe("0.998 c");
+    // 1 − β = 1/2γ² to all digits that matter.
+    expect(speedText(1e9)).toBe("0.9999999999999999995 c");
+    expect(speedText(1e7)).toBe("0.999999999999995 c");
+    expect(speedText(Infinity)).toMatch(/^0\.9+\d c$/);
     for (const g of [10, 100, 1e3, 1e4]) expect(speedText(g)).toMatch(/^0\.99/);
   });
 });

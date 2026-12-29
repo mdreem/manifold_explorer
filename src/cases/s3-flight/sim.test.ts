@@ -68,6 +68,12 @@ describe("flying round the 3-sphere", () => {
     const { sim: other } = fresh();
     expect(other.setPose(sim.getPose())).toBe(true);
     sim.ship.forEach((x, i) => expect(other.ship[i]).toBeCloseTo(x, 5));
+    // A jump leaves no trail behind; a refused one changes nothing.
+    other.update(0, IDLE_INPUT, { ...k, trail: true });
+    const { trail } = other;
+    expect(trail.dropped).toBe(1);
+    expect(other.setPose(sim.getPose())).toBe(true);
+    expect(other.trail.dropped).toBe(0);
     expect(other.setPose(new Array(16).fill(0).join("_"))).toBe(false);
   });
 });
