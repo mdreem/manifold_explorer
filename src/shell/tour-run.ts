@@ -71,7 +71,7 @@ export class TourRun {
     this.read = 0;
     this.reached = false;
     const s = this.stepDef;
-    this.tween = s.tween ?? DEFAULT_TWEEN;
+    this.tween = s.at !== undefined ? 0 : (s.tween ?? DEFAULT_TWEEN);
     const now: KnobValues = {};
     // A glide cut short by "Next" ends at its goal, or its knob would stay half way for good.
     for (const { key, to } of this.glides) if (!(key in (s.knobs ?? {}))) now[key] = to;

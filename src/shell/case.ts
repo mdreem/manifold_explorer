@@ -272,6 +272,11 @@ export interface StartView {
 export interface TourStep {
   readonly caption: string;
   /**
+   * A cut, as in a film: the step begins at this pose (tagged, as `at` in a link). Its knobs
+   * change at once then, without a glide.
+   */
+  readonly at?: string;
+  /**
    * How long the autopilot drives (seconds). Without `until`, the step lasts this long or
    * as long as the caption takes to read, whichever is longer.
    */

@@ -1,4 +1,5 @@
 import type { StartView } from "../shell/case";
+import * as flights from "./wormhole/flights";
 
 /**
  * Starting views: worlds opened with a notable scene, space or camera pose. The gallery shows
@@ -435,5 +436,64 @@ export const views: readonly StartView[] = [
       at: "p1_-12_0.9547_0.2815_0.09628_-0.2821_0.9594_-0.008128_-0.09466_-0.0194_0.9953_0.9547_0.2815_0.09628_0_0_-7.018",
     },
     thumb: "view-planet-fly-by",
+  },
+  {
+    caseId: "wormhole",
+    title: "Through, and past the planet",
+    blurb:
+      "Engine off, straight through the middle at 0.9 c. The planet waits as a bright dot in the other universe.",
+    params: {
+      flight: "real",
+      timeScale: "0.5",
+      at: flights.PAST_THE_PLANET,
+    },
+    thumb: "view-wormhole-planet",
+  },
+  {
+    caseId: "wormhole",
+    title: "Flung back",
+    blurb:
+      "Aimed 1 % too far out. You go nearly once round the throat, see the other universe from close by, and come back home.",
+    params: {
+      flight: "real",
+      at: flights.FLUNG_BACK,
+    },
+    thumb: "view-wormhole-swing",
+  },
+  {
+    caseId: "wormhole",
+    title: "Only just through",
+    blurb:
+      "The same flight, aimed 0.6° further in. Once round the throat, and this time you come out on the other side.",
+    params: {
+      flight: "real",
+      at: flights.JUST_THROUGH,
+    },
+    thumb: "view-wormhole-through",
+  },
+  {
+    caseId: "wormhole",
+    title: "Corkscrew through a long throat",
+    blurb:
+      "A tunnel ten times as long as its radius, entered at a slant. Each ring shows the whole other universe once more.",
+    params: {
+      flight: "real",
+      length: "5",
+      at: flights.CORKSCREW,
+    },
+    thumb: "view-wormhole-corkscrew",
+  },
+  {
+    caseId: "wormhole",
+    title: "Looking back",
+    blurb:
+      "Backwards through the throat at 0.2 c, with a longer exposure. The sky you came from closes to a ball, then the planet slides past.",
+    params: {
+      flight: "real",
+      timeScale: "3",
+      exposure: "3",
+      at: flights.LOOKING_BACK,
+    },
+    thumb: "view-wormhole-back",
   },
 ];

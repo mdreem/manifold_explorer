@@ -4,6 +4,7 @@ import type { Running } from "./case-host";
 import type { Dialogs } from "./dialogs";
 import { prefs } from "./prefs";
 import { type TourPlace, TourPlayer } from "./tour-player";
+import { decodePose } from "./url-state";
 
 /** What a tour needs of the shell. */
 export interface TourStage {
@@ -39,6 +40,11 @@ export class Tours {
         return { values: { ...r?.values }, pose };
       },
       goTo: (place) => stage.goTo(place),
+      cutTo: (at, values) => {
+        const c = stage.running()?.instance;
+        const pose = c && isPosable(c) ? decodePose(at, c.poseVersion) : undefined;
+        stage.goTo({ values, pose });
+      },
       setKnobs: (values) => stage.setKnobs(values),
       current: (key) => stage.running()?.values[key],
       leave: (by) => activity.happened(by),

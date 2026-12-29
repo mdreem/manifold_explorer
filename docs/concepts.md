@@ -107,6 +107,9 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   your own clock, so you get ever closer to light speed and never reach it. → _Wormhole_, "Fly for real"
 - **Thomas precession.** A ship pushed sideways while it moves fast turns against the stars, though nothing on board turns it:
   two boosts along different lines make a boost and a rotation.
+- **Unstable orbit.** A circle that only the exact aim keeps to, like a pencil on its tip. The slightest error grows by the same
+  factor with every turn, until the ship is on one side or the other. Its light version draws the edge of a hole's shadow. → _Wormhole_,
+  "Flung back" and "Only just through"
 - **Reflectance spectrum.** How much of each wavelength a surface sends back. Three colour numbers are only its shadow,
   so different surfaces can look alike at rest (_metamerism_) and different at speed.
 - **Kirchhoff's law.** What absorbs a wavelength well also glows well in it.

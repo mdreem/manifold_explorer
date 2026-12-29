@@ -12,6 +12,8 @@ export interface TourHooks {
   /** Where the world is now, and back to such a place. */
   place(): TourPlace;
   goTo(place: TourPlace): void;
+  /** Puts the world at a pose as a link writes it, with these knob values. */
+  cutTo(at: string, values: KnobValues): void;
   /** Set knob values (once, or every frame of a glide). */
   setKnobs(values: KnobValues): void;
   /** The world's current value of a knob. */
@@ -77,7 +79,9 @@ export class TourPlayer {
     const run = this.run!;
     this.places[i] = this.hooks.place();
     const now = run.enter(i);
-    if (Object.keys(now).length) this.hooks.setKnobs(now);
+    const { at } = run.stepDef;
+    if (at !== undefined) this.hooks.cutTo(at, now);
+    else if (Object.keys(now).length) this.hooks.setKnobs(now);
     this.render(run);
   }
 

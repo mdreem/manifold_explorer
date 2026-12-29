@@ -190,6 +190,7 @@ export class WormholeSim implements Simulation<WormholeKnobs> {
     if (Math.abs(l) < s.a + s.rho) this.nearFrom ??= this.side;
     if (Math.abs(l) > s.a + 3 * s.rho && this.nearFrom !== undefined) {
       if (this.nearFrom === side) {
+        this.reached.push("swung");
         this.news.push(
           "You swung around the throat instead of through it. Only paths aimed close enough to its centre (b = r·sin α below ρ) get through: the narrower the throat, the more exactly you must aim.",
         );
@@ -257,6 +258,8 @@ export class WormholeSim implements Simulation<WormholeKnobs> {
     const length = Math.hypot(...n);
     if (!(length > 0) || !Number.isFinite(length)) return false;
     this.place({ l: xs[0], n: norm3(n), axes }, this.velocityFrom(xs.slice(13)));
+    // The ship did not fly here.
+    this._trail = [];
     return true;
   }
 

@@ -30,6 +30,12 @@ You see all of the other universe in a ball that hangs in this one.
     out by itself: each push is a boost on board, and two boosts along different lines make a boost and a rotation.
   - "Speed of time" sets how much time passes on the ship's clock per second. At γ = 7 the ship gets
     seven units further for each unit of its own time, so slow motion helps.
+- **Ready-made flights** (`src/cases/wormhole/flights.ts`). The views under "Start from" and the tour "Five flights
+  through a wormhole" coast with the engine off, so the aim decides everything: b = r sin α, how far beside the
+  centre the ship would pass. Below ρ it gets through, above it is flung back, and near ρ it circles the throat first.
+  At b = ρ it would circle for ever, an _unstable orbit_: the smallest error grows with every turn. Nothing pulls on
+  the ship, so its way is the same at any speed. In a long throat each ring that you see is
+  the whole other universe again, by light that went half a turn further round.
 - **The planet** (`src/wormhole/wgsl/planet.wgsl`) is the Earth from NASA maps: colour, height, water,
   clouds and city lights. Close up, noise adds detail finer than the maps. The air scatters sunlight
   once, more in blue than in red, which makes the blue rim and the red line at sunset.
@@ -63,6 +69,8 @@ frequency, which is heat and no longer visible. Switch "Doppler + beaming" off t
 - Speed and distance under constant thrust agree with β = tanh(aτ) and x = (cosh(aτ) − 1)/a, a coasting ship
   keeps its angular momentum, and two pushes at a right angle turn the ship by the angle that theory gives,
   tan(θ/2) = tanh²(w/2) for two rapidities w (`flight.test.ts`).
+- `flights.test.ts` flies the ready-made flights and the tour: each gets where its text says and past the planet without
+  touching it, and the same aim leads the same way at 0.6 and at 0.99 c.
 - Errors are given as the change of aim that would explain them (_backward error_). Near the rim a tiny
   change of aim swings a ray around the whole sky, so the error at the far end would say little.
 
