@@ -76,9 +76,17 @@ although a falling ship gets there in a finite time.
   (`view.gpu.test.ts`). Away from edges the picture is the same to the last bit.
 - Pictures with rays filled in against ones with a ray for every pixel: in 40 random places, 24 of 10 million pixels differed by more
   than a tenth of full brightness, all of them single ones (`view.gpu.test.ts` checks one place).
-- Speed on an Apple graphics chip at 3084 × 1658, with a ray for every pixel: 7.7 ms per picture, and 20.7 ms with smooth
-  edges, too slow for 120 pictures a second. That is why rays are filled in, and why the edges wait. Since then only a software
-  driver was measured: 1.6 to 2.3 times as fast without smooth edges, 1.2 to 1.5 times with them.
+- Speed on an Apple graphics chip at 3084 × 1658, per picture of the view at the start. At 120 pictures a second there are 8.3 ms:
+
+  | Rays                                    | Time    |
+  | --------------------------------------- | ------- |
+  | One for every pixel                     | 7.7 ms  |
+  | The same, and nine at edges             | 20.7 ms |
+  | Most filled in, and nine at edges (now) | 7.3 ms  |
+
+- Why smooth edges still wait for the view to hold still: other views have longer or more edges. Counted in steps along rays, they take
+  1.2 times the work of the start with one hole behind the other, 1.7 times with the holes 1 M apart, and 5 times close
+  to the frayed edges there. Without the smooth edges, all of these but the last take less than the start does with them, and the last 1.2 times as much.
 
 ## Is this the right design?
 
