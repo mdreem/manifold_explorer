@@ -14,6 +14,7 @@ const about: About = {
     "Put a wall in the sun behind it and fly round to look at it: bright lines, as on the floor of a swimming pool. They are called caustics.",
     "Move the wall away: the lines get sharp, cross, and spread.",
     "Set the strength to Real and the zoom to 100, then switch between Real and Flat. The small shift is what telescopes measure.",
+    "Switch on “Show the lumps” and compare: blue dips magnify what is behind them, orange bumps shrink it.",
     "Add fine structure: glass turns into frosted glass.",
     "Fly into the ball. The sky around you is as twisted as the ball was from outside, and your clock runs faster or slower from place to place.",
     "Look at the map (M) while you drag the sliders: it shows the depth of gravity as a landscape, with the light that crosses it. Click it to enlarge it. Light is drawn in by the blue dips and pushed away by the orange bumps.",

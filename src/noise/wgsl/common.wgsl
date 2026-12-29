@@ -32,8 +32,8 @@ struct Params {
 const BALL = 10.0;
 const FULL = 0.5;
 
-// ∇Φ inside the ball.
-fn slope_at(x: vec3f) -> vec3f {
+// ∇Φ, and in w Φ itself, inside the ball.
+fn potential_at(x: vec3f) -> vec4f {
   let q = clamp((1.0 - dot(x, x) / (BALL * BALL)) / FULL, 0.0, 1.0);
   let share = q * q * (3.0 - 2.0 * q);
   let change = -6.0 * q * (1.0 - q) / (FULL * BALL * BALL);
@@ -47,5 +47,5 @@ fn slope_at(x: vec3f) -> vec3f {
     slope += n.x * l.x.xyz + n.y * l.y.xyz + n.z * l.z.xyz;
     value += n.w;
   }
-  return share * slope + 2.0 * change * value * x;
+  return vec4f(share * slope + 2.0 * change * value * x, share * value);
 }

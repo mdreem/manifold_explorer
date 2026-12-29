@@ -69,13 +69,6 @@ fn wall(at: vec3f) -> vec3f {
   return light * vec3f(0.2, 0.188, 0.16);
 }
 
-// Where the ray traced back from the camera points, k = −e0 + vⁱ eᵢ, for someone at rest there. Its length is the
-// light's frequency for them.
-fn aim(ndc: vec2f) -> vec3f {
-  let v = unit(vec3f(ndc.x / P.proj.x, ndc.y / P.proj.y, -1.0));
-  return (-P.e0 + v.x * P.e1 + v.y * P.e2 + v.z * P.e3).xyz;
-}
-
 fn frequency_of(k: vec3f) -> f32 {
   return max(length(k), 1e-6);
 }
