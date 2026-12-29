@@ -63,7 +63,7 @@ a house hides something does not depend on speed, because a boost only turns lig
 _occlusion horizon_ is worked out for the city at rest and holds for every speed
 (`src/city/horizon.ts`).
 
-Houses and cars are drawn up to the view distance, where the haze has hidden them completely, so none of them appears
+Houses, cars and people are drawn up to the view distance, where the haze has hidden them completely, so none of them appears
 or vanishes in sight. Lamps, benches and parked cars shrink away sooner, at 130 m.
 
 ### Switching the effects off
