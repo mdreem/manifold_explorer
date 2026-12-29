@@ -31,11 +31,19 @@ const STAR_REACH: f32 = 4.0 * STAR_SIGMA;
 // brighten where its stars merge.
 const STAR_GLOW: f32 = 0.5;
 
+// The longest axis of a pixel's footprint: the larger singular value of its two differentials.
+fn longest(dx: vec3f, dy: vec3f) -> f32 {
+  let xx = dot(dx, dx);
+  let yy = dot(dy, dy);
+  return sqrt(0.5 * (xx + yy + length(vec2f(xx - yy, 2.0 * dot(dx, dy)))));
+}
+
 // One population on a cube face, on n × n cells: a cell holds a star with probability `density`,
 // jittered, with a power-law brightness up to `flux` and a black-body colour whose light is
 // shifted by g. `uv` runs over the face from 0 to 1 and `jx`, `jy` are its change per pixel;
-// `unlensed` is that change without lensing. `tint` is the average colour of the (shifted) stars.
-fn star_layer(uv: vec2f, jx1: vec2f, jy1: vec2f, unlensed: f32, g: f32, tint: vec3f, n: f32, density: f32, flux: f32, seed: f32) -> vec3f {
+// `long1` is the longest it gets in any direction, and `unlensed` is it without lensing. `tint` is
+// the average colour of the (shifted) stars.
+fn star_layer(uv: vec2f, jx1: vec2f, jy1: vec2f, long1: f32, unlensed: f32, g: f32, tint: vec3f, n: f32, density: f32, flux: f32, seed: f32) -> vec3f {
   let pos = uv * n;
   let cell = floor(pos);
   let jx = jx1 * n;
@@ -43,14 +51,11 @@ fn star_layer(uv: vec2f, jx1: vec2f, jy1: vec2f, unlensed: f32, g: f32, tint: ve
   // What a pixel sees once it covers more than the 3 × 3 cells searched: the mean over many
   // stars, of brightness flux/7 each.
   let mean = tint * (STAR_GLOW * 6.2832 / 7.0 * flux * density);
-  // The longest axis of the pixel's footprint: the larger singular value of the Jacobian.
-  let e = dot(jx, jx) + dot(jy, jy);
-  let det = jx.x * jy.y - jx.y * jy.x;
-  let long = sqrt(0.5 * (e + sqrt(max(e * e - 4.0 * det * det, 0.0))));
-  let blur = smoothstep(1.0, 2.0, long);
+  let blur = smoothstep(1.0, 2.0, long1 * n);
   if (blur >= 1.0) {
     return mean;
   }
+  let det = jx.x * jy.y - jx.y * jy.x;
   let area = max(abs(det), unlensed * unlensed * n * n / STAR_MAX_MAGNIFICATION);
   let peak = flux / (STAR_SIGMA * STAR_SIGMA * area);
   let inv = select(-1.0, 1.0, det >= 0.0) / max(abs(det), 1e-12);
@@ -121,13 +126,18 @@ fn stars(d: vec3f, dx: vec3f, dy: vec3f, pixel: f32, g: f32, n: f32, density: f3
   let rate = PER_RADIAN * s / (1.0 + uv * uv);
   let jx = rate * (ux - uv * w.y * sign(w.x));
   let jy = rate * (uy - uv * w.z * sign(w.x));
+  // The longest axis of the pixel's footprint on the sky, in the direction the grid is packed
+  // closest here. Measured on the grid itself it would jump where two faces meet, since their
+  // cells lean opposite ways there, and the haze would show a step.
+  let u2 = uv * uv;
+  let long = longest(dx, dy) * PER_RADIAN * (1.0 + u2.x + u2.y) / sqrt((1.0 + u2.x) * (1.0 + u2.y));
   let unlensed = pixel * PER_RADIAN;
   let id = face * 17.0 + seed;
   // Fluxes are areas in each grid's own cells, hence the COARSER².
   let bright = STAR_FLUX * STAR_BRIGHTER / (STAR_COARSER * STAR_COARSER);
   let tint = shift_rgb(vec3f(1.05, 1.0, 1.1), g);
-  return star_layer(at, jx, jy, unlensed, g, tint, n, density, STAR_FLUX, id)
-    + star_layer(at, jx, jy, unlensed, g, tint, n / STAR_COARSER, density, bright, id + 101.0);
+  return star_layer(at, jx, jy, long, unlensed, g, tint, n, density, STAR_FLUX, id)
+    + star_layer(at, jx, jy, long, unlensed, g, tint, n / STAR_COARSER, density, bright, id + 101.0);
 }
 
 // How the sky direction d changes from this pixel to the next one right and up or down: dx and dy for
