@@ -1,0 +1,28 @@
+> open without a link
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0.25 look 0.05,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  gallery: Choose a world
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> wait 1 s
+  status: at 0.3
+> press Escape
+  gallery: —
+  about: About Alpha
+> wait 1 s
+  status: at 0.5
+> hold w for 0.5 s
+  · alpha#1 move 0,0,1 look 0,0,0
+  · alpha#1 move 0,0,0 look 0,0,0
+  about: —
+  status: at 1.0
+> wait 1 s

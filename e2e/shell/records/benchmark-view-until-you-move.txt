@@ -1,0 +1,55 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> press b
+  · alpha#1 benchmark
+  · alpha#1 keys benchmark
+  status: at 100.0
+  frame rate: shown
+> wait 1 s
+> click "Copy performance data" in fps
+  · copied World: Alpha (benchmark view)
+  · copied View: #case=alpha&at=p1_100.0
+  notice: Performance data copied
+> hold w for 0.5 s
+  · alpha#1 move 0,0,1 look 0,0,0
+  · alpha#1 move 0,0,0 look 0,0,0
+  status: at 100.5
+  frame rate: —
+> press b
+  · alpha#1 benchmark
+  · alpha#1 keys benchmark
+  status: at 100.0
+  frame rate: shown
+> press g
+  · alpha#1 keys gallery
+  gallery: Choose a world
+> click "Beta" in gallery
+  · beta create
+  · beta#2 init
+  · beta#2 knobs {"size":1}
+  · alpha#1 dispose
+  · push #case=beta, leaving "Alpha · Manifold Explorer"
+  · beta#2 move 0,0,0 look 0,0,0
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta
+  gallery: —
+  status: at 0.0
+  objective: ○ Go deep
+  map: shown
+  frame rate: —
+  panel: Beta
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: map-open

@@ -1,0 +1,78 @@
+> open #case=alpha&size=3
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":3,"scene":"plain"}
+  · replace #case=alpha&size=3
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha&size=3
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> press v
+  · alpha#1 keys compare
+  gallery: Compare Alpha with…
+> click "Beta large" in gallery
+  · beta create
+  · beta#2 init
+  · beta#2 knobs {"size":9}
+  · push #case=alpha&size=3&vs=case%3Dbeta%26size%3D9, leaving "Alpha · Manifold Explorer"
+  · beta#2 move 0,0,0 look 0,0,0
+  address: #case=alpha&size=3&vs=case%3Dbeta%26size%3D9
+  gallery: —
+  notice: Both worlds follow your controls. ⇄ Swap lets the panel set the other.
+  panes: Alpha,Beta
+  toolbar: Worlds About Map Restart Compare* Share Controls*
+> hold w for 0.5 s
+  · alpha#1 move 0,0,1 look 0,0,0
+  · beta#2 move 0,0,1 look 0,0,0
+  · alpha#1 move 0,0,0 look 0,0,0
+  · beta#2 move 0,0,0 look 0,0,0
+  status: at 0.5
+> press m
+  · replace #case=alpha&size=3&map=1&vs=case%3Dbeta%26size%3D9
+  · alpha#1 keys map
+  · beta#2 keys map
+  address: #case=alpha&size=3&map=1&vs=case%3Dbeta%26size%3D9
+  map: shown
+  toolbar: Worlds About Map* Restart Compare* Share Controls*
+  body: map-open
+> press l
+  · replace #case=alpha&size=3&map=1&at=p1_0.5&vs=case%3Dbeta%26size%3D9%26at%3Dp1_0.5
+  · copied #case=alpha&size=3&map=1&at=p1_0.5&vs=case%3Dbeta%26size%3D9%26at%3Dp1_0.5
+  · alpha#1 keys copyLink
+  · beta#2 keys copyLink
+  address: #case=alpha&size=3&map=1&at=p1_0.5&vs=case%3Dbeta%26size%3D9%26at%3Dp1_0.5
+> click "Swap sides: the panel then sets this world" in panes
+  · replace #case=beta&size=9&vs=case%3Dalpha%26size%3D3
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta&size=9&vs=case%3Dalpha%26size%3D3
+  objective: ○ Go deep
+  panes: Beta,Alpha
+  panel: Beta
+> click "Small" in panel
+  · beta#2 knobs {"size":2}
+> wait 1 s
+  · replace #case=beta&size=2&vs=case%3Dalpha%26size%3D3
+  address: #case=beta&size=2&vs=case%3Dalpha%26size%3D3
+> press r
+  · beta#2 reset
+  · alpha#1 reset
+  · beta#2 keys reset
+  · alpha#1 keys reset
+  status: at 0.0
+> press v
+  · alpha#1 dispose
+  · replace #case=beta&size=2
+  · beta#2 keys compare
+  address: #case=beta&size=2
+  panes: —
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+> hold w for 0.5 s
+  · beta#2 move 0,0,1 look 0,0,0
+  · beta#2 move 0,0,0 look 0,0,0
+  status: at 0.5

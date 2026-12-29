@@ -16,8 +16,8 @@ export interface TourHooks {
   setKnobs(values: KnobValues): void;
   /** The world's current value of a knob. */
   current(key: string): KnobValue | undefined;
-  /** The tour ended: finished (closed at the end) or handed over mid-way. */
-  onEnd(finished: boolean): void;
+  /** The viewer leaves the tour: closes it at its end, or takes the controls mid-way. */
+  leave(by: "finish" | "takeOver"): void;
   /** What the end card offers. */
   endCard(tour: Tour): { challenge?: string; next?: Tour; canGoBack: boolean };
   startTour(tour: Tour): void;
@@ -36,7 +36,8 @@ function button(text: string, onClick: () => void, primary = false): HTMLButtonE
 
 /**
  * Shows a guided tour: the caption box with progress, Back / Next, and an end card that hands
- * over ("Your turn"). The timing and autopilot live in `TourRun`.
+ * over ("Your turn"). The timing and autopilot live in `TourRun`. Whether a tour is on at all is
+ * for the shell's `ActivityMachine` to say, which has it shown and hidden.
  */
 export class TourPlayer {
   private run?: TourRun;
@@ -54,10 +55,6 @@ export class TourPlayer {
     ).observe(box);
   }
 
-  get active(): boolean {
-    return this.run !== undefined;
-  }
-
   start(tour: Tour): void {
     // The tour's buttons need the mouse.
     if (document.pointerLockElement) document.exitPointerLock();
@@ -66,11 +63,9 @@ export class TourPlayer {
     this.enter(0);
   }
 
-  stop(finished = false): void {
-    if (!this.run) return;
+  hide(): void {
     this.run = undefined;
     this.box.hidden = true;
-    this.hooks.onEnd(finished);
   }
 
   /** Milestones the world reported this frame (they end steps that wait for them). */
@@ -123,7 +118,7 @@ export class TourPlayer {
         turn.textContent = `Your turn: ${end.challenge}`;
         box.append(turn);
       }
-      buttons.append(button("Explore this world", () => this.stop(true), true));
+      buttons.append(button("Explore this world", () => this.hooks.leave("finish"), true));
       if (end.next) {
         const next = end.next;
         buttons.append(button(`Next tour: ${next.title}`, () => this.hooks.startTour(next)));
@@ -131,14 +126,14 @@ export class TourPlayer {
       if (end.canGoBack) {
         buttons.append(
           button("Back to where I was", () => {
-            this.stop(true);
+            this.hooks.leave("finish");
             this.hooks.goBack();
           }),
         );
       }
     } else {
       buttons.append(button("Next ›", () => this.enter(i + 1), true));
-      buttons.append(button("I'll take over", () => this.stop()));
+      buttons.append(button("I'll take over", () => this.hooks.leave("takeOver")));
     }
     box.append(buttons);
     box.hidden = false;

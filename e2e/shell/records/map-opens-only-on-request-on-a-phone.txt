@@ -1,0 +1,21 @@
+> open #case=beta
+  · beta create
+  · beta#1 init
+  · beta#1 knobs {"size":1}
+  · replace #case=beta
+  · beta#1 move 0,0,0 look 0,0,0
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta
+  status: at 0.0
+  objective: ○ Go deep
+  panel: Beta
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> press m
+  · replace #case=beta&map=1
+  · beta#1 keys map
+  address: #case=beta&map=1
+  map: shown
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: map-open

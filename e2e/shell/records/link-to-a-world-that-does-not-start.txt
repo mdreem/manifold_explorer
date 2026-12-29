@@ -1,0 +1,10 @@
+> open #case=broken
+  · broken create
+  · broken#1 init
+  · broken#1 dispose
+  · start failed: it is broken
+  title: Manifold Explorer
+  view: 3D view of the current world
+  address: #case=broken
+  legend: open
+> wait 1 s

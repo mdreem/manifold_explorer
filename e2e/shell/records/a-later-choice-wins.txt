@@ -1,0 +1,43 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> (beta: hold)
+> press g
+  · alpha#1 keys gallery
+  gallery: Choose a world
+> click "Beta" in gallery
+  · beta create
+  loading: Loading Beta…
+  gallery: —
+> hold w for 0.5 s
+  · alpha#1 move 0,0,1 look 0,0,0
+  · alpha#1 move 0,0,0 look 0,0,0
+  status: at 0.5
+> follow #case=gamma
+  · gamma create
+  · gamma#2 init
+  · gamma#2 knobs {}
+  · alpha#1 dispose
+  · replace #case=gamma
+  · gamma#2 move 0,0,0 look 0,0,0
+  title: Gamma · Manifold Explorer
+  view: 3D view: About Gamma
+  address: #case=gamma
+  loading: —
+  status: at 0.0
+  objective: —
+  panel: Gamma
+  toolbar: Worlds About Compare Share Controls*
+> (beta: release)
+  · beta#3 dispose

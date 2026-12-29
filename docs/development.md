@@ -6,6 +6,7 @@
 npm install
 npm run dev         # http://localhost:5173
 npm test            # unit and property tests, and shader tests if there is a GPU driver
+npm run test:shell  # records of what the shell does, in a browser; -- -u accepts a change
 npm run typecheck
 npm run lint        # ESLint, with the architecture rules, and Prettier
 npm run format      # lets Prettier fix the formatting

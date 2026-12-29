@@ -1,0 +1,55 @@
+> open #case=alpha&vs=case%3Dbeta
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · beta create
+  · replace #case=alpha
+  · beta#2 init
+  · alpha#1 move 0,0,0 look 0,0,0
+  · beta#2 knobs {"size":1}
+  · replace #case=alpha&vs=case%3Dbeta
+  · beta#2 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha&vs=case%3Dbeta
+  status: at 0.0
+  objective: ○ Go far
+  panes: Alpha,Beta
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare* Share Controls*
+  legend: open
+> press g
+  · alpha#1 keys gallery
+  · beta#2 keys gallery
+  gallery: Choose a world
+> click "Gamma" in gallery
+  · gamma create
+  · gamma#3 init
+  · gamma#3 knobs {}
+  · alpha#1 dispose
+  · push #case=gamma&vs=case%3Dbeta, leaving "Alpha · Manifold Explorer"
+  · gamma#3 move 0,0,0 look 0,0,0
+  title: Gamma · Manifold Explorer
+  view: 3D view: About Gamma
+  address: #case=gamma&vs=case%3Dbeta
+  gallery: —
+  objective: —
+  panes: Gamma,Beta
+  panel: Gamma
+  toolbar: Worlds About Compare* Share Controls*
+> press r
+  · beta#2 reset
+  · gamma#3 keys reset
+  · beta#2 keys reset
+> press l
+  · replace #case=gamma&vs=case%3Dbeta
+  · copied #case=gamma&vs=case%3Dbeta
+  · gamma#3 keys copyLink
+  · beta#2 keys copyLink
+  notice: Link to these settings copied
+> click "Back to one world" in panes
+  · beta#2 dispose
+  · replace #case=gamma
+  address: #case=gamma
+  panes: —
+  toolbar: Worlds About Compare Share Controls*

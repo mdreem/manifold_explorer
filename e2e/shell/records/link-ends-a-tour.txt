@@ -1,0 +1,38 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> press g
+  · alpha#1 keys gallery
+  gallery: Choose a world
+> click "First tour" in gallery
+  · alpha create
+  · alpha#2 init
+  · alpha#2 knobs {"size":3,"scene":"plain"}
+  · alpha#1 dispose
+  · push #case=alpha&size=3, leaving "Alpha · Manifold Explorer"
+  · alpha#2 reset
+  · alpha#2 move 0,0,1 look 0,0,0
+  address: #case=alpha&size=3
+  gallery: —
+  tour: First tour · 1 / 4 / Go. [Next › | I'll take over]
+  status: at 0.1
+  body: touring
+> follow #case=alpha&size=2
+  · alpha#2 knobs {"size":2,"scene":"plain"}
+  · replace #case=alpha&size=2
+  · alpha#2 move 0,0,0 look 0,0,0
+  address: #case=alpha&size=2
+  tour: —
+  body: —
+> wait 1 s
