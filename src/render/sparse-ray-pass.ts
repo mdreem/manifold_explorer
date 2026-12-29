@@ -13,6 +13,17 @@ const STILL_FRAMES = 12;
 /** When pixels at edges get more rays: never, once the view holds still, or in every picture. */
 export type Edges = "never" | "still" | "always";
 
+type Step = "sparse" | "fill" | "list" | "edges" | "plain" | "smooth";
+
+/** Textures and the like that a world adds. */
+export interface Own {
+  /** Their bindings, from 10 on, for the shader code that follows rays and for the code that gives them colours. */
+  readonly tracing: readonly number[];
+  readonly colouring: readonly number[];
+  /** What is bound there. Asked for when the bindings are made: at the start, for a new size, after `renew`. */
+  bound(): Readonly<Record<number, GPUBindingResource>>;
+}
+
 /** What stays the same on the graphics card. */
 interface Stage {
   readonly device: GPUDevice;
@@ -36,9 +47,7 @@ interface Sized {
   readonly owned: readonly (GPUTexture | GPUBuffer)[];
   readonly sparse: GPUTextureView;
   readonly rays: GPUTextureView;
-  readonly bound: Readonly<
-    Record<"sparse" | "fill" | "list" | "edges" | "plain" | "smooth", GPUBindGroup>
-  >;
+  readonly bound: Readonly<Record<Step, GPUBindGroup>>;
 }
 
 /**
@@ -53,7 +62,7 @@ interface Sized {
  *
  * What stays the same is not computed again: while the view holds still, only the last step runs.
  *
- * The bindings are those of src/pair/wgsl/passes.wgsl.
+ * The bindings are those of src/render/wgsl/sparse/passes.wgsl, and the world's own from 10 on.
  */
 export class SparseRayPass {
   private stage?: Stage;
@@ -70,6 +79,7 @@ export class SparseRayPass {
     private readonly label: string,
     private readonly shader: string,
     floats: number,
+    private readonly own?: Own,
   ) {
     this.data = new Float32Array(floats);
     this.drawn = new Float32Array(floats);
@@ -118,10 +128,16 @@ export class SparseRayPass {
     };
   }
 
+  /** Makes everything anew for the next picture, after what the world binds has changed. */
+  renew(): void {
+    this.sized?.owned.forEach((o) => o.destroy());
+    this.sized = undefined;
+  }
+
   /** Textures and bindings for a picture of this size, made again when it changes. */
   private fit(stage: Stage, width: number, height: number): Sized {
     if (this.sized?.width === width && this.sized.height === height) return this.sized;
-    this.sized?.owned.forEach((o) => o.destroy());
+    this.renew();
     const { device, uniforms, blackbody, count } = stage;
     const texture = (w: number, h: number, format: GPUTextureFormat, usage: number) =>
       device.createTexture({
@@ -152,7 +168,9 @@ export class SparseRayPass {
       7: { buffer: list },
       8: { buffer: count },
       9: fineView,
+      ...this.own?.bound(),
     };
+    const { tracing = [], colouring = [] } = this.own ?? {};
     const group = (p: GPURenderPipeline | GPUComputePipeline, bindings: readonly number[]) =>
       device.createBindGroup({
         layout: p.getBindGroupLayout(0),
@@ -161,12 +179,12 @@ export class SparseRayPass {
     return (this.sized = {
       ...{ width, height, owned: [sparse, rays, fine, list], sparse: sparseView, rays: raysView },
       bound: {
-        sparse: group(stage.sparse, [0]),
-        fill: group(stage.fill, [0, 2]),
+        sparse: group(stage.sparse, [0, ...tracing]),
+        fill: group(stage.fill, [0, 2, ...tracing]),
         list: group(stage.list, [3, 4, 5, 6]),
-        edges: group(stage.edges, [0, 1, 3, 6, 7, 8]),
-        plain: group(stage.plain, [0, 1, 3, 9]),
-        smooth: group(stage.smooth, [0, 1, 3, 9]),
+        edges: group(stage.edges, [0, 1, 3, 6, 7, 8, ...tracing, ...colouring]),
+        plain: group(stage.plain, [0, 1, 3, 9, ...colouring]),
+        smooth: group(stage.smooth, [0, 1, 3, 9, ...colouring]),
       },
     });
   }
@@ -247,7 +265,7 @@ export class SparseRayPass {
   }
 
   dispose(): void {
-    this.sized?.owned.forEach((o) => o.destroy());
+    this.renew();
     for (const b of [this.stage?.uniforms, this.stage?.blackbody, this.stage?.count]) b?.destroy();
   }
 }

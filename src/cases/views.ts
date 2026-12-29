@@ -290,6 +290,52 @@ export const views: readonly StartView[] = [
     thumb: "view-warp-alongside",
   },
   {
+    caseId: "noise",
+    title: "Light on a pool floor",
+    blurb:
+      "Sunlight through noisy space draws bright lines on a wall, the caustics. Move the wall away and watch them cross.",
+    params: {
+      behind: "wall",
+      distance: "22",
+      strength: "-2.4",
+      fov: "80",
+      at: "p1_-9_8_5_0.1914_0.268_0.9442_-0.5488_-0.7683_0.3293",
+    },
+    thumb: "view-noise-wall",
+  },
+  {
+    caseId: "noise",
+    title: "The Earth in pieces",
+    blurb: "Stronger noise: light from one Earth gets here by many ways, and each gives an image.",
+    params: { strength: "-1.6", size: "2", pattern: "1" },
+    thumb: "view-noise-pieces",
+  },
+  {
+    caseId: "noise",
+    title: "As weak as it really is",
+    blurb:
+      "Lumps as deep as clusters of galaxies, through a long lens. Press “Flat” to see how little the galaxies move.",
+    params: {
+      ...{ strength: "-5", size: "1.2", zoom: "60", behind: "sky" },
+      at: "p1_0_-21_0_0.025031_-0.15644_0.98737_0.156_-0.97497_-0.15843",
+    },
+    thumb: "view-noise-real",
+  },
+  {
+    caseId: "noise",
+    title: "Frosted glass",
+    blurb: "Fine structure on top of the large lumps.",
+    params: { strength: "-2.2", fine: "0.4" },
+    thumb: "view-noise-frosted",
+  },
+  {
+    caseId: "noise",
+    title: "In the thick of it",
+    blurb: "From inside: arcs all round, and nothing is where it seems to be.",
+    params: { strength: "-1.7", behind: "sky", fov: "95", at: "p1_0_-3_0_0_0_1_0_-1_0" },
+    thumb: "view-noise-inside",
+  },
+  {
     caseId: "godel",
     title: "One traveller, twice",
     blurb: "Back from a loop into the past, with the clock to prove it, and about to leave on it.",

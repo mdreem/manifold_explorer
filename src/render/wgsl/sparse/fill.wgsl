@@ -45,7 +45,7 @@ fn filled(at: vec2i) -> Filled {
       known[y][x] = ray.xyz;
     }
   }
-  if (i32(what) != SKY) {
+  if (!has_direction(i32(what))) {
     return Filled(vec4f(0.0, 0.0, 0.0, what), true);
   }
   let wx = cubic(part.x);

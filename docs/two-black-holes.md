@@ -21,11 +21,11 @@ pass from one to the other as often as it likes. The shadows get eyebrows, and t
   further in (`trapRadius`). There the ray is stopped: it is dark, and we know by which hole. For a single hole this
   distance is the light orbit. Far out, only the whole mass matters, and the rest of the way is a hyperbola whose
   end follows from the Laplace–Runge–Lenz vector.
-- **Fewer rays than pixels** (`src/pair/wgsl/fill.wgsl`). Away from the shadows, rays side by side end side by side. So a first
+- **Fewer rays than pixels** (`src/render/wgsl/sparse/fill.wgsl`). Away from the shadows, rays side by side end side by side. So a first
   pass follows one ray for every fourth pixel across and down. Between them the direction on the sky follows from the cubic through
   the four nearest in each direction. A pixel gets a ray of its own where the sixteen round it do not agree on where they end, or
   bend too much for a cubic. In the view at the start that is 5 % of the pixels.
-- **Smooth edges** (`src/pair/wgsl/edges.wgsl`). One ray says "dark" or "sky" for a whole pixel, which gives edges steps and breaks up
+- **Smooth edges** (`src/render/wgsl/sparse/edges.wgsl`). One ray says "dark" or "sky" for a whole pixel, which gives edges steps and breaks up
   shadows finer than a pixel into dots. So a pixel that is unlike one of the four beside it gets eight more rays,
   and the mean of the nine colours. "Smooth edges" under Quality says when: once the view holds still (from the start), always or never.
 - **Nothing twice.** While the view holds still, its rays are kept and only the colours are drawn again.

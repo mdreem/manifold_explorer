@@ -72,6 +72,12 @@ export const TIME_TRAVEL: WorldClass = {
   blurb: "Walk forward and arrive in your own past.",
 };
 
+export const NOISY: WorldClass = {
+  parent: EXOTIC,
+  title: "Random",
+  blurb: "Dips and bumps of gravity everywhere, from as weak as they really are to absurd.",
+};
+
 export const DEVELOPER: WorldClass = {
   title: "Developer",
   blurb: "For testing the app itself.",
