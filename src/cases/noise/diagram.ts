@@ -4,6 +4,7 @@ import { legend, title } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 import type { Vec3 } from "../../shell/motion";
 import { SIZE, cameraFrame, noiseOf, rayTowards, viewAngle } from "./scene";
+import { Landscape, type Sight } from "./landscape";
 import type { NoiseSim } from "./sim";
 
 const RAY = "rgba(225,228,235,0.5)";
@@ -14,16 +15,96 @@ const DEEP = "#5f91ff";
 const HIGH = "#d0683c";
 const RAYS = 31;
 const BEAMS = 57;
+/** The landscape is drawn with at most so many pixels across while it changes, and so many per pixel of the map after. */
+const DRAFT = 440;
+const SHARP = 2;
+/** It has to stay the same for so many drawings, a tenth of a second, to be drawn sharp. */
+const STILL = 3;
 /** Points along each side of the picture of the noise. */
 const DOTS = 110;
 
+/** The way of a ray, from where it is known to begin. */
+interface Way {
+  readonly points: readonly Vec3[];
+  readonly colour: string;
+}
+
+/** The rays that reach you, or sunlight on its way to the wall from y = `from`. Straight ends are so long: `reach`. */
+function light(sim: NoiseSim, from: number, reach: number): Way[] {
+  const { k, at, axes } = sim;
+  const wall = k.behind === "wall";
+  const noise = noiseOf(k);
+  const all = levels(noise);
+  const step = stepLength(noise, 0.12);
+  const follow = (ray: Ray, colour: string): Way => {
+    const { end, out, path } = trace(all, ray, step, { maxSteps: 600, keepPath: true });
+    let on = reach;
+    if (wall && end.way[1] > 0) on = (k.distance - end.at[1]) / end.way[1];
+    // The planet ends a ray that hits it.
+    const to = [end.at[0], end.at[1] - k.distance, end.at[2]];
+    const b = to.reduce((sum, x, i) => sum + x * end.way[i], 0);
+    const d = b * b - to.reduce((sum, x) => sum + x * x, 0) + SIZE.planet ** 2;
+    const hits = k.behind === "planet" && out && d > 0 && b < 0;
+    if (hits) on = -b - Math.sqrt(d);
+    const last = end.at.map((x, i) => x + on * end.way[i]) as Vec3;
+    return { points: out ? [...path!, last] : path!, colour: hits ? HITS : colour };
+  };
+  if (wall)
+    return Array.from({ length: BEAMS }, (_, i) => {
+      const x = SIZE.wall * ((2 * i) / (BEAMS - 1) - 1);
+      return follow({ at: [x, from, Math.max(-BALL, Math.min(at[2], BALL))], way: [0, 1, 0] }, SUN);
+    });
+  const frame = cameraFrame(sim);
+  const wide = viewAngle(k) * 1.4;
+  const [right, , back] = axes;
+  return Array.from({ length: RAYS }, (_, i) => {
+    const a = wide * (i / (RAYS - 1) - 0.5);
+    const d = right.map((x, c) => Math.sin(a) * x - Math.cos(a) * back[c]) as Vec3;
+    return follow({ at, way: unit(rayTowards(axes, frame, d)) }, RAY);
+  });
+}
+
+/** The same way with a point at least every half unit, near the ball. */
+function* dense(points: readonly Vec3[]): Generator<Vec3> {
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [a, b] = [points[i], points[i + 1]];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    if (length < 0.5) {
+      yield a;
+      continue;
+    }
+    // Only the part that can be over the ground.
+    const middle = -a.reduce((sum, x, c) => sum + (x * (b[c] - a[c])) / length, 0);
+    const most = 1.3 * BALL;
+    for (let s = Math.max(0, middle - most); s < Math.min(length, middle + most); s += 0.5)
+      yield a.map((x, c) => x + (s / length) * (b[c] - x)) as Vec3;
+  }
+  yield points[points.length - 1];
+}
+
+/** Φ as what it does to clocks there: 0.012 as "+1.2 %". */
+export function clocks(value: number): string {
+  const percent = 100 * Math.expm1(value);
+  if (percent === 0) return "0 %";
+  const size = Math.abs(percent);
+  const digits = Math.max(0, 1 - Math.floor(Math.log10(size)));
+  return `${percent < 0 ? "−" : "+"}${size.toFixed(digits)} %`;
+}
+
 /**
- * A map from above, at your height: the noise, and the light that reaches you, or, with the wall, sunlight on its
+ * The map: the noise at your height as a landscape, or from above, and the light that reaches you, or, with the wall, sunlight on its
  * way there. Rays also bend up and down, out of the map. It shows them from above.
  */
 export class NoiseMap {
   private picture?: HTMLCanvasElement;
   private shown = "";
+  private ground?: HTMLCanvasElement;
+  private painted = "";
+  /** For how many drawings it has been the same. */
+  private same = 0;
+  private readonly landscape = new Landscape();
+  /** Where you look, on the level. Kept while you look straight up or down. */
+  private ahead: [number, number] = [0, 1];
 
   /** Paints the potential at a height z. Its colours are relative to the strength. */
   private paint(sim: NoiseSim, z: number): HTMLCanvasElement {
@@ -48,8 +129,83 @@ export class NoiseMap {
     return picture;
   }
 
-  draw({ ctx, width, height }: DiagramContext, sim: NoiseSim): void {
+  draw(d: DiagramContext, sim: NoiseSim): void {
+    if (sim.k.mapAs === "landscape") this.drawLandscape(d, sim);
+    else this.drawFlat(d, sim);
+  }
+
+  /** The ground, painted again only when it looks different: roughly at first, and sharp once it stays. */
+  private paintGround(sight: Sight): HTMLCanvasElement {
+    const ground = (this.ground ??= document.createElement("canvas"));
+    const { noise, z, ahead, width, bottom } = sight;
+    const parts = [...Object.values(noise), z.toFixed(2), ...ahead.map((x) => x.toFixed(3))];
+    const key = [...parts, width, bottom].join();
+    this.same = key === this.painted ? this.same + 1 : 0;
+    this.painted = key;
+    if (this.same !== 0 && this.same !== STILL) return ground;
+    const sharp = this.same ? SHARP : Math.min(1, DRAFT / width);
+    const { width: w, height: h, data } = this.landscape.paint(sight, sharp);
+    ground.width = w;
+    ground.height = h;
+    ground.getContext("2d")!.putImageData(new ImageData(data, w, h), 0, 0);
+    return ground;
+  }
+
+  private drawLandscape({ ctx, width, height }: DiagramContext, sim: NoiseSim): void {
     const { k, at, axes } = sim;
+    const noise = noiseOf(k);
+    const [x, y] = [-axes[2][0], -axes[2][1]];
+    const level = Math.hypot(x, y);
+    if (level > 0.05) this.ahead = [x / level, y / level];
+    const sight: Sight = {
+      ...{ noise, z: at[2], ahead: this.ahead },
+      ...{ width, top: 22, bottom: height - 50 },
+    };
+    title(ctx, "Depth of gravity at your height, seen from behind you");
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, sight.top, width, sight.bottom - sight.top);
+    ctx.clip();
+    ctx.drawImage(this.paintGround(sight), 0, 0, width, sight.bottom);
+    const on = this.landscape.ground(sight);
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.8;
+    for (const { points, colour } of light(sim, -SIZE.wall, 4 * BALL)) {
+      ctx.strokeStyle = colour;
+      ctx.beginPath();
+      let pen = false;
+      for (const p of dense(points)) {
+        const spot = on(p);
+        if (spot && pen) ctx.lineTo(spot.x, spot.y);
+        else if (spot) ctx.moveTo(spot.x, spot.y);
+        pen = spot !== undefined;
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // Further out than the ground you are at its edge.
+    const out = Math.max(Math.hypot(at[0], at[1]) / (BALL + 1), 1);
+    const you = on([at[0] / out, at[1] / out, 0])!;
+    ctx.fillStyle = YOU;
+    ctx.beginPath();
+    ctx.arc(you.x, you.y, 4, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.restore();
+
+    const [low, high] = this.landscape.extremes(noise, at[2]);
+    legend(ctx, 10, height - 32, [
+      [YOU, out > 1 ? "you, further out" : "you"],
+      ...(k.behind === "planet" ? ([[HITS, "light of the Earth"]] as [string, string][]) : []),
+      ...(k.behind === "wall" ? ([[SUN, "sunlight"]] as [string, string][]) : []),
+    ]);
+    legend(ctx, width / 2 - 14, height - 32, [
+      [DEEP, `dip: clocks up to ${clocks(low)}`],
+      [HIGH, `bump: up to ${clocks(high)}`],
+    ]);
+  }
+
+  private drawFlat({ ctx, width, height }: DiagramContext, sim: NoiseSim): void {
+    const { k, at } = sim;
     const wall = k.behind === "wall";
     const top = 24;
     const bottom = height - 50;
@@ -84,39 +240,11 @@ export class NoiseMap {
     ctx.setLineDash([]);
 
     ctx.lineWidth = 1;
-    const noise = noiseOf(k);
-    const all = levels(noise);
-    const step = stepLength(noise, 0.12);
-    const follow = (ray: Ray, colour: string): void => {
-      const { end, out, path } = trace(all, ray, step, { maxSteps: 600, keepPath: true });
-      let on = 4 * (half + far - near);
-      if (wall && end.way[1] > 0) on = (k.distance - end.at[1]) / end.way[1];
-      // The planet ends a ray that hits it.
-      const from = [end.at[0], end.at[1] - k.distance, end.at[2]];
-      const b = from.reduce((sum, x, i) => sum + x * end.way[i], 0);
-      const d = b * b - from.reduce((sum, x) => sum + x * x, 0) + SIZE.planet ** 2;
-      const hits = k.behind === "planet" && out && d > 0 && b < 0;
-      if (hits) on = -b - Math.sqrt(d);
-      ctx.strokeStyle = hits ? HITS : colour;
+    for (const { points, colour } of light(sim, near - 2, 4 * (half + far - near))) {
+      ctx.strokeStyle = colour;
       ctx.beginPath();
-      for (const p of path!) ctx.lineTo(...place(p));
-      if (out) ctx.lineTo(...place(end.at.map((x, i) => x + on * end.way[i])));
+      for (const p of points) ctx.lineTo(...place(p));
       ctx.stroke();
-    };
-    if (wall) {
-      for (let i = 0; i < BEAMS; i++) {
-        const x = SIZE.wall * ((2 * i) / (BEAMS - 1) - 1);
-        follow({ at: [x, near - 2, Math.max(-BALL, Math.min(at[2], BALL))], way: [0, 1, 0] }, SUN);
-      }
-    } else {
-      const frame = cameraFrame(sim);
-      const wide = viewAngle(k) * 1.4;
-      const [right, , back] = axes;
-      for (let i = 0; i < RAYS; i++) {
-        const a = wide * (i / (RAYS - 1) - 0.5);
-        const d = right.map((x, c) => Math.sin(a) * x - Math.cos(a) * back[c]) as Vec3;
-        follow({ at, way: unit(rayTowards(axes, frame, d)) }, RAY);
-      }
     }
 
     if (k.behind === "planet") {

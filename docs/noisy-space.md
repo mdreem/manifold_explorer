@@ -26,9 +26,21 @@ turn it up until it is plain to see, and on until nothing can be recognised.
   _caustics_. This is done once after each change.
 - **Galaxies** have a size, so they are stretched into arcs. Light that is bent keeps the brightness of a surface. Only its size changes.
 
+### What the metric looks like
+
+A metric has ten numbers at each point. Here all of them follow from one, Φ, so a picture of Φ shows the whole metric. The map draws it
+at your height as a landscape (`src/cases/noise/landscape.ts`), or from above.
+
+- **Valleys (blue)** are where gravity is deep: clocks run slower by e^Φ, and there is more room than it looks from outside, since lengths are e^(−Φ) times as long. On **hills (orange)** it is the other way round.
+- **Heights** are in proportion within one picture. From weak to strong noise they grow far less than Φ does, or nothing would be seen of weak noise. The numbers below the map say how much slower and faster clocks run in the deepest dip and on the highest bump.
+- **It is not a rubber sheet.** Light does not roll down the slopes. It turns towards deeper ground because it is slower there, as in glass, and its bending is twice what the slope would do to something slow.
+- **At each point space is stretched the same in all directions** (_conformally flat_). So small shapes keep their angles, and one number is enough.
+
+The landscape is filled by hand, triangle by triangle, on the processor. A canvas took 27 ms for its 3600 small shapes with a software driver, this takes a few. It is rough while it changes and sharp once it stays.
+
 ### Things to look for
 
-- **Dips magnify, bumps shrink.** Compare the map (blue and orange) with the picture.
+- **Dips magnify, bumps shrink.** Compare the map with the picture.
 - **More images** come and go in pairs, and one of the two is mirrored.
 - **Branches.** On the map with the wall, sunlight does not spread evenly. It gathers into bright strands.
 - **How weak the real thing is.** In the view "As weak as it really is", go from "Real" to "Flat".
@@ -109,6 +121,7 @@ is smooth would pay off if lumps differed much in size.
 - **Dynamic resolution scaling**: how games keep their pace, and why a **feedback loop** needs **hysteresis** to not flicker.
 - **Temporal upsampling**: the next step, where a picture takes what it lacks from the ones before it.
 - **Branched flow** and **catastrophe optics**: why folds and cusps are the only shapes that caustics on a wall keep when things move a little.
+- **Conformally flat metrics**, and **Flamm's paraboloid** for a picture of curved space that keeps its lengths.
 - **Convergence and shear**: how astronomers turn stretched galaxies into a map of dark matter.
 - **Power spectrum**: how much noise there is at each size. "Fine structure" is a spectrum with two entries.
 - **Symplectic integrators** and **Strang splitting**: the leapfrog used here, and why it stays good over long ways.
