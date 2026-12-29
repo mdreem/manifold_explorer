@@ -9,7 +9,7 @@ import type { PairSim } from "./sim";
 
 /** Draws what the camera sees, one ray per pixel. */
 export class PairView implements View<PairSim> {
-  private readonly pass = new RayPass("pair", viewShader, PARAMS_LENGTH);
+  private readonly pass = new RayPass("pair", viewShader, PARAMS_LENGTH, undefined, true);
 
   init(context: CaseContext): Promise<void> {
     return this.pass.init(context);

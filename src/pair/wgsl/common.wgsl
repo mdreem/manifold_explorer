@@ -13,6 +13,7 @@ struct Params {
   reach: vec4f,  // the trap radius of each hole, the distance that counts as far out, both masses together
   look: vec4f,   // colour shifts on (1/0), whole change in brightness (1/0), exposure,
                  // 1 for a grid as the sky, plus 2 to paint the shadows
+  more: vec4f,   // more rays at the edges of shadows (1/0)
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
