@@ -63,12 +63,14 @@ turn it up until it is plain to see, and on until nothing can be recognised.
   without fine structure a picture takes 0.8 to 2 times as long, with it 2 to 5 times. The slowest corner of the sliders, with noise as strong, small and fine as they go, takes 33 times as long from inside.
 - Speed on an Apple graphics chip at 3084 × 1658, with the strongest noise and all of its fine structure:
 
-  | View                                              | Pictures a second | 95 % within | Longest |
-  | ------------------------------------------------- | ----------------- | ----------- | ------- |
-  | Holding still (rays are kept, only colours drawn) | 120               | 9.3 ms      | 9.4 ms  |
-  | Flying with a short stop, everything in full      | 43                | 51 ms       | 94 ms   |
+  | View                                                        | Pictures a second | 95 % within | Longest |
+  | ----------------------------------------------------------- | ----------------- | ----------- | ------- |
+  | Holding still (rays are kept, only colours drawn)           | 120               | 9.3 ms      | 9.4 ms  |
+  | Flying with a short stop, everything in full                | 43                | 51 ms       | 94 ms   |
+  | As if moving, "Sharper" (one ray of four in the wild parts) | 84                | 19 ms       | 34 ms   |
 
-  Flying in full stutters, so there are fewer rays while you move, see below. That was not measured on such a chip yet. With the software driver at 1440 × 774,
+  Flying in full stutters, so there are fewer rays while you move, see below. In the last row the graphics card reports 16.5 ms per picture, more than the 12 ms from one picture to the next, so
+  its times seem to overlap from picture to picture. Trust the pictures a second more. With the software driver at 1440 × 774,
   the strongest and finest noise takes, in ms per picture:
 
   | Rays where each pixel needs its own | From outside | From inside |
