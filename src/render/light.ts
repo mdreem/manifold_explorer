@@ -1,5 +1,9 @@
 import hash from "./wgsl/hash.wgsl?raw";
 import light from "./wgsl/light.wgsl?raw";
+import quarters from "./wgsl/quarters.wgsl?raw";
+import edges from "./wgsl/sparse/edges.wgsl?raw";
+import fill from "./wgsl/sparse/fill.wgsl?raw";
+import passes from "./wgsl/sparse/passes.wgsl?raw";
 import stars from "./wgsl/stars.wgsl?raw";
 
 /**
@@ -9,5 +13,13 @@ import stars from "./wgsl/stars.wgsl?raw";
 export const lightSnippets = {
   "render/hash": hash,
   "render/light": light,
+  "render/quarters": quarters,
   "render/stars": stars,
+} as const;
+
+/** What a world needs besides to be drawn by a `SparseRayPass`; see src/render/wgsl/sparse/passes.wgsl. */
+export const sparseSnippets = {
+  "sparse/edges": edges,
+  "sparse/fill": fill,
+  "sparse/passes": passes,
 } as const;

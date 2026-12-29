@@ -52,7 +52,12 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   seen from above, so it runs in circles. → _Gödel's universe_
 - **Synchronization, holonomy.** Clocks set one by the other round a loop need not agree with themselves at the end. The gap grows with the area
   inside, and once it is larger than the walk takes, the loop leads into the past. → _Gödel's universe_
-- **Caustic.** Where neighbouring rays cross. Images merge there in pairs, one of them mirrored, and vanish. → _Gödel's universe_
+- **Caustic.** Where neighbouring rays cross. Images merge there in pairs, one of them mirrored, and vanish. On a wall caustics
+  are the brightest lines. → _Gödel's universe_, _Noisy space_
+- **Branched flow.** Rays through weak, smooth disorder do not spread evenly. They gather into branches, long before
+  they have forgotten where they came from. → _Noisy space_, map with the wall
+- **Weak lensing.** Lumps of matter stretch the galaxies behind them a little. From many galaxies follows a map of the matter,
+  also of the dark kind. → _Noisy space_, "As weak as it really is"
 - **Carter's constant.** The third such number near a spinning hole. No visible symmetry explains it.
 - **Mino time.** A clock for which distance and height angle of a path no longer influence each other.
 - **Projection onto a constraint.** After a step of a numerical solution, moving it back to where conserved numbers have their

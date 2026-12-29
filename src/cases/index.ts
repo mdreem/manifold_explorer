@@ -4,6 +4,7 @@ import {
   DEVELOPER,
   FAST,
   HYPERBOLIC,
+  NOISY,
   ONE_BODY,
   SHORTCUTS,
   SPHERICAL,
@@ -179,6 +180,20 @@ export const cases: readonly CaseEntry[] = [
       { id: "quiet", text: "Wait until the wave has passed, and see how far off the stars stay." },
     ],
     create: async () => (await import("./waves/waves-case")).gravitationalWave(),
+  },
+  {
+    id: "noise",
+    title: "Noisy space",
+    group: NOISY,
+    blurb:
+      "Space with random dips and bumps of gravity. One slider from flat, past what is real, to chaos.",
+    mode: "fly",
+    challenges: [
+      { id: "inside", text: "Fly into the noise." },
+      { id: "wall", text: "Put up the wall in the sun, and fly round to see the light on it." },
+      { id: "real", text: "Set the strength to Real and zoom in 50 times to notice it." },
+    ],
+    create: async () => (await import("./noise/noise-case")).noisySpace(),
   },
   {
     id: "godel",

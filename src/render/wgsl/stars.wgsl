@@ -144,7 +144,11 @@ fn stars(d: vec3f, dx: vec3f, dy: vec3f, pixel: f32, g: f32, n: f32, density: f3
 // `stars`. Across an edge, where only one of two neighbours is `on_sky`, that means nothing. There the
 // other way serves, or what a pixel would cover without lensing. Call it where every pixel passes.
 fn sky_footprint(d: vec3f, on_sky: bool, pixel: f32) -> mat2x3f {
-  let here = select(0.0, 1.0, on_sky);
+  return footprint(d, select(0.0, 1.0, on_sky), pixel);
+}
+
+// The same for a direction on any of several things: `here` is a number for which one it is.
+fn footprint(d: vec3f, here: f32, pixel: f32) -> mat2x3f {
   var dx = dpdxFine(d);
   var dy = dpdyFine(d);
   let edge_x = dpdxFine(here) != 0.0;

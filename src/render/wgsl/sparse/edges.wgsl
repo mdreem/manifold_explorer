@@ -27,14 +27,14 @@ fn spot(i: i32, j: i32) -> vec2f {
   return vec2f(f32(3 * i - j), f32(i + 3 * j)) / 9.0;
 }
 
-// How the direction on the sky changes along one row of three points, near the one at `n`, if two are on the sky.
+// How the direction changes along one row of three points, near the one at `n`, if two ended on the same thing as it did.
 fn along(row: array<vec4f, 3>, n: i32) -> vec4f {
   for (var i = 0; i < 2; i++) {
     // The pair with the point in it first; for the middle one either.
     let from_ = select(i, 1 - i, n == 2);
     let a = row[from_];
     let b = row[from_ + 1];
-    if (i32(a.w) == SKY && i32(b.w) == SKY && (n == from_ || n == from_ + 1)) {
+    if (a.w == row[n].w && b.w == row[n].w && (n == from_ || n == from_ + 1)) {
       return vec4f(b.xyz - a.xyz, 1.0);
     }
   }
@@ -51,8 +51,7 @@ fn several(ndc: vec2f, middle: vec4f) -> vec3f {
       found[n] = middle;
       continue;
     }
-    let seen = follow(P.cam.xyz, aim(ndc + pixel * spot(n % 3 - 1, n / 3 - 1)));
-    found[n] = vec4f(seen.sky, f32(seen.what));
+    found[n] = trace_ray(ndc + pixel * spot(n % 3 - 1, n / 3 - 1));
   }
   var sum = vec3f(0.0);
   for (var n = 0; n < 9; n++) {
@@ -61,10 +60,10 @@ fn several(ndc: vec2f, middle: vec4f) -> vec3f {
     let ray = found[n];
     let frequency = frequency_of(aim(ndc + pixel * spot(i - 1, j - 1)));
     var prints = mat2x3f();
-    if (i32(ray.w) == SKY) {
+    if (has_direction(i32(ray.w))) {
       var a = along(array(found[3 * j], found[3 * j + 1], found[3 * j + 2]), i);
       var b = along(array(found[i], found[i + 3], found[i + 6]), j);
-      // Alone on the sky: what the point would cover without lensing.
+      // Alone there: what the point would cover without lensing.
       let least = P.proj.z / frequency * 0.3514;
       if (a.w == 0.0 && b.w == 0.0) {
         let side = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(ray.z) < 0.7);
