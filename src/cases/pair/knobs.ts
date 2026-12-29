@@ -156,6 +156,14 @@ export const PAIR_KNOBS = [
     default: 0.1,
   },
   {
+    kind: "boolean",
+    key: "smooth",
+    hint: "Follows nine rays instead of one through each pixel at the edge of a shadow. Off is faster, with ragged edges.",
+    folder: "Quality",
+    label: "Smooth edges",
+    default: true,
+  },
+  {
     kind: "number",
     key: "fov",
     hint: "Without zoom.",

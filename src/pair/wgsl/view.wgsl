@@ -62,30 +62,59 @@ fn sky(d: vec3f, prints: mat2x3f, pixel: f32, g: f32) -> vec3f {
   return points + shifted(glow, g, whole);
 }
 
-fn shade(c: vec3f) -> vec4f {
-  let mapped = vec3f(1.0) - exp(-c * P.look.z);
-  return vec4f(pow(mapped, vec3f(1.0 / 2.2)), 1.0);
+// The ray traced back from the camera, k = −e0 + vⁱ eᵢ, for someone at rest there.
+fn aim(ndc: vec2f) -> vec3f {
+  let way = vec3f(ndc.x / P.proj.x, ndc.y / P.proj.y, -1.0);
+  let v = way / sqrt(dot(way, way));
+  return (-P.e0 + v.x * P.e1 + v.y * P.e2 + v.z * P.e3).xyz;
 }
 
+// For someone at rest the light has frequency |k|, and it had |k| / U when it set out far away.
+fn frequency_of(k: vec3f) -> f32 {
+  return max(length(k), 1e-6);
+}
+
+// What a ray shows, on the screen's scale of brightness but before its gamma, so that a mean can be taken.
+// `prints`: how the direction on the sky changes from pixel to pixel.
+fn colour(ray: vec4f, prints: mat2x3f, frequency: f32) -> vec3f {
+  let what = i32(ray.w);
+  if (what == SKY) {
+    let g = select(1.0, P.cam.w / frequency, P.look.x > 0.5);
+    // A boost narrows what a pixel covers.
+    let light = sky(ray.xyz, prints, P.proj.z / frequency, g);
+    return vec3f(1.0) - exp(-light * P.look.z);
+  }
+  if (P.look.w > 1.5 && what != LOST) {
+    return pow(select(vec3f(0.95, 0.5, 0.15), vec3f(0.3, 0.5, 0.95), what == FIRST), vec3f(2.2));
+  }
+  return vec3f(0.0);
+}
+
+// First pass: where the ray through the middle of each pixel ends.
+@fragment
+fn trace_fs(in: VsOut) -> @location(0) vec4f {
+  let seen = follow(P.cam.xyz, aim(in.ndc));
+  return vec4f(seen.sky, f32(seen.what));
+}
+
+// What the first pass found.
+@group(0) @binding(2) var rays: texture_2d<f32>;
+
+#include "pair/edges"
+
+// Second pass: colours, with more rays where one is not enough.
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
-  let way = vec3f(in.ndc.x / P.proj.x, in.ndc.y / P.proj.y, -1.0);
-  let v = way / sqrt(dot(way, way));
-  // The ray traced back from the camera, k = −e0 + vⁱ eᵢ, for someone at rest there.
-  let k = -P.e0 + v.x * P.e1 + v.y * P.e2 + v.z * P.e3;
-  let seen = follow(P.cam.xyz, k.xyz);
-  // For them the light has frequency |k|, and it had |k| / U when it set out far away.
-  let frequency = max(length(k.xyz), 1e-6);
-  // A boost narrows what a pixel covers.
-  let pixel = P.proj.z / frequency;
+  let at = vec2i(in.clip.xy);
+  let ray = textureLoad(rays, at, 0);
+  let frequency = frequency_of(aim(in.ndc));
   // Taken here, where every pixel passes.
-  let prints = sky_footprint(seen.sky, seen.what == SKY, pixel);
-  if (seen.what == SKY) {
-    let g = select(1.0, P.cam.w / frequency, P.look.x > 0.5);
-    return shade(sky(seen.sky, prints, pixel, g));
+  let prints = sky_footprint(ray.xyz, i32(ray.w) == SKY, P.proj.z / frequency);
+  var c: vec3f;
+  if (P.more.x > 0.5 && is_edge(at, ray)) {
+    c = several(in.ndc, ray);
+  } else {
+    c = colour(ray, prints, frequency);
   }
-  if (P.look.w > 1.5 && seen.what != LOST) {
-    return vec4f(select(vec3f(0.95, 0.5, 0.15), vec3f(0.3, 0.5, 0.95), seen.what == FIRST), 1.0);
-  }
-  return vec4f(0.0, 0.0, 0.0, 1.0);
+  return vec4f(pow(c, vec3f(1.0 / 2.2)), 1.0);
 }
