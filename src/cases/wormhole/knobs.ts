@@ -1,7 +1,25 @@
-import type { KnobDef } from "../../shell/case";
+import type { KnobDef, KnobValues } from "../../shell/case";
+import { effectKnob } from "../effects";
+import { boostKnobs } from "../observer-boost";
 import type { KnobsOf } from "../../shell/knobs";
 import { flySpeedKnob } from "../../shell/motion";
-import { DOPPLER_KNOB, boostKnobs } from "../observer-boost";
+
+const real = (v: KnobValues) => v.flight === "real";
+
+const SPEED = flySpeedKnob(
+  "Speed",
+  { min: 0.1, max: 10, step: 0.1, default: 1 },
+  "Far from the throat you go faster, up to a limit.",
+);
+const THRUST = {
+  label: "Thrust",
+  hint: "How hard the engine pushes while you hold W, A, S or D. It is not a top speed: you keep getting faster for as long as you hold a key, ever closer to light speed but never there. Let go and you coast. To stop, push the other way. Holding Shift makes it 4 times more.",
+};
+
+const [BOOST, BOOST_DIRECTION] = boostKnobs(
+  { "Where you look": "view", "Along −ℓ (home → other side)": "throat" },
+  "Flying with the keys only changes where you are and adds nothing to it.",
+);
 
 export const WORMHOLE_KNOBS = [
   {
@@ -16,6 +34,32 @@ export const WORMHOLE_KNOBS = [
       ellis: { rho: 1 },
       dneg: { rho: 1, length: 0.5, mass: 0.3 },
     },
+  },
+  {
+    kind: "select",
+    key: "flight",
+    basic: true,
+    hint: "Look around: the keys move you at a set speed, which changes nothing in the picture. Fly for real: the keys fire an engine, you coast when you let go, and your speed bends, colours and brightens what you see.",
+    label: "Flight",
+    options: { "Look around": "calm", "Fly for real": "real" },
+    default: "calm",
+  },
+  { ...SPEED, naming: (v) => (real(v) ? THRUST : { label: SPEED.label, hint: SPEED.hint ?? "" }) },
+  {
+    kind: "number",
+    key: "timeScale",
+    basic: true,
+    hint: "How much time passes on your ship's clock per second. At 1, light goes one unit per second, and the throat is usually one unit wide from its centre to its wall. Turn it down for slow motion: near light speed you would be past the planet in a blink.",
+    label: "Speed of time",
+    min: 0.02,
+    max: 3,
+    step: 0.01,
+    default: 1,
+    marks: [
+      { label: "Slow motion", value: 0.1 },
+      { label: "Normal", value: 1 },
+    ],
+    visible: real,
   },
   {
     kind: "number",
@@ -90,16 +134,15 @@ export const WORMHOLE_KNOBS = [
     default: 1.5,
     visible: (v) => v.object === "planet",
   },
-  flySpeedKnob(
-    "Speed",
-    { min: 0.1, max: 10, step: 0.1, default: 1 },
-    "Far from the throat you go faster, up to a limit.",
+  // In real flight the ship's own speed takes the place of the boost.
+  { ...BOOST, visible: (v) => !real(v) },
+  { ...BOOST_DIRECTION, visible: (v) => !real(v) && v.beta !== 0 },
+  effectKnob(
+    "doppler",
+    "Doppler + beaming",
+    "Colour and brightness change from your speed (Doppler shift and beaming). Off shows aberration alone, so you can also see what is behind you, which is too red and faint otherwise.",
+    (v) => real(v) || v.beta !== 0,
   ),
-  ...boostKnobs(
-    { "Where you look": "view", "Along −ℓ (home → other side)": "throat" },
-    "Flying with the keys only changes where you are and adds nothing to it.",
-  ),
-  DOPPLER_KNOB,
   {
     kind: "number",
     key: "table",

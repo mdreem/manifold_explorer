@@ -52,5 +52,15 @@ export const WALK_LINES: readonly ControlLine[] = [
   { actions: ["boost"], label: "run" },
 ];
 
+/** A ship that coasts, where the keys fire its engine. */
+export const THRUSTERS: ControlSet = {
+  mode: "ship",
+  lines: [
+    { actions: MOVE, label: "fire thrusters" },
+    { actions: ["up", "down"], label: "thrust up / down" },
+    ...FLY_LINES.slice(2, 4),
+    { actions: ["boost"], label: "more thrust" },
+  ],
+};
 export const FLY: ControlSet = { mode: "fly", lines: FLY_LINES };
 export const WALK: ControlSet = { mode: "walk", lines: WALK_LINES };

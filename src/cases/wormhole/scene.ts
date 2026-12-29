@@ -1,6 +1,7 @@
 import { boostFrame } from "../../math/boost";
 import type { Vec3 } from "../../shell/motion";
 import { dot3, norm3 } from "../../shell/motion";
+import { cameraOf } from "../../wormhole/flight";
 import type { Shape, Ship } from "../../wormhole/geometry";
 import { packParams } from "../../wormhole/params";
 import type { WormholeKnobs } from "./knobs";
@@ -38,6 +39,9 @@ export function planetOf(k: WormholeKnobs): Planet | undefined {
   return { l: -(shapeOf(k).a + k.objectDistance), m: PLANET_DIRECTION, size: k.objectSize };
 }
 
+/** What the picture depends on besides the wormhole itself. */
+export type Aboard = Pick<WormholeSim, "k" | "ship" | "velocity">;
+
 /** The way the view boost goes, in the camera's axes (right, up, back). */
 export function boostDirection({ boostDir }: WormholeKnobs, { axes, n }: Ship): Vec3 {
   if (boostDir !== "throat") return [0, 0, -1]; // forward = −back
@@ -47,19 +51,18 @@ export function boostDirection({ boostDir }: WormholeKnobs, { axes, n }: Ship): 
 }
 
 /**
- * The camera's tetrad as (x, y, z; t) in the picture: at rest, (0, 0, 0, 1) and the ship's axes;
- * boosted by the view boost. The ship itself does not move with the boost.
+ * The camera's tetrad as (x, y, z; t) in the picture: at rest, (0, 0, 0, 1) and the ship's axes.
+ * In real flight it moves with the ship, else with the view boost, which leaves the ship where it is.
  */
-export function cameraFrame(k: WormholeKnobs, ship: Ship): Float64Array[] {
-  const rest = [[0, 0, 0, 1], ...ship.axes.map((a) => [...a, 0])];
-  if (!k.beta) return rest.map((v) => Float64Array.from(v));
-  return boostFrame(rest, boostDirection(k, ship), k.beta);
+export function cameraFrame({ k, ship, velocity }: Aboard): Float64Array[] {
+  const own = cameraOf({ ship, velocity });
+  return k.flight === "real" ? own : boostFrame(own, boostDirection(k, ship), k.beta);
 }
 
 /** The direction in the frame at rest of what the camera sees in direction v (picture), as in view.wgsl. */
-export function seenAtRest(k: WormholeKnobs, ship: Ship, v: Vec3): Vec3 {
-  const [e0, ...axes] = cameraFrame(k, ship);
-  const parts = ship.axes.map((a) => dot3(a, v));
+export function seenAtRest(aboard: Aboard, v: Vec3): Vec3 {
+  const [e0, ...axes] = cameraFrame(aboard);
+  const parts = aboard.ship.axes.map((a) => dot3(a, v));
   return norm3(
     [0, 1, 2].map((c) => axes.reduce((sum, e, i) => sum + parts[i] * e[c], -e0[c])) as Vec3,
   );
@@ -71,16 +74,17 @@ export const raysOf = (k: WormholeKnobs): number => Math.round(k.table);
 /** Writes the shaders' uniforms for a picture this large. */
 export function writeUniforms(
   d: Float32Array,
-  { k, ship, time }: WormholeSim,
+  sim: WormholeSim,
   width: number,
   height: number,
 ): void {
+  const { k, ship, time } = sim;
   const fy = 1 / Math.tan((k.fov * Math.PI) / 360);
   packParams(d, {
     shape: shapeOf(k),
     l: ship.l,
     n: ship.n,
-    frame: cameraFrame(k, ship),
+    frame: cameraFrame(sim),
     fx: (fy * height) / width,
     fy,
     pixel: 2 / (fy * height),

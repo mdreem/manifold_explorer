@@ -98,6 +98,10 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
   its fifth power.
 - **Penrose–Terrell rotation.** A fast thing looks turned, not flattened.
 - **Rapidity.** The measure of speed that simply adds up. At the speed of light it is infinite.
+- **Proper acceleration.** The push that you feel in your seat. Kept constant, it adds the same rapidity in each second of
+  your own clock, so you get ever closer to light speed and never reach it. → _Wormhole_, "Fly for real"
+- **Thomas precession.** A ship pushed sideways while it moves fast turns against the stars, though nothing on board turns it:
+  two boosts along different lines make a boost and a rotation.
 - **Reflectance spectrum.** How much of each wavelength a surface sends back. Three colour numbers are only its shadow,
   so different surfaces can look alike at rest (_metamerism_) and different at speed.
 - **Kirchhoff's law.** What absorbs a wavelength well also glows well in it.

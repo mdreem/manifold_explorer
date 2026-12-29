@@ -112,7 +112,8 @@ it runs for you: contracted along your way.
 ## The view boost in every world
 
 "Observer boost" shows what somebody would see who flies through your position at β times the speed of
-light. Near the merging holes there is no such setting. In all other worlds but the black hole space may be curved but time is not, so this is plain special
+light. Near the merging holes, and in the wormhole when you
+fly for real, there is no such setting. In all other worlds but the black hole space may be curved but time is not, so this is plain special
 relativity at the camera (`src/math/boost.ts`). The rasterizer moves each corner to where it is seen; the
 ray tracers start from the moving frame.
 

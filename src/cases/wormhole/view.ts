@@ -124,12 +124,13 @@ export class WormholeView implements View<WormholeSim> {
     pass.end();
   }
 
-  diagram({ k, ship, trail }: WormholeSim, d: DiagramContext): void {
+  diagram(sim: WormholeSim, d: DiagramContext): void {
+    const { k, ship, trail } = sim;
     drawWormholeDiagram(d, {
       shape: shapeOf(k),
       ship,
       fov: (k.fov * Math.PI) / 180,
-      atRest: (v) => seenAtRest(k, ship, v),
+      atRest: (v) => seenAtRest(sim, v),
       trail,
       object: planetOf(k),
     });

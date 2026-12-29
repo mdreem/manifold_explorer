@@ -366,4 +366,17 @@ export const views: readonly StartView[] = [
     params: { tilt: "90", at: "p1_0_-0.5_0_0_0_1_0_-1_0_62" },
     thumb: "view-wave-after",
   },
+  {
+    caseId: "wormhole",
+    title: "Past the planet at 0.99 c",
+    blurb:
+      "You coast in slow motion. The planet stays a dot for long, then grows at once, and still seems ahead when it is already behind you.",
+    params: {
+      flight: "real",
+      timeScale: "0.2",
+      objectDistance: "30",
+      at: "p1_-12_0.9547_0.2815_0.09628_-0.2821_0.9594_-0.008128_-0.09466_-0.0194_0.9953_0.9547_0.2815_0.09628_0_0_-7.018",
+    },
+    thumb: "view-planet-fly-by",
+  },
 ];
