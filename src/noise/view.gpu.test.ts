@@ -58,7 +58,7 @@ async function picture(p: Partial<ViewParams>) {
   const encoder = device.createCommandEncoder();
   if (p.behind === "wall") wall.update(encoder, "once", write);
   const view = { resolveView: target.createView(), width: WIDTH, height: HEIGHT };
-  pass.render(encoder, view as unknown as RenderTarget, "never", write);
+  pass.render(encoder, view as unknown as RenderTarget, { edges: "never" }, write);
   encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow }, [WIDTH, HEIGHT]);
   device.queue.submit([encoder.finish()]);
   expect((await device.popErrorScope())?.message).toBeUndefined();

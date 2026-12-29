@@ -37,4 +37,21 @@ describe("FrameStats", () => {
     expect(s.summary()!.frames).toBe(1);
     expect(s.summary()!.meanMs).toBeCloseTo(3000, 6);
   });
+
+  it("gives the GPU time of the same seconds, and how coarsely the pictures were drawn", () => {
+    const s = new FrameStats(1);
+    s.add(0.5, 0.1, 0.25);
+    s.addGpu(80);
+    expect(s.summary()!.shareLeast).toBe(0.25);
+    for (let i = 0; i < 8; i++) {
+      s.add(0.125, 0.001, i % 2 ? 1 : 0.5);
+      if (i % 2) s.addGpu(i);
+    }
+    expect(s.summary()!.gpu).toEqual({ meanMs: 4, p95Ms: 7, worstMs: 7 });
+    expect(s.summary()!.shareMean).toBeCloseTo(0.75, 9);
+    expect(s.summary()!.shareLeast).toBe(0.5);
+    s.clear();
+    s.add(0.1, 0.001);
+    expect(s.summary()!.gpu).toBeUndefined();
+  });
 });

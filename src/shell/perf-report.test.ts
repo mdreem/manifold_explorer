@@ -13,8 +13,11 @@ const base: PerfSnapshot = {
     worstMs: 12.5,
     cpuMeanMs: 2.134,
     cpuP95Ms: 2.96,
+    gpu: { meanMs: 3.194, p95Ms: 5, worstMs: 21.5 },
+    shareMean: 1,
+    shareLeast: 1,
   },
-  gpuMs: 3.194,
+  gpuTimed: true,
   width: 4112,
   height: 2210,
   renderScale: 1,
@@ -34,7 +37,7 @@ describe("perfReport", () => {
         "Frame rate: 120.0 fps over 5.0 s (600 frames)",
         "Frame time: 8.3 ms mean, 9.0 ms 95th percentile, 12.5 ms worst",
         "CPU time: 2.13 ms mean, 3.0 ms 95th percentile (this page's code per frame)",
-        "GPU time: 3.19 ms (main pass, smoothed)",
+        "GPU time: 3.19 ms mean, 5.00 ms 95th percentile, 21.50 ms worst (main passes, same seconds)",
         "Resolution: 4112×2210 (render scale 1, pixel ratio 2)",
         "GPU: apple metal-3",
         "Browser: Test/1.0",
@@ -46,15 +49,23 @@ describe("perfReport", () => {
 
   it("never prints NaN or an empty GPU name", () => {
     const gpu = { vendor: "", architecture: "", device: "", description: "" };
-    expect(perfReport({ ...base, gpuMs: undefined, gpu })).toMatch(
+    const frames = { ...base.frames, gpu: undefined };
+    expect(perfReport({ ...base, frames, gpuTimed: false, gpu })).toMatch(
       /GPU time: not available in this browser[^]*GPU: not disclosed/,
     );
-    expect(perfReport({ ...base, gpuMs: NaN })).toContain("GPU time: not measured yet");
+    expect(perfReport({ ...base, frames })).toContain("GPU time: not measured yet");
   });
 
   it("says that a comparison times only the first world", () => {
     const r = perfReport({ ...base, worlds: ["Wormhole", "Black hole"], benchmark: true });
     expect(r).toContain("World: Wormhole | Black hole (benchmark view)");
-    expect(r).toContain("smoothed, first world only");
+    expect(r).toContain("same seconds, first world only");
+  });
+
+  it("says when the picture was drawn coarser than its size", () => {
+    const frames = { ...base.frames, shareMean: 0.482, shareLeast: 0.35 };
+    expect(perfReport({ ...base, frames })).toContain(
+      "Drawn at: 48 % of that width and height on average, 35 % at least",
+    );
   });
 });

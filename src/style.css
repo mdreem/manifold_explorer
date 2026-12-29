@@ -227,15 +227,17 @@ kbd {
 }
 .knob-marks {
   display: flex;
-  gap: 4px;
+  /* A row that is too wide would make the panel scroll sideways. */
+  flex-wrap: wrap;
+  gap: 2px;
   padding: 4px 0 2px;
 }
 .knob-marks button {
-  flex: 1;
+  flex: 1 0 auto;
   font:
     11px system-ui,
     sans-serif;
-  padding: 2px 4px;
+  padding: 2px 1px;
   border-radius: 3px;
   border: 1px solid #3a4258;
   background: #22283a;
@@ -246,7 +248,7 @@ kbd {
   background: #2e3650;
 }
 .knob-views {
-  flex-wrap: wrap;
+  gap: 4px;
   padding: 4px 8px;
 }
 .knob-views button {

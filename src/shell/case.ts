@@ -81,6 +81,15 @@ export interface RenderTarget {
   readonly height: number;
   /** Put this on the frame's main render pass; it feeds the GPU time in the fps overlay. */
   readonly timestampWrites?: GPURenderPassTimestampWrites;
+  readonly feedback?: FrameFeedback;
+}
+
+/** For a world that adapts how finely it draws to how long that takes. */
+export interface FrameFeedback {
+  /** Calls back a few frames later with this frame's GPU time (ms). Missing if it is not measured. */
+  readonly gpuTime?: (then: (ms: number) => void) => void;
+  /** Says at what share of its width and height the picture was drawn, for the performance report. */
+  readonly drawnAt: (share: number) => void;
 }
 
 /** A Canvas2D inset in CSS pixels; the context is already scaled by the device pixel ratio. */

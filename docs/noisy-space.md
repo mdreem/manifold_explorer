@@ -59,9 +59,19 @@ turn it up until it is plain to see, and on until nothing can be recognised.
 - The wall gets as much light with noise as without, within 5 % (`view.gpu.test.ts`), and the picture with rays filled in is the one with a
   ray for every pixel.
 - Einstein's equations for this metric were worked out with computer algebra: 8πGρ = e^(2Φ) (2∇²Φ − (∇Φ)²), and all stresses are products of two slopes.
-- Speed: measured only with a software driver, at 1440 × 900, against the start of the two black holes (108 ms there, 7.3 ms on an Apple chip in a larger picture).
-  Without fine structure a picture takes 0.8 to 2 times as long, with it 2 to 5 times. The slowest corner of the sliders, with noise as strong, small and fine as they go, takes 33 times as long from inside. A real graphics card reads
-  textures far faster than a software driver, so it should do better. That was not measured.
+- Speed with a software driver, at 1440 × 900, against the start of the two black holes (108 ms there, 7.3 ms on an Apple chip in a larger picture):
+  without fine structure a picture takes 0.8 to 2 times as long, with it 2 to 5 times. The slowest corner of the sliders, with noise as strong, small and fine as they go, takes 33 times as long from inside.
+- Speed on an Apple graphics chip at 3084 × 1658, with the strongest noise and all of its fine structure:
+
+  | View                                              | Pictures a second | 95 % within | Longest |
+  | ------------------------------------------------- | ----------------- | ----------- | ------- |
+  | Holding still (rays are kept, only colours drawn) | 120               | 9.3 ms      | 9.4 ms  |
+  | Flying with a short stop, everything in full      | 43                | 51 ms       | 94 ms   |
+
+  Flying in full stutters, so the picture gets coarser while you move, see below. That was not measured on such a chip yet. With the
+  software driver, half the width and height take 3.2 times less than the full picture there, and a quarter 7 times less.
+
+- To measure it, open a view with [Draw as if moving](development.md#developer-tools-in-the-app).
 
 ## Is this the right design?
 
@@ -72,11 +82,18 @@ The shared pass had to change for it. It was written for the two black holes and
 such as `trace_ray` and `colour`, and its own textures. Having a second user showed where the line between the two runs, which would have been a
 guess before (the _rule of three_, one early).
 
+**Coarser while moving.** With "Coarser if needed" under Quality, `Pace` (`src/render/pace.ts`) looks at how long the graphics card took for the last pictures and picks
+one of five sizes, from full to a quarter of the width and height, that should take 7 ms. The small picture is enlarged. A tenth of a second after you stop, the view is drawn in full, and
+smooth edges follow. So a weak graphics card or a hard view costs sharpness in motion, and never the picture you look at in peace. It is one
+control loop for all the sliders, where a fixed rule for each of them would have to guess. The two black holes share the pass but leave this off, since they are fast enough.
+
 A step of fixed length for the whole picture is simple and keeps neighbouring threads of the graphics card in step. Longer steps where the noise
 is smooth would pay off if lumps differed much in size.
 
 ## Look up next
 
+- **Dynamic resolution scaling**: how games keep their pace, and why a **feedback loop** needs **hysteresis** to not flicker.
+- **Temporal upsampling**: the next step, where a coarse picture takes its details from the ones before it.
 - **Branched flow** and **catastrophe optics**: why folds and cusps are the only shapes that caustics on a wall keep when things move a little.
 - **Convergence and shear**: how astronomers turn stretched galaxies into a map of dark matter.
 - **Power spectrum**: how much noise there is at each size. "Fine structure" is a spectrum with two entries.

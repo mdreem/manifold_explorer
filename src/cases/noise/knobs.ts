@@ -150,6 +150,15 @@ export const NOISE_KNOBS = [
     default: "still",
   },
   {
+    kind: "select",
+    key: "moving",
+    hint: "Strong and fine noise takes long to draw. While you move, the picture may get coarser so that it stays fluid. Once you hold still, it is always drawn in full.",
+    folder: "Quality",
+    label: "While moving",
+    options: { "Coarser if needed": "adapt", "Always in full": "full" },
+    default: "adapt",
+  },
+  {
     kind: "number",
     key: "fov",
     hint: "Without zoom.",
@@ -180,6 +189,14 @@ export const NOISE_KNOBS = [
     max: 8,
     step: 0.1,
     default: 1,
+  },
+  {
+    kind: "boolean",
+    key: "anew",
+    label: "Draw as if moving",
+    hint: "Follows new rays in every picture, also when nothing changes. For measuring: otherwise a view that holds still costs next to nothing.",
+    default: false,
+    dev: true,
   },
 ] as const satisfies readonly KnobDef[];
 

@@ -26,9 +26,14 @@ export class FpsOverlay {
     el.replaceChildren(copy, this.text);
   }
 
+  /** The GPU time of a picture (ms), when it is known. */
+  addGpu(ms: number): void {
+    this.recent.addGpu(ms);
+  }
+
   /** A frame that took `dt` seconds, `cpu` of them in this page's code. */
-  tick(dt: number, cpu: number, extra = ""): void {
-    this.recent.add(dt, cpu);
+  tick(dt: number, cpu: number, share: number, extra = ""): void {
+    this.recent.add(dt, cpu, share);
     this.frames++;
     this.elapsed += dt;
     this.worst = Math.max(this.worst, dt);
