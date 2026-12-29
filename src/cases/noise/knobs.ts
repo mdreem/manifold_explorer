@@ -152,11 +152,11 @@ export const NOISE_KNOBS = [
   {
     kind: "select",
     key: "moving",
-    hint: "Strong and fine noise takes long to draw. While you move, the picture may get coarser so that it stays fluid. Once you hold still, it is always drawn in full.",
+    hint: "Strong and fine noise takes long to draw. While you move, its wildest parts may get coarser: a little for 60 pictures a second, or more for 120. Once you hold still, everything is drawn in full.",
     folder: "Quality",
     label: "While moving",
-    options: { "Coarser if needed": "adapt", "Always in full": "full" },
-    default: "adapt",
+    options: { Sharper: "sharp", "More fluid": "fluid", "Always in full": "full" },
+    default: "sharp",
   },
   {
     kind: "number",

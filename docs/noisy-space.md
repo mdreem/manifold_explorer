@@ -68,8 +68,15 @@ turn it up until it is plain to see, and on until nothing can be recognised.
   | Holding still (rays are kept, only colours drawn) | 120               | 9.3 ms      | 9.4 ms  |
   | Flying with a short stop, everything in full      | 43                | 51 ms       | 94 ms   |
 
-  Flying in full stutters, so the picture gets coarser while you move, see below. That was not measured on such a chip yet. With the
-  software driver, half the width and height take 3.2 times less than the full picture there, and a quarter 7 times less.
+  Flying in full stutters, so there are fewer rays while you move, see below. That was not measured on such a chip yet. With the software driver at 1440 × 774,
+  the strongest and finest noise takes, in ms per picture:
+
+  | Rays where each pixel needs its own | From outside | From inside |
+  | ----------------------------------- | ------------ | ----------- |
+  | All                                 | 294          | 847         |
+  | Every second one                    | 177          | 346         |
+  | One of four                         | 132          | 240         |
+  | One of sixteen                      | 83           | 105         |
 
 - To measure it, open a view with [Draw as if moving](development.md#developer-tools-in-the-app).
 
@@ -82,18 +89,23 @@ The shared pass had to change for it. It was written for the two black holes and
 such as `trace_ray` and `colour`, and its own textures. Having a second user showed where the line between the two runs, which would have been a
 guess before (the _rule of three_, one early).
 
-**Coarser while moving.** With "Coarser if needed" under Quality, `Pace` (`src/render/pace.ts`) looks at how long the graphics card took for the last pictures and picks
-one of five sizes, from full to a quarter of the width and height, that should take 7 ms. The small picture is enlarged. A tenth of a second after you stop, the view is drawn in full, and
-smooth edges follow. So a weak graphics card or a hard view costs sharpness in motion, and never the picture you look at in peace. It is one
-control loop for all the sliders, where a fixed rule for each of them would have to guess. The two black holes share the pass but leave this off, since they are fast enough.
+**Fewer rays while moving.** Most of the picture is even, and there a few rays give all the others at full sharpness. The cost is in the wild parts, where
+neighbouring pixels have nothing to do with each other. While you move, only every second pixel there gets a ray of its own, as on a chessboard, or one of four, and
+the others borrow the one that fits best (`src/render/wgsl/sparse/coarse.wgsl`). Steps are half as long again. `Pace` (`src/render/pace.ts`) picks how many rays from the time the graphics card took for the last pictures.
+A tenth of a second after you stop, every pixel gets its own, and smooth edges follow. "While moving" under Quality sets the goal: "Sharper" aims at 60 pictures a second and never goes below one ray of four,
+"More fluid" aims at 120 and may go down to one of sixteen.
+
+A first version drew the whole picture smaller and enlarged it. It saved more, but blurred the stars and the Earth too, which cost next to nothing. Save where the work is, not everywhere.
+The two black holes share the pass but leave this off, since they are fast enough.
 
 A step of fixed length for the whole picture is simple and keeps neighbouring threads of the graphics card in step. Longer steps where the noise
 is smooth would pay off if lumps differed much in size.
 
 ## Look up next
 
+- **Checkerboard rendering**: the same trick in games, there for the whole picture.
 - **Dynamic resolution scaling**: how games keep their pace, and why a **feedback loop** needs **hysteresis** to not flicker.
-- **Temporal upsampling**: the next step, where a coarse picture takes its details from the ones before it.
+- **Temporal upsampling**: the next step, where a picture takes what it lacks from the ones before it.
 - **Branched flow** and **catastrophe optics**: why folds and cusps are the only shapes that caustics on a wall keep when things move a little.
 - **Convergence and shear**: how astronomers turn stretched galaxies into a map of dark matter.
 - **Power spectrum**: how much noise there is at each size. "Fine structure" is a spectrum with two entries.

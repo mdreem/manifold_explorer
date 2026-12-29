@@ -2,7 +2,8 @@
 //
 // The world that includes this has its uniforms in `P`, with these two among them:
 //   proj: vec4f    fx, fy and the angle of a pixel (rad)
-//   more: vec4f    the picture's width and height in pixels, a ray of its own for every pixel (1/0)
+//   more: vec4f    the picture's width and height in pixels, a ray of its own for every pixel (1/0),
+//                  how coarse it may be (sparse/coarse)
 // It also has a vertex shader `vs` with its output `VsOut`, and
 //   trace_ray(ndc) -> vec4f                 follows the ray through a point of the screen. In w is a whole number
 //                                           for what it ends on, and before that a unit vector for where on it.
@@ -19,10 +20,22 @@ fn middle_of(at: vec2i) -> vec2f {
 
 #include "sparse/fill"
 #include "sparse/edges"
+#include "sparse/coarse"
 
 @fragment
 fn sparse_fs(in: VsOut) -> @location(0) vec4f {
   return trace_ray(middle_of((vec2i(in.clip.xy) - 1) * SPARSE));
+}
+
+// Only for the levels that borrow rays from pixels beside them.
+@fragment
+fn some_fs(in: VsOut) -> @location(0) vec4f {
+  let at = chosen(vec2i(in.clip.xy));
+  let guess = filled(at);
+  if (guess.sure) {
+    return guess.ray;
+  }
+  return trace_ray(middle_of(at));
 }
 
 @fragment
@@ -32,6 +45,9 @@ fn fill_fs(in: VsOut) -> @location(0) vec4f {
     let guess = filled(at);
     if (guess.sure) {
       return guess.ray;
+    }
+    if (level() > 0) {
+      return borrowed(at);
     }
   }
   return trace_ray(middle_of(at));
@@ -95,7 +111,10 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   let ray = textureLoad(rays, at, 0);
   let frequency = frequency_of(aim(middle_of(at)));
   // Taken here, where every pixel passes.
-  let prints = footprint(ray.xyz, ray.w, P.proj.z / frequency);
+  var prints = footprint(ray.xyz, ray.w, P.proj.z / frequency);
+  if (level() > 0) {
+    prints = mat2x3f(spread(at, ray, prints[0], vec2i(1, 0)), spread(at, ray, prints[1], vec2i(0, 1)));
+  }
   var c = vec4f(0.0);
   if (SMOOTH) {
     c = textureLoad(smooth_edges, at, 0);

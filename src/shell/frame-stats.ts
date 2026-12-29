@@ -12,7 +12,7 @@ export interface FrameSummary {
   readonly cpuP95Ms: number;
   /** GPU time of the pictures that were timed; undefined if none was. */
   readonly gpu?: { readonly meanMs: number; readonly p95Ms: number; readonly worstMs: number };
-  /** Share of their width and height at which the pictures were drawn: the mean, and the least. */
+  /** What the pictures said, see `FrameFeedback.drawnAt`: the mean, and the least. */
   readonly shareMean: number;
   readonly shareLeast: number;
 }

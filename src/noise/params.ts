@@ -33,6 +33,8 @@ export interface ViewParams {
   readonly height: number;
   /** Follows a ray of its own for every pixel, to check the ones that are filled in. */
   readonly every?: boolean;
+  /** How many rays may be borrowed from the pixels beside them, see `Pace`. 0 for none. */
+  readonly level?: number;
 }
 
 /** Fills `d` with `Params` of wgsl/common.wgsl. */
@@ -46,7 +48,7 @@ export function packParams(d: Float32Array, p: ViewParams): void {
   d[27] = all.length;
   d.set([["sky", "planet", "wall"].indexOf(p.behind), p.distance, p.size], 28);
   d.set([p.doppler ? 1 : 0, p.beaming ? 1 : 0, p.exposure, p.grid ? 1 : 0], 32);
-  d.set([p.width, p.height, p.every ? 1 : 0], 36);
+  d.set([p.width, p.height, p.every ? 1 : 0, p.level ?? 0], 36);
   // A texture has its first point half a point from its edge.
   all.forEach(({ turn, scale, shift }, i) =>
     turn.forEach((row, j) =>
