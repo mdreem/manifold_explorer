@@ -21,6 +21,10 @@ const KEY_LOOK_RADIANS_PER_SECOND = 1.6;
 const PAD_LOOK_RADIANS_PER_SECOND = 2.2;
 const DEADZONE = 0.15;
 
+const triggersFor = (code: string): Trigger[] =>
+  actionsFor(code).filter((a): a is Trigger => (TRIGGERS as readonly string[]).includes(a));
+const isTrigger = (code: string): boolean => triggersFor(code).length > 0;
+
 /**
  * What a key press on a page control means. Text fields keep every key. Dropdowns and buttons
  * keep Space, Enter, Tab and the arrows (to work them from the keyboard), but letters go to
@@ -33,9 +37,9 @@ export function keyTargetKind(
   if (!target) return "view";
   const tag = target.tag.toUpperCase();
   if (target.editable || tag === "INPUT" || tag === "TEXTAREA") return "ui";
-  // The gallery and the About card own their keys (Tab, Enter, arrows); letters there are
-  // handled by the shell's modal gate, never by the view.
-  if (target.inOverlay) return "ui";
+  // The gallery and the About card own their keys (Tab, Enter, arrows), and nobody flies from
+  // there. One-shot keys do go on: `arbitrate` lets only those through that fit the open dialog.
+  if (target.inOverlay) return isTrigger(code) ? "view" : "ui";
   if (tag !== "SELECT" && tag !== "BUTTON" && !target.inPanel) return "view";
   return code.startsWith("Key") ? "steal" : "ui";
 }
@@ -208,9 +212,7 @@ export class Input {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     }
     if (!this.held.has(e.code)) {
-      for (const a of actionsFor(e.code)) {
-        if ((TRIGGERS as readonly string[]).includes(a)) this.pressed.add(a as Trigger);
-      }
+      for (const t of triggersFor(e.code)) this.pressed.add(t);
     }
     this.held.add(e.code);
     if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();

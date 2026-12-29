@@ -16,23 +16,23 @@
   · alpha#1 keys about
   about: About Alpha
 > press g
+  · alpha#1 keys gallery
+  gallery: Choose a world
+  about: —
 > click the text of the card
 > press m
 > press v
 > press i
-  · alpha#1 keys about
-  about: —
 > press i
-  · alpha#1 keys about
-  about: About Alpha
 > click the text of the card
 > press g
   · alpha#1 keys gallery
-  gallery: Choose a world
-  about: —
-> press i
-> press Escape
   gallery: —
+> press i
+  · alpha#1 keys about
+  about: About Alpha
+> press Escape
+  about: —
 > press v
   · alpha#1 keys compare
   gallery: Compare Alpha with…
