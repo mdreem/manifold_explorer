@@ -18,7 +18,7 @@ struct Params {
   strength: vec4f,  // Φ of each level (root mean square), and how many levels there are
   behind: vec4f,    // what is behind the ball (1: a planet, 2: a wall), its distance from the ball's middle, its size
   look: vec4f,      // colour shifts on (1/0), whole change in brightness (1/0), exposure, a grid as the sky (1/0)
-  more: vec4f,      // the picture's width and height in pixels, a ray of its own for every pixel (1/0)
+  more: vec4f,      // the picture's width and height in pixels, a ray of its own for every pixel (1/0), how coarse
   levels: array<Level, 2>,
 };
 

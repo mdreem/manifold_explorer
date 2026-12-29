@@ -62,10 +62,10 @@ describe("perfReport", () => {
     expect(r).toContain("same seconds, first world only");
   });
 
-  it("says when the picture was drawn coarser than its size", () => {
+  it("says when hard places had fewer rays than pixels", () => {
     const frames = { ...base.frames, shareMean: 0.482, shareLeast: 0.35 };
     expect(perfReport({ ...base, frames })).toContain(
-      "Drawn at: 48 % of that width and height on average, 35 % at least",
+      "Rays in hard places: 48 % of one per pixel on average, 35 % at least",
     );
   });
 });

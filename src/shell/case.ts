@@ -88,7 +88,10 @@ export interface RenderTarget {
 export interface FrameFeedback {
   /** Calls back a few frames later with this frame's GPU time (ms). Missing if it is not measured. */
   readonly gpuTime?: (then: (ms: number) => void) => void;
-  /** Says at what share of its width and height the picture was drawn, for the performance report. */
+  /**
+   * Says what share of the rays was followed in places that need one for each pixel, for the
+   * performance report.
+   */
   readonly drawnAt: (share: number) => void;
 }
 

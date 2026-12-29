@@ -43,7 +43,7 @@ export function perfReport(s: PerfSnapshot): string {
     // Only worlds that draw coarser while you move say anything here.
     ...(f.shareLeast < 1
       ? [
-          `Drawn at: ${percent(f.shareMean)} of that width and height on average, ${percent(f.shareLeast)} at least`,
+          `Rays in hard places: ${percent(f.shareMean)} of one per pixel on average, ${percent(f.shareLeast)} at least`,
         ]
       : []),
     `GPU: ${gpu || "not disclosed by the browser"}`,

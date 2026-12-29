@@ -13,7 +13,7 @@ export class GpuTimer {
   private pending?: GPUBuffer;
   /** Smoothed GPU time per frame in milliseconds, NaN when unavailable. */
   ms = NaN;
-  /** Share of its width and height at which this frame's picture was drawn. */
+  /** What this frame said, see `FrameFeedback.drawnAt`. */
   share = 1;
   /** Gets every reading (ms). */
   onReading?: (ms: number) => void;

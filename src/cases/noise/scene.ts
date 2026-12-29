@@ -47,6 +47,12 @@ export const lightKey = ({ strength, size, fine, pattern, distance }: NoiseKnobs
 const viewStep = (k: NoiseKnobs): number => Math.max(stepLength(noiseOf(k), k.stepScale), 0.1);
 
 /**
+ * So many times longer are the steps while rays are saved anyway. Two in a thousand pixels then look different, and
+ * three in a hundred with the wildest noise, where they are as good as random.
+ */
+const HASTE = 1.5;
+
+/**
  * Length of the steps for the light on the wall. How bright it is there depends on how fast neighbouring rays part,
  * where the error of a long step shows as stripes. It is done once for many pictures, so it may take longer.
  */
@@ -58,7 +64,10 @@ export function writeUniforms(
   sim: NoiseSim,
   width: number,
   height: number,
-  step = viewStep(sim.k),
+  {
+    level = 0,
+    step = viewStep(sim.k) * (level ? HASTE : 1),
+  }: { level?: number; step?: number } = {},
 ): void {
   const { k } = sim;
   const fy = 1 / Math.tan(viewAngle(k) / 2);
@@ -79,5 +88,6 @@ export function writeUniforms(
     grid: k.sky === "grid",
     width,
     height,
+    level,
   });
 }
