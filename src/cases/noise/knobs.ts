@@ -110,6 +110,15 @@ export const NOISE_KNOBS = [
     options: { Galaxies: "galaxies", "Coloured quarters": "grid" },
     default: "galaxies",
   },
+  {
+    kind: "select",
+    key: "mapAs",
+    basic: true,
+    hint: "What the map (M) shows of the metric at your height. In the landscape, valleys are where clocks run slow and light is drawn in. Weak noise is raised more, so that it shows.",
+    label: "Map",
+    options: { Landscape: "landscape", "From above": "flat" },
+    default: "landscape",
+  },
   flySpeedKnob("Movement speed", { min: 0.5, max: 20, step: 0.5, default: 5 }),
   effectKnob(
     "doppler",
