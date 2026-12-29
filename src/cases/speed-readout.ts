@@ -22,7 +22,7 @@ const boostRow = (beta: number): Row => ["View boost", `${beta.toFixed(2).replac
 const gammaRow = (gamma: number): Row => ["Time dilation γ", gamma.toFixed(gamma < 100 ? 2 : 0)];
 
 /** Frequency of light from straight ahead, compared with what someone at rest sees. */
-function lightRow(view: V3, aberration = true): Row {
+export function lightRow(view: V3, aberration = true): Row {
   // Without aberration, what is straight ahead in the picture is so for someone at rest too.
   const doppler = aberration ? dopplerSeen(view, AHEAD) : 1 / dopplerSeen(back(view), AHEAD);
   const times = doppler.toFixed(2);

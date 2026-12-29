@@ -17,7 +17,7 @@ import {
 } from "../../bh/kerr";
 import { boostFrame, speedText } from "../../math/boost";
 import type { SpeedReadout } from "../../shell/case";
-import { type ControlSet, FLY_LINES } from "../../shell/controls";
+import { type ControlSet, FLY_LINES, THRUSTERS } from "../../shell/controls";
 import type { InputFrame } from "../../shell/input";
 import { defaultsOf } from "../../shell/knobs";
 import {
@@ -99,13 +99,12 @@ export class BhSim implements Simulation<BhKnobs> {
   }
 
   controls(): ControlSet {
-    const fall = this.falling;
+    if (this.falling) return THRUSTERS;
     return {
       mode: "ship",
       lines: [
-        { actions: ["forward", "left", "back", "right"], label: fall ? "fire thrusters" : "move" },
-        { actions: ["up", "down"], label: fall ? "thrust up / down" : "up / down" },
-        ...FLY_LINES.slice(2),
+        { actions: ["forward", "left", "back", "right"], label: "move" },
+        ...FLY_LINES.slice(1),
       ],
     };
   }

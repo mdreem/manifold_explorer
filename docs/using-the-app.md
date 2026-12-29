@@ -73,11 +73,11 @@ the one before.
 Two settings are easy to confuse:
 
 - **Movement speed**, near the top of every panel, says how fast you get around. The city gives it as a part of
-  c, and near the black hole in free fall it becomes your thrust.
+  c. Near the black hole in free fall, and in the wormhole with "Fly for real", it becomes your thrust.
 - **Observer boost** shows the view of somebody who flies through your position at β times the speed of
   light, with aberration, Doppler shift and beaming. See
   [The view boost in every world](near-light-speed.md#the-view-boost-in-every-world).
 
-The box at the top left shows how fast you are. In the city and near the black hole your own motion is
-real motion, so the large number is the relativistic sum of it and the boost, with both parts below.
+The box at the top left shows how fast you are. In the city, near the black hole and in the wormhole's
+real flight your own motion is real motion, so the large number is the relativistic sum of it and the boost, with both parts below.
 In the other worlds it is only how fast you get around, and a boost is listed beside it, not added.
