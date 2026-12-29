@@ -4,6 +4,9 @@
 // How far (as a chord) the sky may move from one pixel to the next before a pixel counts as an edge.
 const EDGE_JUMP = 0.5;
 
+// What is known of each pixel's own ray.
+@group(0) @binding(3) var rays: texture_2d<f32>;
+
 // Whether a pixel is unlike one of the four beside it. Taking in the diagonal ones changes nothing one can see.
 fn is_edge(at: vec2i, ray: vec4f) -> bool {
   let last = vec2i(textureDimensions(rays)) - 1;

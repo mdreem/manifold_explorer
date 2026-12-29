@@ -156,12 +156,14 @@ export const PAIR_KNOBS = [
     default: 0.1,
   },
   {
-    kind: "boolean",
+    kind: "select",
     key: "smooth",
-    hint: "Follows nine rays instead of one through each pixel at the edge of a shadow. Off is faster, with ragged edges.",
+    hint: "Follows nine rays instead of one through each pixel at the edge of a shadow. That takes time, so by default it waits until the view holds still for a moment.",
     folder: "Quality",
     label: "Smooth edges",
-    default: true,
+    // "0": this was a switch once, and links with it off still work.
+    options: { "When still": "still", Always: "always", Never: "0" },
+    default: "still",
   },
   {
     kind: "number",

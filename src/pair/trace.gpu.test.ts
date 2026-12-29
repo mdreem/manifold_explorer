@@ -17,7 +17,15 @@ async function follow(pair: Pair, at: Vec3, ways: readonly Vec3[]) {
   ];
   packParams(data, {
     ...{ pair, at, frame, fx: 1, fy: 1, pixel: 1e-3, stepScale: 0.1 },
-    ...{ doppler: true, beaming: false, exposure: 1, grid: false, paint: false, smooth: true },
+    ...{
+      doppler: true,
+      beaming: false,
+      exposure: 1,
+      grid: false,
+      paint: false,
+      width: 1,
+      height: 1,
+    },
   });
   const params = await createBuffer(data, "uniform");
   const input = await createBuffer(new Float32Array(ways.flatMap((w) => [...w, 0])), "storage");

@@ -35,6 +35,8 @@ import { cameraFrame } from "./scene";
 const SIM_STEP = 1 / 240;
 /** A falling ship moves about this share of its distance from the nearer hole in one step at most. */
 const SHORT = 0.03;
+/** A hovering ship this slow, as a share of its speed, stands still. */
+const STANDS = 0.005;
 /** Proper acceleration (M⁻¹) per unit of the speed knob. */
 const THRUST = 0.02;
 /** No nearer to a hole than this share of its mass: there everything is dark but one bright spot. */
@@ -124,7 +126,9 @@ export class PairSim implements Simulation<PairKnobs> {
     // Let go of, or caught: at rest either way.
     if (k.motion !== before.motion) this.place({ at: this.at, w: [0, 0, 0] }, this._axes);
     const [yaw, pitch, roll] = input.look;
-    this._axes = lookAxes(this._axes, [yaw / k.zoom, pitch / k.zoom, roll]);
+    // Not turned means exactly the same axes, so that a view that holds still does so to the last digit.
+    if (yaw || pitch || roll)
+      this._axes = lookAxes(this._axes, [yaw / k.zoom, pitch / k.zoom, roll]);
     if (this.falling) this.fall(dt, input);
     else this.hover(dt, input);
     this.watch(dt);
@@ -134,6 +138,9 @@ export class PairSim implements Simulation<PairKnobs> {
     const target = flyTarget(input, this.k.speed);
     substeps(dt, SIM_STEP, (h) => {
       easeVelocity(this.velocity, target, h);
+      // It would take seconds to stop altogether.
+      const speed = Math.hypot(...this.velocity);
+      if (!Math.hypot(...target) && speed < STANDS * this.k.speed) this.velocity = [0, 0, 0];
       const way = inAxes(this._axes, this.velocity);
       this.ship = { at: this.at.map((x, i) => x + h * way[i]) as Vec3, w: this.w };
       this.keepOut();
