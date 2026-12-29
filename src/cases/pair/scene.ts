@@ -52,6 +52,7 @@ export function writeUniforms(d: Float32Array, sim: PairSim, width: number, heig
     exposure: k.exposure,
     grid: k.sky === "grid",
     paint: k.paint,
-    smooth: k.smooth,
+    width,
+    height,
   });
 }

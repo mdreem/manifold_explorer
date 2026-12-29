@@ -90,31 +90,5 @@ fn colour(ray: vec4f, prints: mat2x3f, frequency: f32) -> vec3f {
   return vec3f(0.0);
 }
 
-// First pass: where the ray through the middle of each pixel ends.
-@fragment
-fn trace_fs(in: VsOut) -> @location(0) vec4f {
-  let seen = follow(P.cam.xyz, aim(in.ndc));
-  return vec4f(seen.sky, f32(seen.what));
-}
-
-// What the first pass found.
-@group(0) @binding(2) var rays: texture_2d<f32>;
-
 #include "pair/edges"
-
-// Second pass: colours, with more rays where one is not enough.
-@fragment
-fn fs(in: VsOut) -> @location(0) vec4f {
-  let at = vec2i(in.clip.xy);
-  let ray = textureLoad(rays, at, 0);
-  let frequency = frequency_of(aim(in.ndc));
-  // Taken here, where every pixel passes.
-  let prints = sky_footprint(ray.xyz, i32(ray.w) == SKY, P.proj.z / frequency);
-  var c: vec3f;
-  if (P.more.x > 0.5 && is_edge(at, ray)) {
-    c = several(in.ndc, ray);
-  } else {
-    c = colour(ray, prints, frequency);
-  }
-  return vec4f(pow(c, vec3f(1.0 / 2.2)), 1.0);
-}
+#include "pair/passes"

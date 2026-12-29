@@ -1,4 +1,4 @@
-import { RayPass } from "../../render/ray-pass";
+import { type Edges, SparseRayPass } from "../../render/sparse-ray-pass";
 import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
 import type { View } from "../../shell/split-world";
 import { PARAMS_LENGTH } from "../../pair/params";
@@ -7,16 +7,24 @@ import { drawPairDiagram } from "./diagram";
 import { writeUniforms } from "./scene";
 import type { PairSim } from "./sim";
 
-/** Draws what the camera sees, one ray per pixel. */
+const EDGES: Record<PairSim["k"]["smooth"], Edges> = {
+  "0": "never",
+  still: "still",
+  always: "always",
+};
+
+/** Draws what the camera sees. */
 export class PairView implements View<PairSim> {
-  private readonly pass = new RayPass("pair", viewShader, PARAMS_LENGTH, undefined, true);
+  private readonly pass = new SparseRayPass("pair", viewShader, PARAMS_LENGTH);
 
   init(context: CaseContext): Promise<void> {
     return this.pass.init(context);
   }
 
   render(sim: PairSim, encoder: GPUCommandEncoder, target: RenderTarget): void {
-    this.pass.render(encoder, target, (d) => writeUniforms(d, sim, target.width, target.height));
+    this.pass.render(encoder, target, EDGES[sim.k.smooth], (d) =>
+      writeUniforms(d, sim, target.width, target.height),
+    );
   }
 
   diagram(sim: PairSim, d: DiagramContext): void {

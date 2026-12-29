@@ -28,6 +28,16 @@ const ahead = (sim: PairSim) =>
 const far = (sim: PairSim) => Math.hypot(...sim.at);
 
 describe("a hovering ship", () => {
+  it("comes to rest so exactly that its picture can be kept", () => {
+    const sim = open();
+    run(sim, 1, { ...FORWARD, look: [0.01, 0.02, 0] });
+    run(sim, 2);
+    const [at, axes] = [sim.at, sim.axes];
+    run(sim, 1);
+    expect(sim.at).toEqual(at);
+    expect(sim.axes).toEqual(axes);
+  });
+
   it("stays where it is, and sees the sky bluer the deeper it is", () => {
     const sim = open();
     const { at } = sim;

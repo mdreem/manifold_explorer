@@ -22,8 +22,11 @@ export interface ViewParams {
   readonly grid: boolean;
   /** Paints each shadow in the colour of the hole that casts it. */
   readonly paint: boolean;
-  /** More rays for the pixels at the edges of shadows. */
-  readonly smooth: boolean;
+  /** The picture's size in pixels. */
+  readonly width: number;
+  readonly height: number;
+  /** Follows a ray of its own for every pixel, to check the ones that are filled in. */
+  readonly every?: boolean;
 }
 
 /** Fills `d` with `Params` of wgsl/common.wgsl. */
@@ -35,5 +38,6 @@ export function packParams(d: Float32Array, p: ViewParams): void {
   d.set([...a.at, a.mass, ...b.at, b.mass], 24);
   d.set([a.trap, b.trap, farOut(p.pair), totalMass(p.pair)], 32);
   const sky = (p.grid ? 1 : 0) + (p.paint ? 2 : 0);
-  d.set([p.doppler ? 1 : 0, p.beaming ? 1 : 0, p.exposure, sky, p.smooth ? 1 : 0], 36);
+  d.set([p.doppler ? 1 : 0, p.beaming ? 1 : 0, p.exposure, sky], 36);
+  d.set([p.width, p.height, p.every ? 1 : 0], 40);
 }

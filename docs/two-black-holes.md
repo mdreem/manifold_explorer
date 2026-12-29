@@ -21,11 +21,14 @@ pass from one to the other as often as it likes. The shadows get eyebrows, and t
   further in (`trapRadius`). There the ray is stopped: it is dark, and we know by which hole. For a single hole this
   distance is the light orbit. Far out, only the whole mass matters, and the rest of the way is a hyperbola whose
   end follows from the Laplace–Runge–Lenz vector.
-- **Smooth edges** (`src/pair/wgsl/edges.wgsl`). One ray says "dark" or "sky" for a whole pixel, so edges had steps, and
-  shadows finer than a pixel broke up into dots. Now a first pass follows one ray per pixel and keeps where it ended.
-  A second pass compares each pixel with the four beside it. Where they differ, it follows eight more rays and
-  takes the mean of the nine colours. That is needed for a few percent of the pixels. "Smooth edges" under Quality
-  switches it off.
+- **Fewer rays than pixels** (`src/pair/wgsl/fill.wgsl`). Away from the shadows, rays side by side end side by side. So a first
+  pass follows one ray for every fourth pixel across and down. Between them the direction on the sky follows from the cubic through
+  the four nearest in each direction. A pixel gets a ray of its own where the sixteen round it do not agree on where they end, or
+  bend too much for a cubic. In the view at the start that is 5 % of the pixels.
+- **Smooth edges** (`src/pair/wgsl/edges.wgsl`). One ray says "dark" or "sky" for a whole pixel, which gives edges steps and breaks up
+  shadows finer than a pixel into dots. So a pixel that is unlike one of the four beside it gets eight more rays,
+  and the mean of the nine colours. "Smooth edges" under Quality says when: once the view holds still (from the start), always or never.
+- **Nothing twice.** While the view holds still, its rays are kept and only the colours are drawn again.
 - **Colour** needs no ray: the stars' light arrives U times bluer where a ship hovers at U.
 - **The ship** may carry charge itself. With as much of it as the holes have for their mass, it floats wherever it is left.
 
@@ -43,17 +46,18 @@ pass from one to the other as often as it likes. The shadows get eyebrows, and t
 
 ## Exact and estimated
 
-| What                          |                   | Note                                                                                                                                                                |
-| ----------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Space, time and light paths   | **Exact**         | A solution of the equations of Einstein and Maxwell. Nothing is enlarged. The shader is within 2e-4 rad of aim of a finer calculation.                              |
-| Holes with the largest charge | **Choice**        | Real holes have next to none, because charge pulls in its opposite. It is what lets two stand still, and has no other reason.                                       |
-| No orbit, no merger           | **Choice**        | A real pair circles, sends out gravitational waves and merges. Its picture takes a simulation of the whole space. It has eyebrows as well.                          |
-| Size of the shadows           | **Exact**         | For such holes: a radius of 4 M from far away. An uncharged one has 5.2 M.                                                                                          |
-| Rays that circle very long    | **Approximation** | Given up after 800 steps and drawn black.                                                                                                                           |
-| Finest shadows                | **Approximation** | Finer than a pixel they blend into the mean of nine rays. A shadow that no pixel's first ray meets, nor its neighbours', is still missed. The zoom brings them out. |
-| Behind the horizon            | **Choice**        | Not shown. The falling ship starts again at a twentieth of the hole's mass from it, on this map.                                                                    |
-| Brightness                    | **Choice**        | Changes are toned down to their eighth root, as in the warp drive. "Full change in brightness" shows all of it.                                                     |
-| The sky                       | **Choice**        | Made-up stars, and a glowing band that lies behind the holes at the start.                                                                                          |
+| What                          |                   | Note                                                                                                                                                                                                                          |
+| ----------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Space, time and light paths   | **Exact**         | A solution of the equations of Einstein and Maxwell. Nothing is enlarged. The shader is within 2e-4 rad of aim of a finer calculation.                                                                                        |
+| Holes with the largest charge | **Choice**        | Real holes have next to none, because charge pulls in its opposite. It is what lets two stand still, and has no other reason.                                                                                                 |
+| No orbit, no merger           | **Choice**        | A real pair circles, sends out gravitational waves and merges. Its picture takes a simulation of the whole space. It has eyebrows as well.                                                                                    |
+| Size of the shadows           | **Exact**         | For such holes: a radius of 4 M from far away. An uncharged one has 5.2 M.                                                                                                                                                    |
+| Rays that circle very long    | **Approximation** | Given up after 800 steps and drawn black.                                                                                                                                                                                     |
+| Rays filled in                | **Approximation** | A few hundredths of a pixel from where the followed ray would end.                                                                                                                                                            |
+| Finest shadows                | **Approximation** | Finer than a pixel they are hit or missed while you move, and blend into the mean of nine rays once you hold still. A shadow that no pixel's first ray meets, nor its neighbours', is still missed. The zoom brings them out. |
+| Behind the horizon            | **Choice**        | Not shown. The falling ship starts again at a twentieth of the hole's mass from it, on this map.                                                                                                                              |
+| Brightness                    | **Choice**        | Changes are toned down to their eighth root, as in the warp drive. "Full change in brightness" shows all of it.                                                                                                               |
+| The sky                       | **Choice**        | Made-up stars, and a glowing band that lies behind the holes at the start.                                                                                                                                                    |
 
 Distances are those of the coordinates x, y, z. Measured with a ruler, a horizon of this kind is infinitely far away,
 although a falling ship gets there in a finite time.
@@ -70,25 +74,29 @@ although a falling ship gets there in a finite time.
   the change of aim that would explain them, because in the chaotic parts no other measure makes sense.
 - Smooth edges against a picture with 64 times as many rays: at most 35 % of the error is left
   (`view.gpu.test.ts`). Away from edges the picture is the same to the last bit.
-- Their price with a software graphics driver: 1.6 to 2.4 times the time per frame at 640 × 400, and 3 times at a distance of
-  1 M. The share of edge pixels falls as the picture grows, at 1280 × 800 it was 1.5 to 1.8 times for three of the views.
-- With a software graphics driver and without smooth edges, a pixel takes about half as long as one
-  of the black hole. A real graphics card was not measured.
+- Pictures with rays filled in against ones with a ray for every pixel: in 40 random places, 24 of 10 million pixels differed by more
+  than a tenth of full brightness, all of them single ones (`view.gpu.test.ts` checks one place).
+- Speed on an Apple graphics chip at 3084 × 1658, with a ray for every pixel: 7.7 ms per picture, and 20.7 ms with smooth
+  edges, too slow for 120 pictures a second. That is why rays are filled in, and why the edges wait. Since then only a software
+  driver was measured: 1.6 to 2.3 times as fast without smooth edges, 1.2 to 1.5 times with them.
 
 ## Is this the right design?
 
 Yes. As for the warp drive, the laws are in a folder that draws nothing (`src/pair`), and the world is a folder of its own. The two
-share the pass that traces one ray per pixel (`src/render/ray-pass.ts`). The tricks of the [black hole](black-hole.md) do not carry over:
+no longer share a pass: the warp drive still follows one ray per pixel (`src/render/ray-pass.ts`), which is enough where rays are cheap. The tricks of the [black hole](black-hole.md) do not carry over:
 it has enough [constants of motion](articles/constants-of-motion.md) to replace most of the way by formulas, and two holes have one too
 few. That is the very reason for the chaos. A table of rays as for the wormhole fails as well, since neighbouring
 entries can have nothing to do with each other.
 
-The smooth edges take two passes, because a pixel can only see its neighbours' rays once they are all done. That is a
-common pattern: find out cheaply where work is needed, then spend it there. The pass between is an option of `RayPass`,
-so other worlds can use it.
+The picture takes several passes (`src/render/sparse-ray-pass.ts`), because a pixel can only see its neighbours' rays once they are all
+done. That is a common pattern: find out cheaply where work is needed, then spend it there. The pixels at edges go into a list
+first. A graphics card works in groups of threads that wait for their slowest member, and with a few edge pixels in each group nearly all
+of them would wait.
 
 ## Look up next
 
+- **Stream compaction**: collecting the few items that need work into a dense list, so that parallel threads stay busy.
+- **Progressive refinement**: a quick picture while things move, a better one once they stop.
 - **Adaptive supersampling**: more samples only where a picture changes quickly. The nine points form a turned grid, which is also
   an **n-rooks** pattern, in which no two samples share a row or a column.
 - **Wada property**: three areas that all share one and the same edge. Where the shadows are fractal,
