@@ -15,8 +15,12 @@ export class OffscreenTarget {
 
   constructor(private readonly gpu: Gpu) {}
 
-  /** This frame's target at w×h pixels, with the GPU timer's writes if given. */
-  target(w: number, h: number, timestampWrites?: GPURenderPassTimestampWrites): RenderTarget {
+  /** This frame's target at w×h pixels, timed if the GPU timer's part is given. */
+  target(
+    w: number,
+    h: number,
+    timing?: Pick<RenderTarget, "timestampWrites" | "feedback">,
+  ): RenderTarget {
     const most = this.gpu.device.limits.maxTextureDimension2D;
     w = Math.min(most, Math.max(1, Math.round(w)));
     h = Math.min(most, Math.max(1, Math.round(h)));
@@ -41,7 +45,7 @@ export class OffscreenTarget {
       depthView: this.depth!.createView(),
       width: w,
       height: h,
-      timestampWrites,
+      ...timing,
     };
   }
 

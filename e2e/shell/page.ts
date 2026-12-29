@@ -38,7 +38,7 @@ const gpu = {
   sampleCount: 4,
   depthFormat: "depth32float",
   adapter: { info: { vendor: "none" } },
-  timer: { available: false, ms: NaN, writes: () => undefined, resolve() {}, collect() {} },
+  timer: { available: false, ms: NaN, share: 1, start: () => ({}), resolve() {}, collect() {} },
   acquire: (scale: number) => picture(800 * scale, 600 * scale),
   acquireCanvas: () => ({ view: anything(), width: 800, height: 600 }),
 } as unknown as GpuSurface;

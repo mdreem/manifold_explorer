@@ -95,7 +95,7 @@ export class GpuSurface implements Gpu {
       depthView: this.depth.createView(),
       width: w,
       height: h,
-      timestampWrites: this.timer.writes(),
+      ...this.timer.start(),
     };
   }
 }

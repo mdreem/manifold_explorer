@@ -115,6 +115,8 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 
 ## Graphics
 
+- **Dynamic resolution.** Fewer pixels while pictures would come too late, more when there is time. A feedback loop like a thermostat, with a gap
+  between "too slow" and "fast enough" (_hysteresis_) so that it does not flicker. → _Noisy space_, while you move
 - **Ray differentials.** How far neighbouring rays drift apart. They tell how large a pixel is on what it sees.
 - **Occlusion horizon.** For every direction, how high the houses so far block the view.
 - **Backward error.** Instead of "how wrong is the answer?": "for which slightly different question is it right?"

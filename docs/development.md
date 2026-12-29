@@ -24,7 +24,12 @@ benchmark for the black hole has [its own page](../bench/README.md).
 Add `?dev` to the address, before the `#`, for the frame-rate line, the test pattern and the export to
 gr_raytracer. The benchmark view (B) and "Show frame rate" are also in the panel's Developer folder.
 "Copy" beside the frame-rate line copies the last five seconds' numbers (frame rate, CPU and GPU time) with the
-link, resolution, GPU and browser, ready to paste.
+link, resolution, GPU and browser, ready to paste. The GPU time covers all passes of a picture, over the same seconds as the frame rate.
+If the picture was drawn coarser than its size, the report says so.
+
+The ray-traced worlds that keep their rays while a view holds still cost next to nothing then, so the benchmark view says little about
+them. In [Noisy space](noisy-space.md), "Draw as if moving" (Developer) follows new rays in every picture. In a link it is `anew=1`, and `moving=full`
+keeps the picture from getting coarser. For the [two black holes](two-black-holes.md), use a slow free fall.
 
 ## Adding to it
 

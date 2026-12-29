@@ -22,8 +22,8 @@ export class PairView implements View<PairSim> {
   }
 
   render(sim: PairSim, encoder: GPUCommandEncoder, target: RenderTarget): void {
-    this.pass.render(encoder, target, EDGES[sim.k.smooth], (d) =>
-      writeUniforms(d, sim, target.width, target.height),
+    this.pass.render(encoder, target, { edges: EDGES[sim.k.smooth] }, (d, width, height) =>
+      writeUniforms(d, sim, width, height),
     );
   }
 

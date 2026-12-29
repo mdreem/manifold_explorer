@@ -100,7 +100,7 @@ export class Panes {
     worlds.forEach((p, i) => {
       const s = renderScale(p);
       const [, , w, h] = rects[i];
-      const t = this.targets[i].target(w * s, h * s, i === 0 ? this.gpu.timer.writes() : undefined);
+      const t = this.targets[i].target(w * s, h * s, i === 0 ? this.gpu.timer.start() : undefined);
       p.instance.render(encoder, t);
       first ??= t;
     });

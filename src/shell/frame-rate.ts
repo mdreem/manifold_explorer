@@ -31,6 +31,7 @@ export class FrameRate {
     this.overlay = new FpsOverlay(root, onCopy);
     this.wanted = dev || prefs.showFps.get();
     root.hidden = !this.wanted;
+    gpu.timer.onReading = (ms) => this.overlay.addGpu(ms);
   }
 
   get always(): boolean {
@@ -62,11 +63,12 @@ export class FrameRate {
     benchmark: boolean,
   ): void {
     this.drawn = { width, height };
-    const { available, ms } = this.gpu.timer;
+    const { available, ms, share } = this.gpu.timer;
     const gpuText = available ? `GPU ${Number.isNaN(ms) ? "…" : ms.toFixed(2)} ms` : "GPU time n/a";
     this.overlay.tick(
       dt,
       cpu,
+      share,
       `${gpuText} · ${width}×${height}${benchmark ? " · benchmark view" : ""}`,
     );
   }
@@ -80,7 +82,7 @@ export class FrameRate {
       ...of,
       ...this.drawn,
       frames,
-      gpuMs: timer.available ? timer.ms : undefined,
+      gpuTimed: timer.available,
       pixelRatio: window.devicePixelRatio || 1,
       gpu: adapter.info,
       userAgent: navigator.userAgent,

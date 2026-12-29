@@ -52,7 +52,8 @@ export class NoiseView implements View<NoiseSim> {
       wall.update(encoder, lightKey(sim.k), (d) =>
         writeUniforms(d, sim, width, height, lightStep(sim.k)),
       );
-    this.pass.render(encoder, target, sim.k.smooth, (d) => writeUniforms(d, sim, width, height));
+    const how = { edges: sim.k.smooth, adapt: sim.k.moving === "adapt", anew: sim.k.anew };
+    this.pass.render(encoder, target, how, (d, w, h) => writeUniforms(d, sim, w, h));
   }
 
   diagram(sim: NoiseSim, d: DiagramContext): void {

@@ -6,8 +6,8 @@ export interface PerfSnapshot {
   readonly worlds: readonly string[];
   readonly benchmark: boolean;
   readonly frames: FrameSummary;
-  /** Smoothed GPU time of the main pass: NaN while measuring, undefined if unsupported. */
-  readonly gpuMs: number | undefined;
+  /** Whether this browser can time the graphics card. */
+  readonly gpuTimed: boolean;
   readonly width: number;
   readonly height: number;
   readonly renderScale: number;
@@ -24,11 +24,12 @@ export function perfReport(s: PerfSnapshot): string {
   // While comparing, only the first world is timed and its picture's size reported.
   const first = s.worlds.length > 1 ? ", first world only" : "";
   const gpuTime =
-    s.gpuMs === undefined
-      ? "not available in this browser"
-      : Number.isNaN(s.gpuMs)
+    f.gpu !== undefined
+      ? `${f.gpu.meanMs.toFixed(2)} ms mean, ${f.gpu.p95Ms.toFixed(2)} ms 95th percentile, ${f.gpu.worstMs.toFixed(2)} ms worst (main passes, same seconds${first})`
+      : s.gpuTimed
         ? "not measured yet"
-        : `${s.gpuMs.toFixed(2)} ms (main pass, smoothed${first})`;
+        : "not available in this browser";
+  const percent = (share: number) => `${Math.round(100 * share)} %`;
   const { vendor, architecture, device, description } = s.gpu;
   const gpu = [vendor, architecture, device, description].filter(Boolean).join(" ");
   return [
@@ -39,6 +40,12 @@ export function perfReport(s: PerfSnapshot): string {
     `CPU time: ${f.cpuMeanMs.toFixed(2)} ms mean, ${f.cpuP95Ms.toFixed(1)} ms 95th percentile (this page's code per frame)`,
     `GPU time: ${gpuTime}`,
     `Resolution: ${s.width}×${s.height} (render scale ${s.renderScale}, pixel ratio ${s.pixelRatio}${first})`,
+    // Only worlds that draw coarser while you move say anything here.
+    ...(f.shareLeast < 1
+      ? [
+          `Drawn at: ${percent(f.shareMean)} of that width and height on average, ${percent(f.shareLeast)} at least`,
+        ]
+      : []),
     `GPU: ${gpu || "not disclosed by the browser"}`,
     `Browser: ${s.userAgent}`,
     `View: ${s.link}`,

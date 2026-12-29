@@ -26,11 +26,15 @@ interface Shot {
   readonly sky?: "stars" | "black";
   /** Which of so many frames of the same view. */
   readonly frames?: number;
+  /** So many frames before that, in which the ship comes closer and every picture takes 25 ms. */
+  readonly moving?: number;
+  /** Gets the share of its size at which each picture was drawn. */
+  readonly shares?: number[];
 }
 
 /** The picture in linear light, scaled to WIDTH × HEIGHT, as rows of red, green and blue. */
 async function picture(shot: Shot): Promise<Float64Array> {
-  const { edges = "never", times = 1, every = false, sky = "black", frames = 1 } = shot;
+  const { edges = "never", times = 1, every = false, sky = "black", frames = 1, moving = 0 } = shot;
   const device = await testDevice();
   const pass = new SparseRayPass("test", viewShader, PARAMS_LENGTH);
   await pass.init({ gpu: { device, format: "rgba8unorm" } } as unknown as CaseContext);
@@ -46,14 +50,21 @@ async function picture(shot: Shot): Promise<Float64Array> {
     usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
   });
   device.pushErrorScope("validation");
-  const target = { resolveView: texture.createView(), width, height } as unknown as RenderTarget;
+  const target = {
+    ...{ resolveView: texture.createView(), width, height },
+    feedback: {
+      gpuTime: (then: (ms: number) => void) => then(25),
+      drawnAt: (share: number) => void shot.shares?.push(share),
+    },
+  } as unknown as RenderTarget;
   const fy = 2.4;
   const stars = sky === "stars";
-  for (let i = 0; i < frames; i++) {
+  for (let i = 0; i < moving + frames; i++) {
+    const here: Vec3 = [0, at[1] - 0.01 * Math.max(moving - i, 0), 0];
     const encoder = device.createCommandEncoder();
-    pass.render(encoder, target, edges, (d) =>
+    pass.render(encoder, target, { edges, adapt: moving > 0 }, (d, width, height) =>
       packParams(d, {
-        ...{ pair: pairOf(1, 1, 2), at, frame, fx: (fy * height) / width, fy },
+        ...{ pair: pairOf(1, 1, 2), at: here, frame, fx: (fy * height) / width, fy },
         ...{ pixel: 2 / (fy * height), stepScale: 0.1, doppler: false, beaming: false },
         ...{ exposure: stars ? 1 : 0, grid: !stars, paint: !stars, width, height, every },
       }),
@@ -113,5 +124,19 @@ describe.skipIf(!hasGpu)("the picture of the two holes", () => {
     expect(await picture({ edges: "still", frames: 20 })).toEqual(smooth);
     // Kept, not lost, in the pictures after.
     expect(await picture({ edges: "always", frames: 3 })).toEqual(smooth);
+  });
+
+  it("is coarser while the view changes too slowly, and in full once it holds still", async () => {
+    const full = await picture({ times: 4 });
+    const shares: number[] = [];
+    const coarse = await picture({ times: 4, moving: 12, shares });
+    expect(shares[0]).toBe(1);
+    expect(shares.at(-1)).toBe(0.25);
+    // The same view, only less sharp: far nearer to it than to an empty picture.
+    expect(apart(coarse, full)).toBeGreaterThan(0);
+    expect(apart(coarse, full)).toBeLessThan(0.3 * apart(full, new Float64Array(full.length)));
+    expect(await picture({ moving: 12, frames: 20 })).toEqual(await picture({}));
+    const smooth = await picture({ edges: "always" });
+    expect(await picture({ moving: 12, frames: 60, edges: "still" })).toEqual(smooth);
   });
 });
