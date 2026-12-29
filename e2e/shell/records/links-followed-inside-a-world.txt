@@ -1,0 +1,51 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> follow #case=alpha&size=7&map=1
+  · alpha#1 knobs {"size":7,"scene":"plain"}
+  · replace #case=alpha&size=7&map=1
+  address: #case=alpha&size=7&map=1
+  map: shown
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: map-open
+> follow #case=alpha&size=7&at=p1_20
+  · alpha#1 pose 20
+  · replace #case=alpha&size=7&at=p1_20
+  address: #case=alpha&size=7&at=p1_20
+  status: at 20.0
+  map: —
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  body: —
+> follow #case=alpha&at=p9_20
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  address: #case=alpha
+  notice: The view in this link could not be restored; starting fresh.
+> follow #case=beta&at=p1_3
+  · beta create
+  · beta#2 init
+  · beta#2 knobs {"size":1}
+  · beta#2 pose 3
+  · alpha#1 dispose
+  · replace #case=beta&at=p1_3
+  · beta#2 move 0,0,0 look 0,0,0
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta&at=p1_3
+  status: at 3.0
+  objective: ○ Go deep
+  map: shown
+  panel: Beta
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: map-open

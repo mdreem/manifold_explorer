@@ -1,0 +1,22 @@
+> open #case=alpha&size=4&map=1&at=p1_12.5
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":4,"scene":"plain"}
+  · alpha#1 pose 12.5
+  · replace #case=alpha&size=4&map=1&at=p1_12.5
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha&size=4&map=1&at=p1_12.5
+  status: at 12.5
+  objective: ○ Go far
+  map: shown
+  panel: Alpha
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: map-open
+  legend: open
+> press l
+  · replace #case=alpha&size=4&map=1&at=p1_12.5
+  · copied #case=alpha&size=4&map=1&at=p1_12.5
+  · alpha#1 keys copyLink
+  notice: Link to this view copied

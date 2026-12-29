@@ -141,6 +141,10 @@ _architecture fitness functions_.
 - **A smoke test** (`npm run smoke`, after `npm run build`) opens every world of the built site in a
   headless browser with a software graphics driver. It fails if a world reports an error, stays blank
   or does not move while W is held.
+- **Characterization tests** of the shell (`npm run test:shell`, in `e2e/shell/`) play some fifty
+  visits in a browser, with stand-in worlds and a clock that only the test moves, and compare what
+  happened with the records in `e2e/shell/records/`. A record says what the app did, not what is
+  right: it shows what a change to the shell changes for the viewer.
 
-CI runs types, lint, tests, build and the smoke test on every pull request. On master the same checks
+CI runs types, lint, tests, build and the browser tests on every pull request. On master the same checks
 are the first job of the deploy, so nothing goes live without them.

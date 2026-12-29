@@ -1,0 +1,27 @@
+> open without a link
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0.25 look 0.05,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  gallery: Choose a world
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> click "Benchmark view (B)" in panel
+  · alpha#1 benchmark
+  status: at 100.0
+  frame rate: shown
+> press Escape
+  gallery: —
+  about: About Alpha
+  status: at 100.1
+> press Escape
+  about: —
+> wait 1 s
+  status: at 100.3

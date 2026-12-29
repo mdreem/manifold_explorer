@@ -1,0 +1,50 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> press i
+  · alpha#1 keys about
+  about: About Alpha
+> press g
+> click the text of the card
+> press m
+> press v
+> press i
+  · alpha#1 keys about
+  about: —
+> press i
+  · alpha#1 keys about
+  about: About Alpha
+> click the text of the card
+> press g
+  · alpha#1 keys gallery
+  gallery: Choose a world
+  about: —
+> press i
+> press Escape
+  gallery: —
+> press v
+  · alpha#1 keys compare
+  gallery: Compare Alpha with…
+> press Escape
+  gallery: —
+> click "About" in commands
+  about: About Alpha
+> click "Worlds" in commands
+  gallery: Choose a world
+  about: —
+> press Escape
+  gallery: —
+> click the objective
+  about: About Alpha
+> hold w for 0.5 s

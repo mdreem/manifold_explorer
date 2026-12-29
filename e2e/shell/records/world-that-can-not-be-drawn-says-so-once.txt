@@ -1,0 +1,39 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> (alpha: drawError "no paint")
+  notice: Something went wrong drawing this world: no paint
+> wait 9 s
+  notice: —
+> wait 1 s
+> click "Worlds" in commands
+  gallery: Choose a world
+> click "Beta" in gallery
+  · beta create
+  · beta#2 init
+  · beta#2 knobs {"size":1}
+  · alpha#1 dispose
+  · push #case=beta
+  · beta#2 move 0,0,0 look 0,0,0
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta
+  gallery: —
+  objective: ○ Go deep
+  map: shown
+  panel: Beta
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: map-open
+> (beta: drawError "no brush")
+  notice: Something went wrong drawing this world: no brush

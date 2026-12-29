@@ -1,0 +1,39 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> press g
+  · alpha#1 keys gallery
+  gallery: Choose a world
+> click "Second tour" in gallery
+  · beta create
+  · beta#2 init
+  · beta#2 knobs {"size":1}
+  · alpha#1 dispose
+  · push #case=beta
+  · beta#2 reset
+  · beta#2 move 0,0,0 look 0,0,0
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta
+  gallery: —
+  tour: Second tour · 1 / 1 / Beta, and that is all. / Your turn: Go deep [Explore this world | Next tour: Broken tour | Back to where I was]
+  objective: ○ Go deep
+  map: shown
+  panel: Beta
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: touring map-open
+> click "Explore this world" in tour
+  tour: —
+  body: map-open
+> wait 1 s

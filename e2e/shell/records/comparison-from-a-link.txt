@@ -1,0 +1,49 @@
+> open #case=alpha&at=p1_2&vs=case%3Dbeta%26size%3D4%26at%3Dp1_5
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · alpha#1 pose 2
+  · beta create
+  · replace #case=alpha&at=p1_2
+  · beta#2 init
+  · alpha#1 move 0,0,0 look 0,0,0
+  · beta#2 knobs {"size":4}
+  · beta#2 pose 5
+  · replace #case=alpha&at=p1_2.0&vs=case%3Dbeta%26size%3D4%26at%3Dp1_5.0
+  · beta#2 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha&at=p1_2.0&vs=case%3Dbeta%26size%3D4%26at%3Dp1_5.0
+  status: at 2.0
+  objective: ○ Go far
+  panes: Alpha,Beta
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare* Share Controls*
+  legend: open
+> follow #case=alpha&vs=case%3Dbeta%26size%3D6%26at%3Dp1_1
+  · beta#2 knobs {"size":6}
+  · beta#2 pose 1
+  · replace #case=alpha&vs=case%3Dbeta%26size%3D6
+  address: #case=alpha&vs=case%3Dbeta%26size%3D6
+> follow #case=alpha&vs=case%3Dbeta%26at%3Dp9_1
+  · beta#2 knobs {"size":1}
+  · replace #case=alpha&vs=case%3Dbeta
+  address: #case=alpha&vs=case%3Dbeta
+  notice: The view in this link could not be restored; starting fresh.
+> follow #case=alpha&vs=case%3Dgamma
+  · gamma create
+  · replace #case=alpha&vs=case%3Dbeta
+  · gamma#3 init
+  · gamma#3 knobs {}
+  · beta#2 dispose
+  · replace #case=alpha&vs=case%3Dgamma
+  · gamma#3 move 0,0,0 look 0,0,0
+  address: #case=alpha&vs=case%3Dgamma
+  panes: Alpha,Gamma
+> follow #case=alpha
+  · gamma#3 dispose
+  · replace #case=alpha
+  · replace #case=alpha
+  address: #case=alpha
+  panes: —
+  toolbar: Worlds About Map Restart Compare Share Controls*

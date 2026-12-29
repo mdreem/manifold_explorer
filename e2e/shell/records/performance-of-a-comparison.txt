@@ -1,0 +1,26 @@
+> open #case=alpha&vs=case%3Dbeta
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · beta create
+  · replace #case=alpha
+  · beta#2 init
+  · alpha#1 move 0,0,0 look 0,0,0
+  · beta#2 knobs {"size":1}
+  · replace #case=alpha&vs=case%3Dbeta
+  · beta#2 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha&vs=case%3Dbeta
+  status: at 0.0
+  objective: ○ Go far
+  panes: Alpha,Beta
+  frame rate: shown
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare* Share Controls*
+  legend: open
+> wait 1 s
+> click "Copy performance data" in fps
+  · copied World: Alpha | Beta
+  · copied View: #case=alpha&at=p1_0.0&vs=case%3Dbeta%26at%3Dp1_0.0
+  notice: Performance data copied

@@ -1,0 +1,15 @@
+> open #case=gamma
+  · gamma create
+  · gamma#1 init
+  · gamma#1 knobs {}
+  · replace #case=gamma
+  · gamma#1 move 0,0,0 look 0,0,0
+  title: Gamma · Manifold Explorer
+  view: 3D view: About Gamma
+  address: #case=gamma
+  status: at 0.0
+  frame rate: shown
+  panel: Gamma
+  toolbar: Worlds About Compare Share Controls*
+  legend: open
+> wait 1 s
