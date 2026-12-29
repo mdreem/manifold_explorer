@@ -1,4 +1,5 @@
 import type { Tour } from "../shell/case";
+import * as flights from "./wormhole/flights";
 
 /**
  * Guided tours: each opens a world, then an autopilot flies or walks while captions explain
@@ -155,6 +156,70 @@ export const tours: readonly Tour[] = [
       {
         caption:
           "On the map the dot is now on the lower sheet: the other universe. The throat is the narrowest circle between the two.",
+      },
+    ],
+  },
+  {
+    id: "wormhole-flights",
+    thumb: "tour-wormhole-flights",
+    title: "Five flights through a wormhole",
+    blurb:
+      "Engine off: straight through, flung back, only just through, a corkscrew and looking back.",
+    caseId: "wormhole",
+    params: { flight: "real" },
+    steps: [
+      {
+        caption:
+          "Five flights with the engine off: only the aim differs. First straight at the middle, at 0.9 c, in slow motion.",
+        at: flights.PAST_THE_PLANET,
+        knobs: { timeScale: 0.5 },
+        until: "through",
+      },
+      {
+        caption:
+          "The bright dot is a planet. Your speed squeezes the view forward, so when it looks large and still ahead, you are already passing it.",
+        seconds: 15,
+      },
+      {
+        caption:
+          "Now at 0.6 c, aimed 1 % outside the throat's radius. Watch the map: the ship goes nearly once round the throat, and is flung back.",
+        at: flights.FLUNG_BACK,
+        knobs: { timeScale: 1 },
+        until: "swung",
+      },
+      {
+        caption:
+          "The same start, aimed 0.6° further in. Round the throat again, but this time it lets us through.",
+        at: flights.JUST_THROUGH,
+        until: "through",
+      },
+      {
+        caption:
+          "Between the two lies an aim that would circle for ever, like a pencil on its tip. The way is the same at any speed, because nothing pulls on the ship.",
+        seconds: 9,
+      },
+      {
+        caption:
+          "A throat ten times as long as its radius, entered at a slant. We wind through it like a corkscrew. Each ring is the whole other universe once more.",
+        at: flights.CORKSCREW,
+        knobs: { length: 5 },
+        until: "through",
+      },
+      {
+        caption:
+          "Half way. The light of each ring went half a turn further round the tunnel than that of the ring before, so the planet shows up again and again.",
+        seconds: 13,
+      },
+      {
+        caption:
+          "Last, slowly and backwards, with a longer exposure. The sky ahead of you is home.",
+        at: flights.LOOKING_BACK,
+        knobs: { length: 0.5, timeScale: 3, exposure: 3 },
+        until: "through",
+      },
+      {
+        caption:
+          "Home closes to a ball behind us: the whole universe we came from, seen through the throat. In a moment the planet slides past.",
       },
     ],
   },

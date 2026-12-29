@@ -44,7 +44,7 @@ describe("flying through the wormhole", () => {
       near ||= sim.ship.l < 1.5;
       return near && sim.ship.l > 5;
     });
-    expect(reached).toEqual([]);
+    expect(reached).toEqual(["swung"]);
     expect(news).toHaveLength(1);
     expect(news[0]).toMatch(/swung around/);
   });

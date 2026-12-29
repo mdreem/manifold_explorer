@@ -153,6 +153,7 @@ export const cases: readonly CaseEntry[] = [
     challenges: [
       { id: "through", text: "Fly through the throat into the other universe." },
       { id: "back", text: "Come back home through the throat." },
+      { id: "swung", text: "Swing round the throat and come out on the side you came from." },
     ],
     create: async () => (await import("./wormhole/wormhole-case")).wormhole(),
   },

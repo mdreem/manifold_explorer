@@ -48,6 +48,13 @@ describe("TourRun", () => {
     expect(r.progress).toBe(1);
   });
 
+  it("changes all knobs at once in a step that cuts to another place", () => {
+    const cut = { caption: "Cut.", at: "p1_1", knobs: { rho: 0.7, scene: "b" } };
+    const r = new TourRun({ ...tour, steps: [cut] }, () => 0.3);
+    expect(r.enter(0)).toEqual({ rho: 0.7, scene: "b" });
+    expect(r.tick(0.1).knobs).toBeUndefined();
+  });
+
   it("glides numeric knobs and sets the others at once", () => {
     const r = run();
     expect(r.enter(2)).toEqual({ scene: "b" });
