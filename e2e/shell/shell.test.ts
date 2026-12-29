@@ -364,7 +364,7 @@ describe("in a world", () => {
       v.run("click the text of the card", () => {
         (document.activeElement as HTMLElement).blur();
       });
-    // While the card's button has the focus, letters do nothing.
+    // The card's button has the focus: G, I and H act from there, other letters do nothing.
     await v.press("i");
     await v.press("g");
     await leaveTheButton();
@@ -383,6 +383,17 @@ describe("in a world", () => {
     await v.press("Escape");
     await v.run("click the objective", () => document.getElementById("objective")!.click());
     await v.hold("w");
+  });
+  visit("card and gallery closed by the key that opened them", "#case=alpha", async (v) => {
+    await v.press("i");
+    await v.hold("w");
+    await v.press("r");
+    await v.press("h");
+    await v.press("i");
+    await v.press("i");
+    await v.press("g");
+    await v.press("i");
+    await v.press("g");
   });
   visit("benchmark view until you move", "#case=alpha", async (v) => {
     await v.press("b");

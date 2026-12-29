@@ -1,0 +1,37 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> press i
+  · alpha#1 keys about
+  about: About Alpha
+> hold w for 0.5 s
+> press r
+> press h
+  · alpha#1 keys hideHelp
+  toolbar: Worlds About Map Restart Compare Share Controls
+  legend: folded
+> press i
+  · alpha#1 keys about
+  about: —
+> press i
+  · alpha#1 keys about
+  about: About Alpha
+> press g
+  · alpha#1 keys gallery
+  gallery: Choose a world
+  about: —
+> press i
+> press g
+  · alpha#1 keys gallery
+  gallery: —
