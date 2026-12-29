@@ -46,10 +46,12 @@ export function speedText(gamma: number): string {
   const g = Math.max(1, gamma);
   const beta = Math.sqrt(1 - 1 / (g * g));
   if (beta < 0.99) return `${beta.toFixed(2)} c`;
-  // 1 − β ≈ 1 / 2γ², computed without cancellation.
-  const digits = Math.ceil(-Math.log10(1 / (g * g * (1 + beta))));
-  const cut = 10 ** digits;
-  return `${(Math.floor(beta * cut) / cut).toFixed(digits)} c`;
+  // 1 − β = 1 / (γ² (1 + β)), without cancellation. β itself has no digits left for it from γ ≈ 10⁸
+  // on, so the text is made from what is missing to 1: some nines and one more digit.
+  const missing = Math.max(1 / (g * g * (1 + beta)), 1e-30);
+  const digits = Math.ceil(-Math.log10(missing));
+  const last = 10 - Math.min(10, Math.ceil(missing * 10 ** digits - 1e-6));
+  return `0.${"9".repeat(digits - 1)}${last} c`;
 }
 
 /**

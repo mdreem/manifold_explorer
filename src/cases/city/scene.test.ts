@@ -62,6 +62,32 @@ describe("the picture of the city", () => {
     expect(look({ shadows: false }).scene.casters.people).toEqual([]);
   });
 
+  it("shows cars as far as the city is drawn, where the haze hides that they come and go", () => {
+    for (const reach of [120, 320, 600]) {
+      const { camera, scene } = look({ reach, density: 1 });
+      const away = scene.cars.map((c) => Math.hypot(...c.seen.map((x, i) => x - camera.eye[i])));
+      expect(Math.max(...away)).toBeGreaterThan(0.95 * reach);
+      expect(Math.max(...away)).toBeLessThanOrEqual(reach);
+    }
+  });
+
+  it("shows people as far as the city is drawn, and nobody behind the houses", () => {
+    const at = (some: Partial<CityKnobs>, pose?: string): number[] =>
+      look({ crowd: 12, ...some }, pose).scene.walkers.map(({ places: [{ frame: f }] }) =>
+        Math.hypot(f[12], f[13], f[14]),
+      );
+    // Down a street from its middle, where the houses hide all but this street and the crossings.
+    const street = at({}, "32_1.6_53_0_0_0_9");
+    expect(Math.max(...street)).toBeGreaterThan(250);
+    expect(street.length).toBeLessThan(150);
+    // From above, up to where the haze is complete.
+    for (const reach of [200, 600]) {
+      const away = at({ reach }, "32_60_53_0_-0.3_1_9");
+      expect(Math.max(...away)).toBeGreaterThan(0.9 * reach);
+      expect(Math.max(...away)).toBeLessThan(reach + 3);
+    }
+  });
+
   it("does not change the simulation", () => {
     const { sim, camera } = look({ beta: 0.4 });
     const before = sim.getPose();

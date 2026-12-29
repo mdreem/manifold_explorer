@@ -1,0 +1,23 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> press v
+  · alpha#1 keys compare
+  gallery: Compare Alpha with…
+> click "Broken" in gallery
+  · broken create
+  · broken#2 init
+  · broken#2 dispose
+  gallery: —
+  notice: Could not open Broken: it is broken

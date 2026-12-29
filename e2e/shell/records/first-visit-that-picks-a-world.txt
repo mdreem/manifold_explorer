@@ -1,0 +1,42 @@
+> open without a link
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0.25 look 0.05,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  gallery: Choose a world
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> click "Beta" in gallery
+  · beta create
+  · beta#2 init
+  · alpha#1 move 0,0,0 look 0,0,0
+  · beta#2 knobs {"size":1}
+  · alpha#1 dispose
+  · push #case=beta, leaving "Alpha · Manifold Explorer"
+  · beta#2 move 0,0,0 look 0,0,0
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta
+  gallery: —
+  about: About Beta
+  objective: ○ Go deep
+  map: shown
+  panel: Beta
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: map-open
+> click "Start exploring" in about
+  · mouse captured
+  about: —
+> press i
+  · beta#2 keys about
+  about: About Beta
+> press i
+  · beta#2 keys about
+  about: —

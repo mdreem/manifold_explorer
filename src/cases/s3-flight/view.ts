@@ -135,7 +135,8 @@ export class FlightView implements View<FlightSim> {
       this.written = 0;
     }
     if (trail.dropped === this.written) return;
-    for (let n = Math.max(this.written, trail.dropped - TRAIL_CAPACITY); n < trail.dropped; n++) {
+    const first = Math.max(this.written, trail.dropped - TRAIL_CAPACITY);
+    for (let n = first; n < trail.dropped; n++) {
       const place = n % TRAIL_CAPACITY;
       this.crumbs.set(trail.at(place), place * FLOATS_PER_INSTANCE);
       this.crumbs.set(
@@ -144,7 +145,10 @@ export class FlightView implements View<FlightSim> {
       );
     }
     this.written = trail.dropped;
-    to.write(this.crumbs, Math.min(trail.dropped, TRAIL_CAPACITY));
+    // Only the new ones, unless they go past the last place and on from the first.
+    const [from, last] = [first % TRAIL_CAPACITY, (trail.dropped - 1) % TRAIL_CAPACITY];
+    const count = Math.min(trail.dropped, TRAIL_CAPACITY);
+    to.write(this.crumbs, count, from <= last ? [from, last + 1] : [0, count]);
   }
 
   render(sim: FlightSim, encoder: GPUCommandEncoder, target: RenderTarget): void {

@@ -7,7 +7,7 @@ const ALWAYS_LIVE = ["error", "loading", "notice"];
  * counting its focusable elements. Returns the function that gives the page back.
  *
  * The browser's own `<dialog>` does the same, but it also swallows the keys with which the view
- * closes its cards (W, G, I).
+ * closes its cards (G, I).
  */
 export function openModal(root: HTMLElement, onEscape: () => void): () => void {
   const rest = [...document.body.children].filter(

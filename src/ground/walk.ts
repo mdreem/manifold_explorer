@@ -2,7 +2,7 @@ import { type Avatar, Gait } from "../character/gait";
 import { type Mat4, multiply } from "../math/mat4";
 import type { Space } from "../math/space";
 import { seeded } from "../math/random";
-import { type ControlSet, FLY_LINES, WALK } from "../shell/controls";
+import { type ControlSet, FLOAT_LINES, FLY_LINES, WALK } from "../shell/controls";
 import { applyLook } from "../shell/flight-step";
 import type { InputFrame } from "../shell/input";
 import { RUN_BOOST, easeVelocity, flyTarget } from "../shell/motion";
@@ -15,7 +15,10 @@ const SIM_STEP = 1 / 60;
 /** Upwards, in m/s. */
 const JUMP_SPEED = 4.5;
 const TAKE_OFF_SPEED = 4;
-/** Without gravity, holding the jump key lifts you: how fast that grows (m/s²), and to what. */
+/**
+ * Without gravity, holding the key for up or down moves you that way: how fast that grows (m/s²),
+ * and to what.
+ */
 const LIFT = { acceleration: 4, most: 3 } as const;
 /** Pitch of the camera (rad): at the start, and as far as it goes up and down. */
 const PITCH = { start: 0.35, least: -0.5, most: 1.3 } as const;
@@ -68,6 +71,8 @@ export class Walk<P extends { h: number }> {
   /** Height above the ground (m), and how fast it grows. */
   private _height = 0;
   private climbing = 0;
+  /** There is no gravity to bring you down. */
+  private weightless = false;
   private _pitch: number;
   private _walked = 0;
   private _time = 0;
@@ -118,9 +123,10 @@ export class Walk<P extends { h: number }> {
   }
 
   controls(): ControlSet {
-    return this.flight
-      ? { mode: "fly", lines: [...FLY_LINES, { actions: ["toggleFly"], label: "land" }] }
-      : { mode: "walk", lines: [...WALK.lines, { actions: ["toggleFly"], label: "take off" }] };
+    if (this.flight)
+      return { mode: "fly", lines: [...FLY_LINES, { actions: ["toggleFly"], label: "land" }] };
+    const lines = this.weightless ? FLOAT_LINES : WALK.lines;
+    return { mode: "walk", lines: [...lines, { actions: ["toggleFly"], label: "take off" }] };
   }
 
   /** The ground has changed its shape; everyone stays where they are on it. */
@@ -230,8 +236,11 @@ export class Walk<P extends { h: number }> {
     const [right, up, forward] = input.move;
     const speed = Math.hypot(forward, right) * top;
     if (up > 0 && k.g > 0 && this._height <= 0) this.climbing = JUMP_SPEED;
-    if (up > 0 && k.g === 0)
-      this.climbing = Math.min(this.climbing + LIFT.acceleration * dt, LIFT.most);
+    this.weightless = k.g === 0;
+    if (up !== 0 && this.weightless) {
+      const way = Math.sign(up);
+      this.climbing = way * Math.min(way * this.climbing + LIFT.acceleration * dt, LIFT.most);
+    }
     substeps(dt, SIM_STEP, (h) => {
       ground.walk(this.player, (forward * top * h) / unit, (right * top * h) / unit);
       this.rise(h, k.g);

@@ -58,14 +58,19 @@ export function carsInSight(
         // They keep to the right: towards +x (east) on the +z (south) side, and so on.
         const side = along === 0 ? dir : -dir;
         const line = (street + 0.5) * PITCH + side * LANE;
+        // How far up and down this street cars are seen.
+        const seen = Math.sqrt(reach ** 2 - (line - eye[across]) ** 2);
+        if (Number.isNaN(seen)) continue;
         const velocity: [number, number, number] = [0, 0, 0];
         velocity[along] = dir * beta;
         // Group g is at `g·PITCH + dir·(driven + phase)`, counted from a crossing.
         const drift = dir * (driven + phase) + PITCH / 2;
-        // Cars seen within reach may since have gone on by up to β/(1 − β) times as far.
-        const far = reach / Math.max(0.03, 1 - beta) + PITCH;
-        const first = Math.ceil((eye[along] - far - drift) / PITCH);
-        const last = Math.floor((eye[along] + far - drift) / PITCH);
+        // Light from within reach was at most `reach` on its way, in which a car goes β times that.
+        const gone = delay ? dir * beta * reach : 0;
+        const from = eye[along] - seen + Math.min(0, gone) - PLACES[2];
+        const to = eye[along] + seen + Math.max(0, gone) - PLACES[0];
+        const first = Math.ceil((from - drift) / PITCH);
+        const last = Math.floor((to - drift) / PITCH);
         for (let g = first; g <= last; g++)
           PLACES.forEach((offset, p) => {
             const rnd = lot(2 * street + (dir > 0 ? 1 : 0), g, 2 * p + (along === 0 ? 1 : 0));
@@ -73,9 +78,9 @@ export function carsInSight(
             const now: [number, number, number] = [0, 0, 0];
             now[along] = g * PITCH + drift + offset;
             now[across] = line;
-            const from = now.map((x, i) => x - eye[i]) as unknown as V3;
-            const s = delay ? lookBack(from, velocity) : 0;
-            if ((delay ? s : Math.hypot(...from)) > reach) return;
+            const away = now.map((x, i) => x - eye[i]) as unknown as V3;
+            const s = delay ? lookBack(away, velocity) : 0;
+            if ((delay ? s : Math.hypot(...away)) > reach) return;
             const kind = rnd();
             // A bus needs the middle of a group to itself, so it only comes there.
             const style = kind < 0.12 && p === 1 ? 3 : kind < 0.25 ? 2 : kind < 0.62 ? 0 : 1;

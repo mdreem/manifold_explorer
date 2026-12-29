@@ -20,6 +20,10 @@ describe("keyTargetKind", () => {
     expect(keyTargetKind({ tag: "button", inOverlay: true }, "KeyW")).toBe("ui");
     expect(keyTargetKind({ tag: "div", inOverlay: true }, "Enter")).toBe("ui");
   });
+  it("hears the keys that open and close dialogs also from inside one", () => {
+    for (const code of ["KeyG", "KeyI", "KeyH"])
+      expect(keyTargetKind({ tag: "button", inOverlay: true }, code)).toBe("view");
+  });
   it("leaves Shift to a focused control (Shift+Tab)", () => {
     expect(keyTargetKind({ tag: "button", inPanel: true }, "ShiftLeft")).toBe("ui");
   });

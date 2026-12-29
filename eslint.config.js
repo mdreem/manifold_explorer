@@ -17,7 +17,7 @@ const noOtherWorld = {
 const noDrawing = {
   // What only makes data for the graphics card (meshes, instances, colours) is no drawing yet.
   regex:
-    "(/render/(?!(curved/(mesh-data|instances|textured-mesh)|colour)$)|/(view|diagram|drawer)$|/people/people$|/scenery/(scenery|materials)$|/ground/meadow$|/shell/(gpu|compositor|app|hud)$)",
+    "(/render/(?!(curved/(mesh-data|instances|textured-mesh)|colour)$)|/(view|diagram|drawer)$|/people/people$|/scenery/(scenery|materials)$|/ground/meadow$|/shell/(gpu|compositor|panes|app|hud)$)",
   allowTypeImports: true,
   message: "A simulation knows nothing about drawing; only types may come from there.",
 };

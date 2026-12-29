@@ -49,7 +49,9 @@ export class Cover {
   }
 
   private cell(g: Mat4): Cell {
-    // No element but 1 fixes the centre of the domain, so the centre names the cell.
+    // No element but 1 fixes the centre of the domain, so the centre names the cell. As far as one
+    // can see in H³ (4.5 radii), two ways to a cell differ by up to 5e-12, and no centre comes
+    // nearer than 2e-8 to where the rounding changes.
     const key = `${Math.round(g[12] * 1e4)},${Math.round(g[13] * 1e4)},${Math.round(g[14] * 1e4)}`;
     let c = this.cells.get(key);
     if (!c) {

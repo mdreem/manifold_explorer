@@ -2,7 +2,7 @@ import type { CityThings } from "../../city/drawer";
 import { SIGNAL } from "../../city/furniture";
 import { type Box, boxRound, unhidden } from "../../city/horizon";
 import { PAINTS, type Placed } from "../../city/plan";
-import { KERB_HEIGHT, PITCH } from "../../city/street";
+import { KERB, KERB_HEIGHT, PITCH } from "../../city/street";
 import { type Car, type LightState, carsInSight, walkersOf } from "../../city/traffic";
 import { VEHICLES } from "../../city/vehicle";
 import { type LightBoost, dopplerOf } from "../../math/boost";
@@ -31,9 +31,9 @@ const SMALL = 130;
 const MOVING_SHADOWS = 100;
 /** How far things may stand from the edge of a map and still throw a shadow onto it (m). */
 const SHADOW_MARGIN = 45;
-/** Cars are drawn up to here (m), however far you see. */
-const CARS_WITHIN = 260;
 const PERSON: Bounds = { radius: 0.9, top: 2.1 };
+/** The way round a block, with the people on it. */
+const PAVEMENT: Bounds = { radius: Math.SQRT2 * KERB, top: PERSON.top };
 const NONE: readonly Box[] = [];
 const WHEELS = Object.values(VEHICLES).map((v) => v.wheel);
 
@@ -95,7 +95,7 @@ export interface CityScene {
   readonly bulbs: readonly Bulb[];
   /** What moves and casts a shadow, in the picture or not. */
   readonly casters: { readonly cars: CityThings; readonly people: readonly WalkingPerson[] };
-  /** All cars near enough to be seen, for the map. */
+  /** All cars that are not lost in the haze, for the map. */
   readonly cars: readonly Car[];
   /** A red light close by looks green. */
   readonly redLooksGreen: boolean;
@@ -110,7 +110,8 @@ interface Found {
 
 interface Walker {
   readonly seen: V3;
-  readonly walker: WalkingPerson;
+  /** Worked out only for those who are drawn or cast a shadow. */
+  readonly walker: () => WalkingPerson;
 }
 
 /** The frame of something that stands at `at`, seen from `eye` along the axes that `to` turns to. */
@@ -169,6 +170,7 @@ class Gathering {
     const near = this.blocksNear();
     // First whole blocks, then what stands on those that can be seen.
     for (const cell of unhidden(this.camera.eye, near)) this.addBlock(cell);
+    this.addCrowds(near);
     const { cars, casters } = this.addCars();
     for (const f of unhidden(this.camera.eye, this.found)) f.draw?.();
     return {
@@ -211,7 +213,6 @@ class Gathering {
     for (const p of b.bins) this.addSmall("bin", p);
     for (const p of b.parked) this.addSmall(`vehicle-${p.style}`, p, 0);
     for (const t of b.trees) this.addTree(t);
-    if (away < 170) this.addCrowd(cell);
     // The signals on this block's corners, each across the crossing from the cars it is for.
     for (let q = 0; q < 4; q++) {
       const signal = signalAt(cell.i, cell.j, q);
@@ -298,28 +299,38 @@ class Gathering {
       const all = walkersOf([i, j], count, this.camera.eye, this.sim.walked, PACE / c, delay);
       crowd = all.map((w, who) => ({
         seen: w.seen,
-        walker: {
+        walker: () => ({
           // The same person whoever else is in sight.
           who: Math.abs(31 * i + 17 * j + who),
           places: [{ frame: this.frameAt(w.seen, w.turn), velocity: this.inCamera(w.velocity) }],
           distance: w.distance,
-        },
+        }),
       }));
       this.crowds.set(cell, crowd);
     }
     return crowd;
   }
 
-  private addCrowd(cell: Cell): void {
+  /** The people of the blocks whose pavement can be seen, which is far fewer than their roofs. */
+  private addCrowds(near: readonly Cell[]): void {
+    const around = this.inPicture(PAVEMENT);
     const seen = this.inPicture(PERSON);
-    for (const w of this.crowdOf(cell))
-      if (seen(w.seen)) this.find(w.seen, PERSON, () => this.walkers.push(w.walker));
+    const pavements = near.map((cell) => {
+      const [x, z] = cell.block.centre;
+      return { cell, solids: cell.solids, box: boxRound(x, z, KERB, KERB_HEIGHT + PERSON.top) };
+    });
+    for (const { cell } of unhidden(this.camera.eye, pavements)) {
+      const [x, z] = cell.block.centre;
+      if (!around([x, KERB_HEIGHT, z])) continue;
+      for (const w of this.crowdOf(cell))
+        if (seen(w.seen)) this.find(w.seen, PERSON, () => this.walkers.push(w.walker()));
+    }
   }
 
   private castingPeople(near: readonly Cell[]): WalkingPerson[] {
     return near
       .filter((cell) => across(this.camera.eye, cell.block.centre) < MOVING_SHADOWS)
-      .flatMap((cell) => this.crowdOf(cell).map((w) => w.walker));
+      .flatMap((cell) => this.crowdOf(cell).map((w) => w.walker()));
   }
 
   /** Metres that light has come from a place, or none if it needs no time. */
@@ -349,8 +360,7 @@ class Gathering {
     const { sim } = this;
     const { eye } = this.camera;
     const { traffic, density, reach, delay, contraction } = this.k;
-    const within = Math.min(reach, CARS_WITHIN);
-    const cars = carsInSight(eye, sim.driven, traffic, density, within, delay);
+    const cars = carsInSight(eye, sim.driven, traffic, density, reach, delay);
     const squeeze = contraction ? Math.sqrt(1 - traffic ** 2) : 1;
     // A car that comes towards you is seen that much longer than it is.
     const stretch = Math.max(1, squeeze / (delay ? 1 - traffic : 1));

@@ -33,6 +33,29 @@ Worlds are loaded on first use.
 For a comparison, each world draws into its own offscreen picture and a small compositor
 (`src/shell/compositor.ts`) puts the pictures on the screen, so worlds need no code for that either.
 
+## The shell
+
+`App` (`src/shell/app.ts`) runs the frame loop, opens worlds, writes the address and connects the parts
+below. What a part is about it does not know itself.
+
+| Question                                                     | Who knows                               |
+| ------------------------------------------------------------ | --------------------------------------- |
+| Who steers: you, a tour, the first drift, the benchmark view | `ActivityMachine` (`activity.ts`)       |
+| Which dialog is open: none, the gallery, the About card      | `Dialogs` (`dialogs.ts`)                |
+| Which worlds are on screen, one or two, and how to draw them | `Panes` (`panes.ts`)                    |
+| Is a world loading, there, or failed                         | `CaseHost` (`case-host.ts`), one a pane |
+| How far a tour is, and the way back from it                  | `Tours` (`tours.ts`)                    |
+| What link describes the view                                 | `linkTo` (`view-link.ts`)               |
+
+The first four are _state machines_, and independent of each other: a dialog can be open while a
+tour waits and a second world loads. In a statechart (David Harel) these are _orthogonal regions_. One
+machine for all of them would need a state for every combination. `activity.ts` holds its machine
+as a table, from an activity and a happening to the next activity. The parts of the shell only
+report what happened, and what follows from a change is written once, in `App.activityChanged`.
+
+The remaining coupling is in `App.switchTo`, which opens a world for four different reasons (`INTENTS`).
+It stays in one place because the order of its steps matters: the address before the title, for one.
+
 ## The folders
 
 ```
@@ -143,6 +166,10 @@ _architecture fitness functions_.
 - **A smoke test** (`npm run smoke`, after `npm run build`) opens every world of the built site in a
   headless browser with a software graphics driver. It fails if a world reports an error, stays blank
   or does not move while W is held.
+- **Characterization tests** of the shell (`npm run test:shell`, in `e2e/shell/`) play some fifty
+  visits in a browser, with stand-in worlds and a clock that only the test moves, and compare what
+  happened with the records in `e2e/shell/records/`. A record says what the app did, not what is
+  right: it shows what a change to the shell changes for the viewer.
 
-CI runs types, lint, tests, build and the smoke test on every pull request. On master the same checks
+CI runs types, lint, tests, build and the browser tests on every pull request. On master the same checks
 are the first job of the deploy, so nothing goes live without them.

@@ -18,6 +18,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "test:shell": "vitest run --config e2e/vitest.config.ts",
     "smoke": "node scripts/smoke/worlds.mjs",
     "bench:bh": "node bench/score.mjs base"
   },

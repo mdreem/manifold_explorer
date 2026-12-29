@@ -1,0 +1,88 @@
+> open #case=beta
+  · beta create
+  · beta#1 init
+  · beta#1 knobs {"size":1}
+  · replace #case=beta
+  · beta#1 move 0,0,0 look 0,0,0
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta
+  status: at 0.0
+  objective: ○ Go deep
+  map: shown
+  panel: Beta
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: map-open
+  legend: open
+> press g
+  · beta#1 keys gallery
+  gallery: Choose a world
+> click "First tour" in gallery
+  · alpha create
+  · alpha#2 init
+  · alpha#2 knobs {"size":3,"scene":"plain"}
+  · beta#1 dispose
+  · push #case=alpha&size=3, leaving "Beta · Manifold Explorer"
+  · alpha#2 reset
+  · alpha#2 move 0,0,1 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha&size=3
+  gallery: —
+  tour: First tour · 1 / 4 / Go. [Next › | I'll take over]
+  status: at 0.1
+  objective: ○ Go far
+  map: —
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  body: touring
+> click "Next ›" in tour
+  · alpha#2 move 0,0,0 look 0,0,0
+  · alpha#2 knobs {"size":3.1,"scene":"plain"}
+  tour: First tour · 2 / 4 / Grow. [‹ Back | Next › | I'll take over]
+> click "Next ›" in tour
+  · alpha#2 knobs {"size":6,"scene":"plain"}
+  · alpha#2 move 0,0,1 look 0.5,0,0
+  tour: First tour · 3 / 4 / Until far. [‹ Back | Next › | I'll take over]
+  status: at 0.2
+> click "‹ Back" in tour
+  · alpha#2 knobs {"size":3,"scene":"plain"}
+  · alpha#2 pose 0.1
+  · alpha#2 move 0,0,0 look 0,0,0
+  · alpha#2 knobs {"size":3.1,"scene":"plain"}
+  tour: First tour · 2 / 4 / Grow. [‹ Back | Next › | I'll take over]
+  status: at 0.1
+> click "Next ›" in tour
+  · replace #case=alpha&size=6
+  · alpha#2 knobs {"size":6,"scene":"plain"}
+  · alpha#2 move 0,0,1 look 0.5,0,0
+  address: #case=alpha&size=6
+  tour: First tour · 3 / 4 / Until far. [‹ Back | Next › | I'll take over]
+  status: at 0.2
+> click "Next ›" in tour
+  · alpha#2 move 0,0,0 look 0,0,0
+  tour: First tour · 4 / 4 / The end. / Your turn: Go far [‹ Back | Explore this world | Next tour: Second tour | Back to where I was]
+> click "Next tour: Second tour" in tour
+  · beta create
+  · beta#3 init
+  · beta#3 knobs {"size":1}
+  · alpha#2 dispose
+  · push #case=beta, leaving "Alpha · Manifold Explorer"
+  · beta#3 reset
+  · beta#3 move 0,0,0 look 0,0,0
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta
+  tour: Second tour · 1 / 1 / Beta, and that is all. / Your turn: Go deep [Explore this world | Next tour: Broken tour | Back to where I was]
+  status: at 0.0
+  objective: ○ Go deep
+  map: shown
+  panel: Beta
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: touring map-open
+> click "Back to where I was" in tour
+  · beta#3 pose 0.0
+  · replace #case=beta&at=p1_0.0
+  address: #case=beta&at=p1_0.0
+  tour: —
+  body: map-open

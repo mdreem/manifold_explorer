@@ -1,0 +1,40 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> hold w for 0.5 s
+  · alpha#1 move 0,0,1 look 0,0,0
+  · alpha#1 move 0,0,0 look 0,0,0
+  status: at 0.5
+> press g
+  · alpha#1 keys gallery
+  gallery: Choose a world
+> click "Alpha" in gallery
+  gallery: —
+> press g
+  · alpha#1 keys gallery
+  gallery: Choose a world
+> click "Alpha busy" in gallery
+  · alpha#1 knobs {"size":5,"scene":"busy"}
+  · alpha#1 reset
+  · alpha#1 pose 7
+  · push #case=alpha&size=5&scene=busy&at=p1_7, leaving "Alpha · Manifold Explorer"
+  address: #case=alpha&size=5&scene=busy&at=p1_7
+  gallery: —
+  status: at 7.0
+> click "Standard" in panel
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · alpha#1 reset
+  · push #case=alpha, leaving "Alpha · Manifold Explorer"
+  address: #case=alpha
+  status: at 0.0
