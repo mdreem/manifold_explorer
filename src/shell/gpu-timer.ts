@@ -60,10 +60,13 @@ export class GpuTimer {
       .then(() => {
         const t = new BigUint64Array(buffer.getMappedRange());
         const ms = Number(t[1] - t[0]) / 1e6;
-        buffer.unmap();
         if (ms >= 0 && ms < 1000) this.ms = Number.isNaN(this.ms) ? ms : this.ms * 0.9 + ms * 0.1;
-        this.free.push(buffer);
       })
-      .catch(() => {});
+      // A failed reading is no reason to stop measuring.
+      .catch(() => {})
+      .finally(() => {
+        buffer.unmap();
+        this.free.push(buffer);
+      });
   }
 }

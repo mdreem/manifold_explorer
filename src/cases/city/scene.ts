@@ -31,8 +31,6 @@ const SMALL = 130;
 const MOVING_SHADOWS = 100;
 /** How far things may stand from the edge of a map and still throw a shadow onto it (m). */
 const SHADOW_MARGIN = 45;
-/** Cars are drawn up to here (m), however far you see. */
-const CARS_WITHIN = 260;
 const PERSON: Bounds = { radius: 0.9, top: 2.1 };
 const NONE: readonly Box[] = [];
 const WHEELS = Object.values(VEHICLES).map((v) => v.wheel);
@@ -95,7 +93,7 @@ export interface CityScene {
   readonly bulbs: readonly Bulb[];
   /** What moves and casts a shadow, in the picture or not. */
   readonly casters: { readonly cars: CityThings; readonly people: readonly WalkingPerson[] };
-  /** All cars near enough to be seen, for the map. */
+  /** All cars that are not lost in the haze, for the map. */
   readonly cars: readonly Car[];
   /** A red light close by looks green. */
   readonly redLooksGreen: boolean;
@@ -349,8 +347,7 @@ class Gathering {
     const { sim } = this;
     const { eye } = this.camera;
     const { traffic, density, reach, delay, contraction } = this.k;
-    const within = Math.min(reach, CARS_WITHIN);
-    const cars = carsInSight(eye, sim.driven, traffic, density, within, delay);
+    const cars = carsInSight(eye, sim.driven, traffic, density, reach, delay);
     const squeeze = contraction ? Math.sqrt(1 - traffic ** 2) : 1;
     // A car that comes towards you is seen that much longer than it is.
     const stretch = Math.max(1, squeeze / (delay ? 1 - traffic : 1));

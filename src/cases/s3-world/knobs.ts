@@ -38,7 +38,7 @@ export const WORLD_KNOBS = [
   {
     kind: "number",
     key: "g",
-    hint: "Gravity, pointing away from the sphere's centre. At 0 a jump never comes down.",
+    hint: "Gravity, pointing away from the sphere's centre. At 0 a jump never comes down by itself: hold C to sink.",
     label: "Gravity g (m/s²)",
     min: 0,
     max: 30,
