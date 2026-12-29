@@ -119,6 +119,14 @@ export const NOISE_KNOBS = [
     options: { Landscape: "landscape", "From above": "flat" },
     default: "landscape",
   },
+  {
+    kind: "boolean",
+    key: "lumps",
+    basic: true,
+    label: "Show the lumps",
+    hint: "Colours dips blue and bumps orange, like fog, so that you see which lump bends which part of the picture. Nothing in space would look like that.",
+    default: false,
+  },
   flySpeedKnob("Movement speed", { min: 0.5, max: 20, step: 0.5, default: 5 }),
   effectKnob(
     "doppler",

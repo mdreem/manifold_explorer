@@ -1,3 +1,4 @@
+import { Fog } from "../../noise/fog";
 import { TileTexture, WallLight } from "../../noise/gpu";
 import { PARAMS_LENGTH } from "../../noise/params";
 import { viewShader } from "../../noise/shaders";
@@ -21,6 +22,7 @@ const GOALS: Record<NoiseSim["k"]["moving"], Goal | undefined> = {
 interface Stage {
   readonly tile: TileTexture;
   readonly wall: WallLight;
+  readonly fog: Fog;
   readonly planet: PlanetMaps;
 }
 
@@ -43,8 +45,11 @@ export class NoiseView implements View<NoiseSim> {
     await this.pass.init(context);
     const tile = new TileTexture(device);
     try {
-      const wall = await WallLight.create(device, tile);
-      this.stage = { tile, wall, planet: new PlanetMaps(device, () => this.pass.renew()) };
+      const [wall, fog] = await Promise.all([
+        WallLight.create(device, tile),
+        Fog.create(device, tile, context.gpu.format),
+      ]);
+      this.stage = { tile, wall, fog, planet: new PlanetMaps(device, () => this.pass.renew()) };
     } catch (e) {
       tile.dispose();
       throw e;
@@ -53,7 +58,7 @@ export class NoiseView implements View<NoiseSim> {
 
   render(sim: NoiseSim, encoder: GPUCommandEncoder, target: RenderTarget): void {
     if (!this.stage) return;
-    const { wall, planet } = this.stage;
+    const { wall, fog, planet } = this.stage;
     const { width, height } = target;
     if (sim.k.behind === "planet") planet.load();
     if (sim.k.behind === "wall")
@@ -64,6 +69,10 @@ export class NoiseView implements View<NoiseSim> {
     this.pass.render(encoder, target, how, (d, level) =>
       writeUniforms(d, sim, width, height, { level }),
     );
+    if (sim.k.lumps)
+      fog.render(encoder, { view: target.resolveView, width, height }, (d) =>
+        writeUniforms(d, sim, width, height),
+      );
   }
 
   diagram(sim: NoiseSim, d: DiagramContext): void {
@@ -74,6 +83,7 @@ export class NoiseView implements View<NoiseSim> {
     this.pass.dispose();
     this.stage?.tile.dispose();
     this.stage?.wall.dispose();
+    this.stage?.fog.dispose();
     this.stage?.planet.dispose();
   }
 }

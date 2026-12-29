@@ -66,7 +66,7 @@ fn through(start: vec3f, start_way: vec3f, most: i32) -> Ray {
   let h = P.proj.w;
   for (var i = 0; i < most; i++) {
     x += 0.5 * h * way;
-    let slope = slope_at(x);
+    let slope = potential_at(x).xyz;
     let along = dot(way, slope);
     way = unit(way - (2.0 * h / (1.0 - h * along)) * (slope - along * way));
     x += 0.5 * h * way;
@@ -94,4 +94,11 @@ fn follow(x: vec3f, way: vec3f) -> Seen {
     return Seen(LOST, vec3f(0.0));
   }
   return meet(ray.at, ray.way, 1e9);
+}
+
+// Where the ray traced back from the camera points, k = −e0 + vⁱ eᵢ, for someone at rest there. Its length is the
+// light's frequency for them.
+fn aim(ndc: vec2f) -> vec3f {
+  let v = unit(vec3f(ndc.x / P.proj.x, ndc.y / P.proj.y, -1.0));
+  return (-P.e0 + v.x * P.e1 + v.y * P.e2 + v.z * P.e3).xyz;
 }

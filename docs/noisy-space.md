@@ -36,6 +36,10 @@ at your height as a landscape (`src/cases/noise/landscape.ts`), or from above.
 - **It is not a rubber sheet.** Light does not roll down the slopes. It turns towards deeper ground because it is slower there, as in glass, and its bending is twice what the slope would do to something slow.
 - **At each point space is stretched the same in all directions** (_conformally flat_). So small shapes keep their angles, and one number is enough.
 
+**Lumps in the view itself.** "Show the lumps" lays coloured fog over the picture: blue in dips, orange in bumps, where Φ is far from 0 compared with how strong the noise is (`src/noise/wgsl/fog.wgsl`). It is
+followed along the bent rays, so each lump is where its light makes it appear, right in front of what it bends. One ray for every 16 pixels is enough, because fog is soft. It adds about 8 % to the time of a picture at the
+start and 30 % with the strongest and finest noise (software driver). The GPU time of the performance report leaves it out. Nothing in space would look like that: gravity has no colour.
+
 The landscape is filled by hand, triangle by triangle, on the processor. A canvas took 27 ms for its 3600 small shapes with a software driver, this takes a few. It is rough while it changes and sharp once it stays.
 
 ### Things to look for
@@ -117,6 +121,7 @@ is smooth would pay off if lumps differed much in size.
 
 ## Look up next
 
+- **Volume rendering, ray marching**: how fog, clouds and scans of the body are drawn, by adding up light along each ray.
 - **Checkerboard rendering**: the same trick in games, there for the whole picture.
 - **Dynamic resolution scaling**: how games keep their pace, and why a **feedback loop** needs **hysteresis** to not flicker.
 - **Temporal upsampling**: the next step, where a picture takes what it lacks from the ones before it.
