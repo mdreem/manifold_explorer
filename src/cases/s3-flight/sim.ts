@@ -185,6 +185,8 @@ export class FlightSim implements Simulation<FlightKnobs> {
     const ship = xs && parseFrame(SPHERICAL, xs);
     if (!ship) return false;
     this._ship = ship as S3.S3Isometry;
+    // The ship did not fly here, so no crumbs lead here.
+    this._trail = new Trail();
     this.velocity = [0, 0, 0];
     // The way out counts again, unless this is its end.
     this.wentFar = this.fromStart() > 1 - THERE;

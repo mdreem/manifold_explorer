@@ -18,7 +18,7 @@ export function walkKnobs(defaults: {
     {
       kind: "number",
       key: "g",
-      hint: "Gravity. At 0 a jump never comes down.",
+      hint: "Gravity. At 0 a jump never comes down by itself: hold C to sink.",
       label: "Gravity g (m/s²)",
       min: 0,
       max: 30,
