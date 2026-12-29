@@ -43,7 +43,7 @@ its far side from the front. That is also how its size is known: a hot spot that
 | Slow motion                    | **Choice**        | At 346 turns per second you would see a blur.                                                                                                                                              |
 | That you can be there          | **Choice**        | The push, the tides and the X-rays would each kill you.                                                                                                                                    |
 | Radius below 3 GM/c²           | **Choice**        | **Beyond reality.** 9.2 km at 2.07 suns. By what is known about dense matter, no star is smaller. The slider goes there because Nemiroff showed it and light does its oddest things there. |
-| Haze where stars lie too close | **Approximation** | Near the star's edge the sky is squeezed so much that single stars merge. Where two faces of the star map meet, the haze has a faint step.                                                 |
+| Haze where stars lie too close | **Approximation** | Near the star's edge the sky is squeezed so much that single stars merge.                                                                                                                  |
 
 ## Checked
 

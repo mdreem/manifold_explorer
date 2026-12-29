@@ -69,7 +69,8 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     let dy = dpdyFine(at);
     if (P.scene.z > 0.5 && z * climb > 0.0 && h < hit.h) {
       let near = 4.0 * pixel / STAR_CELL;
-      light += star_layer(at, dx, dy, near, boost, vec3f(1.0), 1.0, 0.45, STAR_LIGHT, f32(i) + select(50.0, 0.0, climb > 0.0));
+      let long = longest(vec3f(dx, 0.0), vec3f(dy, 0.0));
+      light += star_layer(at, dx, dy, long, near, boost, vec3f(1.0), 1.0, 0.45, STAR_LIGHT, f32(i) + select(50.0, 0.0, climb > 0.0));
     }
   }
   light *= toned(6500.0, boost, P.look.x < 0.5 || P.look.y > 0.5);
