@@ -24,7 +24,7 @@
   · beta#2 init
   · beta#2 knobs {"size":9}
   · alpha#1 dispose
-  · push #case=beta&size=9&map=0
+  · push #case=beta&size=9&map=0, leaving "Alpha · Manifold Explorer"
   · beta#2 move 0,0,0 look 0,0,0
   title: Beta · Manifold Explorer
   view: 3D view: About Beta
@@ -41,7 +41,7 @@
   · alpha#3 init
   · alpha#3 knobs {"size":1,"scene":"plain"}
   · beta#2 dispose
-  · push #case=alpha
+  · push #case=alpha, leaving "Beta · Manifold Explorer"
   · alpha#3 move 0,0,0 look 0,0,0
   title: Alpha · Manifold Explorer
   view: 3D view: About Alpha

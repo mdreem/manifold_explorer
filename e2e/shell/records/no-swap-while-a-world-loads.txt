@@ -32,7 +32,7 @@
   · gamma#3 init
   · gamma#3 knobs {}
   · alpha#1 dispose
-  · push #case=gamma&vs=case%3Dbeta
+  · push #case=gamma&vs=case%3Dbeta, leaving "Alpha · Manifold Explorer"
   · gamma#3 move 0,0,0 look 0,0,0
   title: Gamma · Manifold Explorer
   view: 3D view: About Gamma

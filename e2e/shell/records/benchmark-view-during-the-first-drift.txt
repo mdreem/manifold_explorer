@@ -15,13 +15,12 @@
   legend: open
 > click "Benchmark view (B)" in panel
   · alpha#1 benchmark
+  · alpha#1 move 0,0,0 look 0,0,0
   status: at 100.0
   frame rate: shown
 > press Escape
   gallery: —
   about: About Alpha
-  status: at 100.1
 > press Escape
   about: —
 > wait 1 s
-  status: at 100.3

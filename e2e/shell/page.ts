@@ -324,7 +324,8 @@ window.shell = shell;
 for (const kind of ["pushState", "replaceState"] as const) {
   const real = history[kind].bind(history);
   history[kind] = (state, unused, url) => {
-    log.push(`${kind === "pushState" ? "push" : "replace"} ${url}`);
+    // The browser lists the entry that is left under the title at this moment.
+    log.push(kind === "pushState" ? `push ${url}, leaving "${document.title}"` : `replace ${url}`);
     real(state, unused, url);
   };
 }

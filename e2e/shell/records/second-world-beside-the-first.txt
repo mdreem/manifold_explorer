@@ -19,7 +19,7 @@
   · beta create
   · beta#2 init
   · beta#2 knobs {"size":9}
-  · push #case=alpha&size=3&vs=case%3Dbeta%26size%3D9
+  · push #case=alpha&size=3&vs=case%3Dbeta%26size%3D9, leaving "Alpha · Manifold Explorer"
   · beta#2 move 0,0,0 look 0,0,0
   address: #case=alpha&size=3&vs=case%3Dbeta%26size%3D9
   gallery: —

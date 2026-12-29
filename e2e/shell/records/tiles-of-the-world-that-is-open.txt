@@ -28,13 +28,13 @@
   · alpha#1 knobs {"size":5,"scene":"busy"}
   · alpha#1 reset
   · alpha#1 pose 7
-  · push #case=alpha&size=5&scene=busy&at=p1_7
+  · push #case=alpha&size=5&scene=busy&at=p1_7, leaving "Alpha · Manifold Explorer"
   address: #case=alpha&size=5&scene=busy&at=p1_7
   gallery: —
   status: at 7.0
 > click "Standard" in panel
   · alpha#1 knobs {"size":1,"scene":"plain"}
   · alpha#1 reset
-  · push #case=alpha
+  · push #case=alpha, leaving "Alpha · Manifold Explorer"
   address: #case=alpha
   status: at 0.0

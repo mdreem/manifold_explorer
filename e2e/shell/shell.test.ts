@@ -24,7 +24,7 @@ const standIns: Plugin = {
 beforeAll(async () => {
   server = await createServer({
     plugins: [standIns],
-    server: { port: 0, hmr: false, watch: null },
+    server: { port: 0, hmr: false, watch: null, forwardConsole: false },
     logLevel: "error",
   });
   await server.listen();

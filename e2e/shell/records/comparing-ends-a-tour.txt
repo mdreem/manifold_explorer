@@ -20,7 +20,7 @@
   · alpha#2 init
   · alpha#2 knobs {"size":3,"scene":"plain"}
   · alpha#1 dispose
-  · push #case=alpha&size=3
+  · push #case=alpha&size=3, leaving "Alpha · Manifold Explorer"
   · alpha#2 reset
   · alpha#2 move 0,0,1 look 0,0,0
   address: #case=alpha&size=3
@@ -36,7 +36,7 @@
   · beta create
   · beta#3 init
   · beta#3 knobs {"size":1}
-  · push #case=alpha&size=3&vs=case%3Dbeta
+  · push #case=alpha&size=3&vs=case%3Dbeta, leaving "Alpha · Manifold Explorer"
   · beta#3 move 0,0,0 look 0,0,0
   address: #case=alpha&size=3&vs=case%3Dbeta
   gallery: —
