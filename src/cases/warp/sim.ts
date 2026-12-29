@@ -26,9 +26,11 @@ const FADE = 0.6;
 
 /**
  * How far ahead of the bubble they are at the start of a pass, and how far behind at its end. Faster than
- * light it can not be seen coming, so there is nothing to wait for.
+ * light it can not be seen coming, and comes into sight the later the further away you are. So it starts closer
+ * then, to keep the wait short.
  */
-const passFrom = (k: WarpKnobs): number => (k.warp > 1 ? 6 : 10);
+const passFrom = (k: WarpKnobs, away: number): number =>
+  k.warp > 1 ? Math.min(6, 20 - away * Math.sqrt(k.warp ** 2 - 1)) : 10;
 const passTo = (k: WarpKnobs, away: number): number => 14 + Math.max(10, away) * k.warp;
 
 const awayOf = ([, y, z]: Vec3): number => Math.hypot(y, z);
@@ -62,7 +64,7 @@ function startOf(k: WarpKnobs): { at: Vec3; axes: Axes } {
     const up = outside ? 0.3 * k.radius : OVER * k.away;
     const side = -Math.sqrt(k.away ** 2 - up ** 2);
     return {
-      at: [outside ? passFrom(k) : abreast(k, k.away), side, up],
+      at: [outside ? passFrom(k, k.away) : abreast(k, k.away), side, up],
       axes: orthonormalAxes(UP, [0, side, outside ? 0 : up]),
     };
   }
@@ -144,7 +146,7 @@ export class WarpSim implements Simulation<WarpKnobs> {
 
   /** The bubble goes back to where it came from. You and what is around you stay. */
   private passAgain(): void {
-    const from = passFrom(this.k);
+    const from = passFrom(this.k, awayOf(this._at));
     this._track = mod(this._track + this._at[0] - from, TRACK_PERIOD);
     this._at = [from, this._at[1], this._at[2]];
     this.passTime = 0;

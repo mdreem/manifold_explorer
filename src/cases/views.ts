@@ -258,6 +258,17 @@ export const views: readonly StartView[] = [
   },
   {
     caseId: "warp",
+    title: "There twice, and going back",
+    blurb:
+      "From above, slowed down: a bubble at 2 c comes into sight and splits. One image flies on with the ship, the other goes back. The wall is painted.",
+    params: {
+      ...{ seat: "outside", warp: "2", wall: "1", timeScale: "0.7", fov: "100" },
+      at: "p1_-14_-9_8_-0.3136_0.6273_0.7128_0.3188_-0.6376_0.7013_0",
+    },
+    thumb: "view-warp-twice",
+  },
+  {
+    caseId: "warp",
     title: "Looking back at 2 c",
     blurb: "Straight behind it is black: light from there can not catch up with the ship.",
     params: { warp: "2", at: "p1_0_0_0_0_0_1_0.94_-0.34_0_0" },
