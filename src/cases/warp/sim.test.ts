@@ -105,6 +105,17 @@ describe("outside", () => {
     sim.onButton("again");
     expect(sim.at[0]).toBe(6);
   });
+
+  it("does not wait long for a bubble that comes into sight late", () => {
+    const sim = open({ ...outside, away: 50 });
+    const x = sim.at[0];
+    // It is seen from about here on.
+    const first = -50 * Math.sqrt(3);
+    expect(x - first).toBeCloseTo(20, 6);
+    run(sim, 1);
+    sim.onButton("again");
+    expect(sim.at[0]).toBeCloseTo(x, 6);
+  });
 });
 
 describe("alongside", () => {

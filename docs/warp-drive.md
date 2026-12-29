@@ -36,7 +36,8 @@ are past, and a second, dark image of the bubble that runs backwards.
   The ship is only in the first, because its own light can not get out ahead of the bubble.
 - **The image that goes back is hard to see**, and that is right. It is a dark spot with a bent rim that sends out no
   light. In front of the grid, beacons or many stars it shows as a hole, and in front of black sky as nothing. It also shrinks as it
-  goes. "Show the wall" paints both images.
+  goes. "Show the wall" paints both images. The starting view "There twice, and going back" looks
+  down on the grid with the wall painted, and shows them part.
 - **The map** for those outside is at rest with the track. It shows where the bubble is now and the two places where it is
   seen. These are about right: light is taken to go straight on through the wall (`imagesOf`).
 - **Alongside:** nobody can keep up beside a bubble faster than light, and slower than light someone who did would see
