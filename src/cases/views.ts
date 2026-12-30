@@ -473,6 +473,19 @@ export const views: readonly StartView[] = [
   },
   {
     caseId: "wormhole",
+    title: "Looking back",
+    blurb:
+      "Backwards through the throat at 0.2 c, with a longer exposure. The sky you came from closes to a ball, then the planet slides past.",
+    params: {
+      flight: "real",
+      timeScale: "3",
+      exposure: "3",
+      at: flights.LOOKING_BACK,
+    },
+    thumb: "view-wormhole-back",
+  },
+  {
+    caseId: "wormhole",
     title: "Corkscrew through a long throat",
     blurb:
       "A tunnel ten times as long as its radius, entered at a slant. Each ring shows the whole other universe once more.",
@@ -485,15 +498,51 @@ export const views: readonly StartView[] = [
   },
   {
     caseId: "wormhole",
-    title: "Looking back",
+    title: "Long throat: the planet as rings",
     blurb:
-      "Backwards through the throat at 0.2 c, with a longer exposure. The sky you came from closes to a ball, then the planet slides past.",
+      "Straight down the middle, with the planet on exactly the opposite side. Its light comes round the tunnel from all sides at once.",
     params: {
       flight: "real",
-      timeScale: "3",
-      exposure: "3",
-      at: flights.LOOKING_BACK,
+      length: "5",
+      at: flights.PLANET_AS_RINGS,
     },
-    thumb: "view-wormhole-back",
+    thumb: "view-throat-rings",
+  },
+  {
+    caseId: "wormhole",
+    title: "Long throat: four times round",
+    blurb:
+      "Aimed close to the rim, you wind round the tunnel more than four times before it lets you out.",
+    params: {
+      flight: "real",
+      length: "5",
+      at: flights.FOUR_TIMES_ROUND,
+    },
+    thumb: "view-throat-four",
+  },
+  {
+    caseId: "wormhole",
+    title: "Long throat: eyes on the exit",
+    blurb:
+      "You wind round the tunnel but look down its length. The planet's images wander from ring to ring.",
+    params: {
+      flight: "real",
+      length: "5",
+      at: flights.EYES_ON_THE_EXIT,
+    },
+    thumb: "view-throat-exit",
+  },
+  {
+    caseId: "wormhole",
+    title: "Long throat: both skies ahead",
+    blurb:
+      "At 0.97 c in slow motion, the rings of the sky behind you move to the front, round those of the sky you fly to.",
+    params: {
+      flight: "real",
+      length: "5",
+      timeScale: "0.3",
+      at: flights.BOTH_AHEAD,
+    },
+    thumb: "view-throat-both",
   },
 ];

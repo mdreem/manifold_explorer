@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { IDLE_INPUT } from "../../shell/case-host";
 import { type Vec3, dot3 } from "../../shell/motion";
-import { decodePose } from "../../shell/url-state";
+import { decodeKnobs, decodePose } from "../../shell/url-state";
 import { TourRun } from "../../shell/tour-run";
 import { radius } from "../../wormhole/geometry";
 import { tours } from "../tours";
 import * as flights from "./flights";
-import type { WormholeKnobs } from "./knobs";
-import { planetOf, shapeOf } from "./scene";
+import { WORMHOLE_KNOBS, type WormholeKnobs } from "./knobs";
+import { planetOf, seenAtRest, shapeOf } from "./scene";
 import { WormholeSim } from "./sim";
 
 const FRAME = 1 / 60;
@@ -98,11 +98,53 @@ describe("the ready-made flights", () => {
   });
 });
 
-describe("the tour of the flights", () => {
-  it("shows in each step what the caption says, before its time is up", () => {
-    const tour = tours.find((t) => t.id === "wormhole-flights")!;
+describe("the flights through a long throat", () => {
+  const long = { length: 5 };
+
+  it("keep the planet exactly opposite, which makes rings of it", () => {
+    const sim = begin(flights.PLANET_AS_RINGS, long);
+    const f = coast(sim, 40);
+    expect(f.reached).toEqual(["through"]);
+    // Within a tenth of the angle that the planet's radius covers from the throat.
+    const off = Math.acos(-dot3(sim.ship.n, planetOf(sim.k)!.m));
+    expect(off).toBeLessThan(0.1 * (1.5 / 12));
+  });
+
+  it("go round more than four times, where the short throat gives about one turn", () => {
+    const f = coast(begin(flights.FOUR_TIMES_ROUND, long), 40);
+    expect(f.reached).toEqual(["through"]);
+    expect(f.turned).toBeGreaterThan(4 * 360);
+    expect(f.nearest).toBeGreaterThan(2);
+    // The same b in the short throat: the ship starts where r is the same, 4.5 closer.
+    const pose = flights.FOUR_TIMES_ROUND.replace("p1_9_", "p1_4.5_");
+    const short = coast(begin(pose), 40);
+    expect(short.reached).toEqual(["through"]);
+    expect(short.turned / 360).toBeGreaterThan(0.9);
+    expect(short.turned / 360).toBeLessThan(1.4);
+  });
+
+  it("keep the far end in the middle of the picture while the ship winds", () => {
+    const sim = begin(flights.EYES_ON_THE_EXIT, long);
+    while (sim.ship.l > 0) sim.update(FRAME, IDLE_INPUT, sim.k);
+    const seen = seenAtRest(sim, sim.ship.axes[2].map((x) => -x) as Vec3);
+    // Down the tunnel is towards decreasing ℓ.
+    expect(Math.acos(-dot3(seen, sim.ship.n)) * DEGREES).toBeLessThan(1);
+    expect(coast(sim, 20).nearest).toBeGreaterThan(2);
+  });
+
+  it("lead past the planet at 0.97 c", () => {
+    const f = coast(begin(flights.BOTH_AHEAD, { ...long, timeScale: 0.3 }), 30);
+    expect(f.reached).toEqual(["through"]);
+    expect(f.nearest).toBeGreaterThan(1.2);
+    expect(f.nearest).toBeLessThan(2);
+  });
+});
+
+describe("the tours of the flights", () => {
+  it.each(["wormhole-flights", "long-throat"])("%s does what each caption says in time", (id) => {
+    const tour = tours.find((t) => t.id === id)!;
     const sim = new WormholeSim();
-    let k = { ...sim.k, ...tour.params } as WormholeKnobs;
+    let k = decodeKnobs(new URLSearchParams(tour.params), WORMHOLE_KNOBS) as WormholeKnobs;
     sim.update(0, IDLE_INPUT, k);
     const run = new TourRun(tour, (key) => k[key as keyof WormholeKnobs]);
     let nearest = Infinity;
@@ -129,7 +171,7 @@ describe("the tour of the flights", () => {
       }
       expect(reached, run.stepDef.caption).toEqual(until ? [until] : []);
       // The planet is passed while the caption about it is there.
-      if (run.step === 1) expect(nearest).toBeLessThan(2);
+      if (id === "wormhole-flights" && run.step === 1) expect(nearest).toBeLessThan(2);
       enter(run.step + 1);
     }
     expect(total).toBeLessThan(120);
