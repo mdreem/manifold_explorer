@@ -42,8 +42,11 @@ export class MapInset {
     this.age = 1;
   }
 
-  /** Draws the map again at about 30 Hz while it is on and the world has one. */
-  draw(instance: Case, dt: number): void {
+  /**
+   * Draws the map again at about 30 Hz while it is on and the world has one. `aspect` is the width over
+   * height of the world's picture.
+   */
+  draw(instance: Case, dt: number, aspect: number): void {
     const el = this.canvas;
     const show = this.on && isMapped(instance);
     el.hidden = !show;
@@ -62,6 +65,6 @@ export class MapInset {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    instance.diagram({ ctx, width: w, height: h });
+    instance.diagram({ ctx, width: w, height: h, aspect });
   }
 }

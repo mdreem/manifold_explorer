@@ -2,6 +2,7 @@ import { type Mat4, column, multiply, transformVec } from "../../math/mat4";
 import { type SliceMap, flatSlice, hyperbolicSlice, sphericalSlice } from "../../math/slice-map";
 import { type Vec4, vec4 } from "../../math/vec4";
 import {
+  IN_VIEW,
   clipToDiscs,
   discLayout,
   frame,
@@ -9,6 +10,7 @@ import {
   point,
   title,
   toScreen,
+  viewFan,
 } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 import type { Copy, Quotient } from "../../quotient/quotients";
@@ -19,7 +21,8 @@ const RES = 72;
  * The closed universe's diagram: the horizontal slice through you (right × forward), unfolded
  * into the cover. Each region is one copy of the fundamental domain, tinted by which copy it is
  * and darker the more walls lie between it and yours; where two colours meet is a glued wall.
- * Dots are your images, with the way each one faces.
+ * Dots are your images, with the way each one faces. `ways` go across the picture as (right, ahead):
+ * light from there comes straight through all copies, so the part in view is a wedge.
  */
 export function drawClosedDiagram(
   d: DiagramContext,
@@ -27,6 +30,7 @@ export function drawClosedDiagram(
   camera: Mat4,
   copies: readonly Copy[],
   flatReach: number,
+  ways: readonly (readonly [number, number])[],
 ): void {
   const { ctx, width } = d;
   const K = q.space.curvature;
@@ -83,6 +87,7 @@ export function drawClosedDiagram(
   // Your images in the copies: position and facing.
   ctx.save();
   clipToDiscs(ctx, layout, 1);
+  for (const centre of layout.centres) viewFan(ctx, centre, ways, 1.05 * layout.radius);
   const fade = K === 0 ? flatReach * 0.25 : 0.5;
   for (const c of copies) {
     const g = multiply(c.g, camera);
@@ -105,6 +110,7 @@ export function drawClosedDiagram(
   }
   ctx.restore();
   legend(ctx, 10, 290, [
+    [IN_VIEW, "in your picture"],
     ["#ff7a50", "you and your images (tick: facing); up = ahead"],
     ["#556070", "regions: copies of the cell, darker = more walls away"],
   ]);

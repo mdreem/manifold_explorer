@@ -165,6 +165,62 @@ export function viewWedges(
   }
 }
 
+/** Colours of what is in the picture, the same on every map that marks it. */
+export const IN_VIEW = "rgba(255, 210, 90, 0.8)";
+const IN_VIEW_FILL = "rgba(255, 210, 90, 0.2)";
+
+/**
+ * Marks at a place which way the camera looks and how much of the directions is in its picture. `ways` go
+ * across the picture from edge to edge (x right and y up on the map). The part of a way that points out of the map
+ * is missing, so the mark is short if you look at the map or away from it.
+ */
+export function viewFan(
+  ctx: CanvasRenderingContext2D,
+  [x, y]: readonly [number, number],
+  ways: readonly (readonly [number, number])[],
+  size: number,
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  for (const [right, up] of ways) ctx.lineTo(x + size * right, y - size * up);
+  ctx.closePath();
+  ctx.fillStyle = IN_VIEW_FILL;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = IN_VIEW;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** An arrow from a place along a way (x right and y up on the map): where the camera looks. */
+export function lookArrow(
+  ctx: CanvasRenderingContext2D,
+  [x, y]: readonly [number, number],
+  [right, up]: readonly [number, number],
+  size: number,
+  style: string,
+): void {
+  const l = Math.hypot(right, up);
+  // Hardly along the map at all.
+  if (l * size < 4) return;
+  const [tx, ty] = [x + size * right, y - size * up];
+  const [ux, uy] = [right / l, -up / l];
+  const head = Math.min(6, 0.6 * l * size);
+  ctx.save();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = style;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(tx, ty);
+  for (const side of [1, -1]) {
+    ctx.moveTo(tx - head * (ux + 0.6 * side * uy), ty - head * (uy - 0.6 * side * ux));
+    ctx.lineTo(tx, ty);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function legend(
   ctx: CanvasRenderingContext2D,
   x: number,

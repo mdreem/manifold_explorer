@@ -1,20 +1,45 @@
 import { flowHeight } from "../../bh/flow";
 import { JET_P } from "../../bh/jet";
-import { type State, field, horizon, isco, photonOrbit, radius, rk4 } from "../../bh/kerr";
-import { legend, title } from "../../render/diagram";
+import {
+  type State,
+  field,
+  horizon,
+  isco,
+  photonOrbit,
+  radius,
+  rk4,
+  velocity,
+} from "../../bh/kerr";
+import { type RayPath, rayPath } from "../../bh/ray-path";
+import { acrossPicture } from "../../math/picture";
+import { legend, lookArrow, title } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 
 /** How far out the thick flow is drawn (M). */
 const FLOW_DRAWN = 30;
 const JET_COLOUR = "rgba(150,200,255,0.9)";
+const SHIP = "#ff7a50";
+/** Light rays across the picture, by where they come from. */
+const RAYS = 25;
+const RAY_COLOURS: Record<RayPath["end"], string> = {
+  sky: "rgba(205,210,220,0.55)",
+  disc: "rgba(255,170,80,0.65)",
+  star: "rgba(200,160,112,0.8)",
+  hole: "rgba(190,90,200,0.8)",
+};
 
 type Vec3 = [number, number, number];
 
 export interface BhDiagramState {
   a: number;
   state: State;
-  /** Ship's forward direction (coordinate 3-vector), used when it hovers. */
-  forward: Vec3;
+  /** The ship's axes (right, up, back) as coordinate 3-vectors. */
+  axes: readonly [Vec3, Vec3, Vec3];
+  /** The camera's tetrad, which a view boost changes. */
+  camera: readonly ArrayLike<number>[];
+  /** The picture's height in radians. */
+  fovY: number;
+  bending: boolean;
   falling: boolean;
   trail: readonly Vec3[];
   disc: boolean;
@@ -51,31 +76,34 @@ function along(a: number, d: Vec3, R: (cosTheta: number) => number): number {
   return rho;
 }
 
+/** The part of `dir` at right angles to the unit vector `ex`, or undefined if it points along it. */
+function across(dir: Vec3, ex: Vec3): Vec3 | undefined {
+  const d = unit(dir);
+  const part = sub(d, ex, dot(d, ex));
+  // Links are rounded: what is left of a direction along ex says nothing.
+  return Math.hypot(...part) > 1e-3 ? unit(part) : undefined;
+}
+
 /**
  * The black hole's diagram: the plane through the hole that holds the ship and its velocity (or
- * its view direction while hovering), in Kerr–Schild x, y, z. Horizon, ergosphere, photon orbit,
- * ISCO, the disc where the plane cuts it, the ship's trail and its predicted free fall.
+ * its view direction while hovering or falling straight in), in Kerr–Schild x, y, z. Horizon, ergosphere, photon orbit,
+ * ISCO, the disc where the plane cuts it, the ship's trail, its predicted free fall, and the light
+ * that arrives across the picture. Rays that leave the plane are shown from above it.
  */
 export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
   const { ctx, width, height } = d;
   const a = s.a;
   const pos: Vec3 = [s.state[1], s.state[2], s.state[3]];
   const ex = unit(pos);
-  // The second axis: the ship's motion (or view) with its radial part removed.
-  let dir: Vec3 = s.forward;
-  if (s.falling) {
-    const v = new Float64Array(8);
-    // dx/dτ from one tiny step.
-    const next = rk4(a, s.state, 1e-3);
-    for (let i = 1; i < 4; i++) v[i] = next[i] - s.state[i];
-    dir = [v[1], v[2], v[3]];
-  }
-  let ey = sub(dir, ex, dot(dir, ex));
-  if (Math.hypot(...ey) < 1e-6) ey = sub([0, 0, 1], ex, ex[2]);
-  ey = unit(ey);
+  const forward = s.axes[2].map((c) => -c) as Vec3;
+  // The second axis: the ship's motion, or else its view, with the radial part removed. If the ship
+  // looks straight in or out, its up is at right angles to that.
+  const [, vx, vy, vz] = velocity(a, s.state);
+  const orbit = s.falling ? across([vx, vy, vz], ex) : undefined;
+  const ey = orbit ?? across(forward, ex) ?? across(s.axes[1], ex)!;
   title(
     ctx,
-    s.falling ? "Orbital plane (Kerr–Schild x, y, z)" : "Plane of you, your view and the hole",
+    orbit ? "Orbital plane (Kerr–Schild x, y, z)" : "Plane of you, your view and the hole",
   );
   const far = Math.hypot(...pos);
   // Distances are Boyer–Lindquist r, as in the rest of the app. In these coordinates a circle of radius r
@@ -201,6 +229,26 @@ export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
   surface(() => photonOrbit(a), "#e0e0e0", undefined, [2, 3]);
   surface(() => isco(a), "#7fc47f", undefined, [5, 4]);
 
+  // The light that arrives across the picture, followed back to where it comes from.
+  const normal: Vec3 = [
+    ex[1] * ey[2] - ex[2] * ey[1],
+    ex[2] * ey[0] - ex[0] * ey[2],
+    ex[0] * ey[1] - ex[1] * ey[0],
+  ];
+  const around = {
+    ...{ a, star: s.star, bending: s.bending },
+    disc: s.disc ? ([s.discIn, s.discOut] as const) : undefined,
+  };
+  const [e0, ...legs] = s.camera;
+  for (const way of acrossPicture(s.axes, normal, { fovY: s.fovY, aspect: d.aspect }, RAYS)) {
+    const k = [0, 1, 2, 3].map((i) => legs.reduce((sum, e, j) => sum + way[j] * e[i], -e0[i]));
+    const ray = rayPath(around, pos, k, 1.5 * extent);
+    ctx.strokeStyle = RAY_COLOURS[ray.end];
+    ctx.beginPath();
+    for (const p of ray.points) ctx.lineTo(...toScreen(p));
+    ctx.stroke();
+  }
+
   // Trail and predicted free fall.
   ctx.strokeStyle = "rgba(120,170,255,0.8)";
   ctx.beginPath();
@@ -226,12 +274,19 @@ export function drawBhDiagram(d: DiagramContext, s: BhDiagramState): void {
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  ctx.fillStyle = "#ff7a50";
+  lookArrow(ctx, toScreen(pos), [dot(forward, ex), dot(forward, ey)], 26, SHIP);
+  ctx.fillStyle = SHIP;
   ctx.beginPath();
   ctx.arc(...toScreen(pos), 4, 0, 2 * Math.PI);
   ctx.fill();
+  legend(ctx, width - 150, height - (s.star > 0 || s.disc ? 32 : 18), [
+    [RAY_COLOURS.sky, "your view: light of stars"],
+    ...(s.star > 0 ? ([[RAY_COLOURS.star, "from the star"]] as [string, string][]) : []),
+    ...(s.disc ? ([[RAY_COLOURS.disc, "from the disc"]] as [string, string][]) : []),
+    ...(s.star > 0 ? [] : ([[RAY_COLOURS.hole, "dark: from the hole"]] as [string, string][])),
+  ]);
   legend(ctx, 10, height - (s.jets ? 74 : 60), [
-    ["#ff7a50", `ship, r = ${rShip.toFixed(1)} M`],
+    [SHIP, `ship, r = ${rShip.toFixed(1)} M, and where it looks`],
     ["#e0e0e0", "photon orbit (prograde, equator)"],
     ["#7fc47f", "ISCO"],
     ["rgba(255,210,90,0.8)", "free fall from here"],

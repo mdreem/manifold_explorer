@@ -1,6 +1,7 @@
-import { legend, title } from "../../render/diagram";
+import { acrossPicture, fromCamera } from "../../math/picture";
+import { legend, lookArrow, title, viewFan } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
-import { type Vec3, dot3, norm3 } from "../../shell/motion";
+import { type Vec3, cross3, dot3, norm3 } from "../../shell/motion";
 import { drift, imagesOf, outrunRadius, radiusAt, trace } from "../../warp/geometry";
 import { bubbleOf, cameraFrame, halfWidthOf, rayTowards, shipOf } from "./scene";
 import type { WarpSim } from "./sim";
@@ -23,6 +24,8 @@ const SEEN = "#7fd8c8";
 const OLDER = "#ff9a6a";
 const YOU = "#ffd25a";
 
+const lensOf = ({ k }: WarpSim, aspect: number) => ({ fovY: (k.fov * Math.PI) / 180, aspect });
+
 export function drawWarpDiagram(d: DiagramContext, sim: WarpSim): void {
   if (sim.k.seat === "aboard") drawAboard(d, sim);
   else drawTrack(d, sim);
@@ -32,7 +35,7 @@ export function drawWarpDiagram(d: DiagramContext, sim: WarpSim): void {
  * A map at rest with the track, for those outside. Faster than light the bubble is far from where it is
  * seen, and is seen in two places at once. On a map that moves with it they would all be one.
  */
-function drawTrack({ ctx, width, height }: DiagramContext, sim: WarpSim): void {
+function drawTrack({ ctx, width, height, aspect }: DiagramContext, sim: WarpSim): void {
   const { k, at } = sim;
   const b = bubbleOf(k);
   const away = Math.hypot(at[1], at[2]);
@@ -108,12 +111,26 @@ function drawTrack({ ctx, width, height }: DiagramContext, sim: WarpSim): void {
     ctx.lineTo(x, y + 4);
     ctx.stroke();
   }
+  // Up on the map is towards the bubble's way.
+  const towards = across(at, 1e-6)?.map((x) => -x) as Vec3 | undefined;
+  const up = towards ?? [0, 1, 0];
+  const frame = cameraFrame(sim);
+  const ways = acrossPicture(sim.axes, cross3([1, 0, 0], up), lensOf(sim, aspect), RAYS);
+  viewFan(
+    ctx,
+    you,
+    ways.map((d): [number, number] => {
+      const way = norm3(rayTowards(sim.axes, frame, fromCamera(sim.axes, d)));
+      return [way[0], dot3(way, up)];
+    }),
+    36,
+  );
   dot(you, YOU, 4);
   ctx.restore();
 
   legend(ctx, 10, height - 34, [
     [NOW, "where it is now"],
-    [YOU, "you"],
+    [YOU, "you, and your view"],
   ]);
   legend(ctx, width / 2 - 20, height - 34, [
     [SEEN, ship === undefined ? "not in sight yet" : "where you see it"],
@@ -123,9 +140,9 @@ function drawTrack({ ctx, width, height }: DiagramContext, sim: WarpSim): void {
 
 /**
  * For those on board, a map that travels with the bubble: the plane through its line of flight and the camera, with the
- * light that reaches the camera from across its field of view.
+ * light that reaches the camera from across its picture.
  */
-function drawAboard({ ctx, width, height }: DiagramContext, sim: WarpSim): void {
+function drawAboard({ ctx, width, height, aspect }: DiagramContext, sim: WarpSim): void {
   const { k, at, axes } = sim;
   const b = bubbleOf(k);
   const forward = axes[2].map((x) => -x) as Vec3;
@@ -186,13 +203,8 @@ function drawAboard({ ctx, width, height }: DiagramContext, sim: WarpSim): void 
   }
 
   const frame = cameraFrame(sim);
-  const middle = Math.atan2(dot3(forward, side), forward[0]);
-  const fov = (k.fov * Math.PI) / 180;
-  for (let i = 0; i < RAYS; i++) {
-    const angle = middle + fov * (i / (RAYS - 1) - 0.5);
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
-    const q = rayTowards(axes, frame, [c, s * side[1], s * side[2]]);
+  for (const d of acrossPicture(axes, cross3([1, 0, 0], side), lensOf(sim, aspect), RAYS)) {
+    const q = rayTowards(axes, frame, fromCamera(axes, d));
     const ray = trace(b, at, q, { scale: 0.3, maxSteps: 400, keepPath: true });
     const sent = Math.hypot(...ray.end.q);
     ctx.strokeStyle = ray.out ? colourOf(1 / sent) : REDDER;
@@ -221,7 +233,9 @@ function drawAboard({ ctx, width, height }: DiagramContext, sim: WarpSim): void 
     const ship = shipOf(k).at;
     dot(place(ship[0], dot3(ship, side)), "#7fd8c8", 3);
   }
-  dot(place(at[0], dot3(at, side)), "#ff7a50", 4);
+  const you = place(at[0], dot3(at, side));
+  lookArrow(ctx, you, [forward[0], dot3(forward, side)], 24, "#ff7a50");
+  dot(you, "#ff7a50", 4);
   ctx.restore();
 
   legend(ctx, 10, height - 34, [
@@ -229,7 +243,7 @@ function drawAboard({ ctx, width, height }: DiagramContext, sim: WarpSim): void 
     [REDDER, "arrives redder"],
   ]);
   legend(ctx, width / 2 - 20, height - 34, [
-    ["#ff7a50", "you"],
+    ["#ff7a50", "you, and where you look"],
     ...(Number.isFinite(outrun)
       ? ([["#ffd25a", "beyond: too fast to keep up"]] as [string, string][])
       : []),

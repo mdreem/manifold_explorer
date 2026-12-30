@@ -100,6 +100,8 @@ export interface DiagramContext {
   readonly ctx: CanvasRenderingContext2D;
   readonly width: number;
   readonly height: number;
+  /** Width over height of the world's picture, for maps that show how much of the world is in it. */
+  readonly aspect: number;
 }
 
 /** What the shell hands a case at `init`, instead of ambient singletons (dependency injection). */

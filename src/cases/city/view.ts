@@ -195,12 +195,12 @@ export class CityView implements View<CitySim> {
   }
 
   diagram(sim: CitySim, d: DiagramContext): void {
-    const { eye, axes, bent, fovY } = cameraOf(sim, this.aspect);
+    const { eye, axes, bent, fovY } = cameraOf(sim, d.aspect);
     const [x, y, z] = bent.u;
     drawCityMap(d, {
       eye,
       axes,
-      fovX: 2 * Math.atan(Math.tan(fovY / 2) * this.aspect),
+      fovX: 2 * Math.atan(Math.tan(fovY / 2) * d.aspect),
       velocity: [x / bent.gamma, y / bent.gamma, z / bent.gamma],
       cars: this.cars,
     });

@@ -2,8 +2,9 @@ import { SimpleFigures } from "../../character/figures";
 import { type Avatar, holdStill } from "../../character/gait";
 import { METRES_PER_PHASE } from "../../ground/ground";
 import { MeadowDrawer } from "../../ground/meadow";
-import { EYE_HEIGHT, eyeCamera, followCamera } from "../../ground/walk-camera";
+import { EYE_HEIGHT, LEVEL, eyeCamera, followCamera } from "../../ground/walk-camera";
 import { type Mat4, identity, multiply, transformVec } from "../../math/mat4";
+import { acrossPicture, fromCamera } from "../../math/picture";
 import type { Space } from "../../math/space";
 import type { Vec4 } from "../../math/vec4";
 import { type People, PeopleLoader } from "../../people/people";
@@ -11,15 +12,27 @@ import { hexToRgb } from "../../render/colour";
 import { FLOATS_PER_INSTANCE } from "../../render/curved/instances";
 import { FLOATS_PER_VERTEX, type MeshData } from "../../render/curved/mesh-data";
 import { CurvedRenderer, type DrawItem } from "../../render/curved/renderer";
+import { restDirection } from "../../relativity/observer";
 import { MaterialsLoader } from "../../scenery/materials";
 import { SceneryLoader } from "../../scenery/scenery";
 import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
+import { type Axes, norm3 } from "../../shell/motion";
 import type { View } from "../../shell/split-world";
-import { boostOf } from "../observer-boost";
+import { boostOf, boostVelocity } from "../observer-boost";
 import { drawGroundMap } from "./diagram";
 import { InSight } from "./in-sight";
 import type { GroundWalk } from "./sim";
 import type { GroundLook, Prop, WorldSetup } from "./world";
+
+/** The axes of a camera that looks down by this angle: right, up, back. */
+const nodded = (pitch: number): Axes => {
+  const [c, s] = [Math.cos(pitch), Math.sin(pitch)];
+  return [
+    [1, 0, 0],
+    [0, c, -s],
+    [0, s, c],
+  ];
+};
 
 /** Everything of a tree or house, and of a person, is within so many metres of its foot. */
 const THING_RADIUS = 9;
@@ -185,9 +198,21 @@ export class GroundWalkView implements View<GroundWalk> {
     );
   }
 
-  diagram({ walk, world }: GroundWalk, d: DiagramContext): void {
-    const below = walk.flying ? world.surface.settle(walk.flying) : walk.pose;
-    drawGroundMap(d, world, below.frame, walk.crowd.people);
+  diagram({ k, walk, world }: GroundWalk, d: DiagramContext): void {
+    const { flying, pose } = walk;
+    const below = flying ? world.surface.settle(flying) : pose;
+    // The camera's axes in the frame of someone who stands below it: right, up, back.
+    let axes = nodded(k.view === "eye" ? walk.pitch - LEVEL : walk.pitch);
+    if (flying) {
+      const m = multiply(world.surface.space.inverse(below.frame), flying);
+      axes = [0, 4, 8].map((i) => norm3([m[i], m[i + 1], m[i + 2]])) as Axes;
+    }
+    const lens = { fovY: (k.fov * Math.PI) / 180, aspect: d.aspect };
+    const ways = acrossPicture(axes, [0, 1, 0], lens, 17).map((way): [number, number] => {
+      const [right, , back] = fromCamera(axes, restDirection(boostVelocity(k), way));
+      return [right, -back];
+    });
+    drawGroundMap(d, world, below.frame, walk.crowd.people, ways);
   }
 
   dispose(): void {

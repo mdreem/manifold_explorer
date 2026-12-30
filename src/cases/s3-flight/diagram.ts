@@ -15,10 +15,9 @@ export function drawFlightDiagram(
   scene: Scene,
   view: Mat4,
   fovY: number,
-  aspect: number,
   time: number,
 ): void {
-  const { ctx, width, height } = d;
+  const { ctx, width, height, aspect } = d;
   title(ctx, "S³ projected into R³ from your antipode");
   const cx = width / 2,
     cy = height / 2 + 8;

@@ -179,7 +179,10 @@ export class BhView implements View<BhSim> {
     drawBhDiagram(d, {
       a: spinOf(k),
       state: sim.state,
-      forward: sim.forward,
+      axes: sim.axes,
+      camera: sim.cameraFrame(),
+      fovY: (k.fov * Math.PI) / 180,
+      bending: k.bending,
       falling: sim.falling,
       trail: sim.trail,
       disc: thinDiscOn(k),

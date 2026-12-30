@@ -1,7 +1,8 @@
 import { rayFrom, trace } from "../../pair/geometry";
-import { legend, title } from "../../render/diagram";
+import { acrossPicture, fromCamera } from "../../math/picture";
+import { legend, lookArrow, title } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
-import { type Vec3, dot3, norm3 } from "../../shell/motion";
+import { type Vec3, cross3, dot3, norm3 } from "../../shell/motion";
 import { cameraFrame, rayTowards, viewAngle } from "./scene";
 import type { PairSim } from "./sim";
 
@@ -17,9 +18,13 @@ function across([, y, z]: Vec3, least: number): Vec3 | undefined {
 
 /**
  * A map of the plane through both holes and the camera, with the light that reaches the camera from across
- * its field of view. Rays in this plane stay in it, so the map shows all of their way.
+ * picture. Rays in this plane stay in it, so the map shows all of their way. If you look out of the plane, the
+ * map shows the rays from above it.
  */
-export function drawPairDiagram({ ctx, width, height }: DiagramContext, sim: PairSim): void {
+export function drawPairDiagram(
+  { ctx, width, height, aspect }: DiagramContext,
+  sim: PairSim,
+): void {
   const { k, pair, at, axes } = sim;
   const forward = axes[2].map((x) => -x) as Vec3;
   // You are at the bottom and look up, so that left and right are as in the picture.
@@ -43,12 +48,9 @@ export function drawPairDiagram({ ctx, width, height }: DiagramContext, sim: Pai
   ctx.lineWidth = 1;
 
   const frame = cameraFrame(sim);
-  const middle = Math.atan2(dot3(forward, up), forward[0]);
-  const wide = viewAngle(k);
-  for (let i = 0; i < RAYS; i++) {
-    const angle = middle + wide * (i / (RAYS - 1) - 0.5);
-    const [c, s] = [Math.cos(angle), Math.sin(angle)];
-    const way = rayTowards(axes, frame, [c, s * up[1], s * up[2]]);
+  const lens = { fovY: viewAngle(k), aspect };
+  for (const d of acrossPicture(axes, cross3([1, 0, 0], up), lens, RAYS)) {
+    const way = rayTowards(axes, frame, fromCamera(axes, d));
     const { fate, sky, path } = trace(pair, rayFrom(pair, at, way), {
       scale: 0.1,
       maxSteps: 600,
@@ -78,6 +80,7 @@ export function drawPairDiagram({ ctx, width, height }: DiagramContext, sim: Pai
     ctx.arc(...p, 2.5, 0, 2 * Math.PI);
     ctx.fill();
   });
+  lookArrow(ctx, place(at), [forward[0], dot3(forward, up)], 24, "#ff7a50");
   ctx.fillStyle = "#ff7a50";
   ctx.beginPath();
   ctx.arc(...place(at), 4, 0, 2 * Math.PI);
@@ -86,7 +89,7 @@ export function drawPairDiagram({ ctx, width, height }: DiagramContext, sim: Pai
 
   const one = pair[1].mass === 0;
   legend(ctx, 10, height - 46, [
-    ["#ff7a50", "you"],
+    ["#ff7a50", "you, and where you look"],
     [SKY, "from the sky"],
     ["#e0e0e0", "within: no way back for light going in"],
     ...(one

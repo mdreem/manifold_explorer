@@ -1,7 +1,10 @@
 import { type Flat, lightFrom, seenFrom, turned } from "../../godel/geometry";
 import { momentAt } from "../../godel/trip";
-import { legend, title } from "../../render/diagram";
+import { acrossPicture, fromCamera } from "../../math/picture";
+import { restDirection } from "../../relativity/observer";
+import { legend, lookArrow, title } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
+import { boostVelocity } from "../observer-boost";
 import { COLUMN, earthSeen, edgeOf, facing, travellerSeen } from "./scene";
 import type { GodelSim } from "./sim";
 
@@ -13,10 +16,13 @@ const RAYS = 9;
 const MOST = 30;
 
 /**
- * The map: your plane from above with you in the middle, looking up. Level light goes round and comes back,
+ * The map: your plane from above with you in the middle, looking up. The light is what arrives across the picture. It goes round and comes back,
  * and all of it stays inside the edge of sight.
  */
-export function drawGodelDiagram({ ctx, width, height }: DiagramContext, sim: GodelSim): void {
+export function drawGodelDiagram(
+  { ctx, width, height, aspect }: DiagramContext,
+  sim: GodelSim,
+): void {
   const { k, at } = sim;
   const R = edgeOf(k);
   const top = 24;
@@ -57,9 +63,10 @@ export function drawGodelDiagram({ ctx, width, height }: DiagramContext, sim: Go
   ctx.stroke();
 
   ctx.strokeStyle = LIGHT_RAY;
-  // Across, a wide window sees more than its height does. 100° is about right for most.
-  for (let i = 0; i < RAYS; i++) {
-    const a = ahead + (100 * (i / (RAYS - 1) - 0.5) * Math.PI) / 180;
+  const lens = { fovY: (k.fov * Math.PI) / 180, aspect };
+  for (const way of acrossPicture(sim.axes, [0, 0, 1], lens, RAYS)) {
+    const [x, y] = fromCamera(sim.axes, restDirection(boostVelocity(k), way));
+    const a = Math.atan2(y, x);
     const long = Math.min(Math.PI * R, 3 * MOST);
     line(
       Array.from({ length: 49 }, (_, j) =>
@@ -89,11 +96,12 @@ export function drawGodelDiagram({ ctx, width, height }: DiagramContext, sim: Go
         dot(m.q, m.own < (sim.trip?.own ?? 0) / 2 ? YOUNGER : OLDER, 3.5);
       }
   }
+  lookArrow(ctx, centre, [0, 1], 24, "#ff7a50");
   dot([0, 0], "#ff7a50", 4);
   ctx.restore();
 
   legend(ctx, 10, height - 34, [
-    ["#ff7a50", "you"],
+    ["#ff7a50", "you, and where you look"],
     ["#ff5a48", "edge of sight"],
   ]);
   if (seen)

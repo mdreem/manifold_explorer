@@ -254,6 +254,16 @@ exists: the orbit stays on its sphere while its plane turns (a _spherical_ orbit
 neither grows nor shrinks (`sphericalVelocity` in `src/bh/kerr.ts`). Inside the light orbit there is no
 such speed, and the button says so.
 
+### The map
+
+The map shows the plane of you, the hole and your view, or of your orbit while you fall. On it, 25 rays go across the middle
+of the picture, along the plane as well as they can. Each is followed back to where its light comes from: the sky, the disc, the star, or nowhere
+(dark). `src/bh/ray-path.ts` does this on the CPU with Hamilton's equations, and ends rays by the same rules as the shader. A test
+compares it with the Mino-time tracer. With spin, rays leave the plane. Then the map shows them from above.
+
+Close to the hole this explains the view best: in "Just above the horizon" you look straight away from the hole, and still
+rays at the picture's edge bend back round it to the disc behind you.
+
 ### Switching the effects off
 
 The "Effects" folder has a checkbox for each part of the physics, all on at the start.
