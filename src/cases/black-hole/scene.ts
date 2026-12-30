@@ -9,6 +9,9 @@ import type { BhKnobs } from "./knobs";
 import { flowGas, flowOn, jetsAgainstFlow, jetsOn, spinOf, streaksOn, thinDiscOn } from "./parts";
 import type { BhSim } from "./sim";
 
+/** The shader's numbers for what the sky shows. */
+const SKIES = { stars: 0, grid: 1, real: 2 } as const satisfies Record<BhKnobs["sky"], number>;
+
 /** Rows of the thin disc's table. */
 export const DISC_SAMPLES = 256;
 /** Numbers in the shader's uniforms. */
@@ -129,7 +132,7 @@ export function writeUniforms(d: Float32Array, sim: BhSim, width: number, height
     jetsOn(k) ? JET_FADED * reach : 0,
   ];
   const escape = Math.max(60, 1.5 * Math.hypot(x, y, z), ...gas);
-  d.set([k.steps, k.stepScale, escape, k.sky === "grid" ? 1 : 0], 32);
+  d.set([k.steps, k.stepScale, escape, SKIES[k.sky]], 32);
   const discGain = k.discGain / luminance(blackbodyRgb(k.discT));
   d.set([k.shift ? 1 : 0, discGain, 0.8 / luminance(blackbodyRgb(STARLIGHT)), 1], 36);
   d.set(sim.frame()[0], 40);

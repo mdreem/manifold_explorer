@@ -19,7 +19,7 @@ struct Params {
   proj: vec4f,   // fx, fy, pixel angle (rad), clock of the knots
   disc: vec4f,   // r_in, r_out, disc (0 none, 1 even, 2 limb-darkened), rows of its table
   body: vec4f,   // horizon r+, surface radius (0: black hole), surface T (K), exposure
-  steps: vec4f,  // max steps, step scale, escape radius, sky (0 stars, 1 grid)
+  steps: vec4f,  // max steps, step scale, escape radius, sky (0 invented stars, 1 grid, 2 real stars)
   shift: vec4f,  // redshift on (1/0), disc brightness, star brightness, sky brightness
   ship_u: vec4f, // the ship's own (unboosted) 4-velocity: equals e0 when there is no boost
   effects: vec4f, // 1 with, 0 without: the bending of light, the change in brightness with g
@@ -102,11 +102,14 @@ struct Hue {
 @group(0) @binding(5) var<storage, read> synchrotron: array<Hue>;
 // The knots, repeating: how early or late (in times between two) and the angle, upper and lower jet.
 @group(0) @binding(6) var<storage, read> knot_list: array<vec4f>;
+// The stars of the Hipparcos catalogue (starTable in src/render/real-stars.ts).
+@group(0) @binding(7) var<storage, read> star_table: array<vec4f>;
 const HUE_LO: f32 = 23.0258509; // ln 10¹⁰
 const HUE_HI: f32 = 43.7491168; // ln 10¹⁹
 
 #include "render/light"
 #include "render/stars"
+#include "render/real-stars"
 #include "bh/space"
 #include "bh/ends"
 #include "bh/streaks"

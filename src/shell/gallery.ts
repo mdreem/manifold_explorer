@@ -3,7 +3,7 @@ import { prefs } from "./prefs";
 import type { CaseEntry, StartView, Tour } from "./case";
 import { catalogue, type CatalogueWorld } from "./catalogue";
 import { readingTime } from "./tour-run";
-import { BLUE_MARBLE, EZ_TREE, ROCKETBOX, creditLine } from "./credits";
+import { BLUE_MARBLE, EZ_TREE, HIPPARCOS, ROCKETBOX, creditLine } from "./credits";
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -193,7 +193,7 @@ export class Gallery {
     const { nav, follow } = this.jumpBar(sections, bar);
     bar.append(nav);
     this.root.onscroll = follow;
-    if (!pick) box.append(creditLine([ROCKETBOX, EZ_TREE, BLUE_MARBLE]));
+    if (!pick) box.append(creditLine([ROCKETBOX, EZ_TREE, BLUE_MARBLE, HIPPARCOS]));
     this.root.replaceChildren(box);
     this.root.hidden = false;
     this.release?.();

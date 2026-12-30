@@ -4,6 +4,8 @@ export interface Credit {
   readonly name: string;
   readonly url: string;
   readonly terms: string;
+  /** For licences that want a link to their text. */
+  readonly licence?: { readonly name: string; readonly url: string };
 }
 
 export const ROCKETBOX: Credit = {
@@ -27,17 +29,34 @@ export const BLUE_MARBLE: Credit = {
   terms: "NASA Earth Observatory, public domain; prepared by three-globe",
 };
 
+export const HIPPARCOS: Credit = {
+  what: "Real stars",
+  name: "Hipparcos catalogue",
+  url: "https://www.cosmos.esa.int/web/hipparcos/catalogues",
+  terms: "Credit: ESA; converted by this project from d3-celestial",
+  licence: {
+    name: "CC BY-NC 3.0 IGO, non-commercial use only",
+    url: "https://creativecommons.org/licenses/by-nc/3.0/igo/",
+  },
+};
+
+function link({ name, url }: { readonly name: string; readonly url: string }): HTMLElement {
+  const a = document.createElement("a");
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.textContent = name;
+  return a;
+}
+
 /** "People: Microsoft Rocketbox (© …)", with the name linked. */
 export function creditLine(credits: readonly Credit[]): HTMLElement {
   const p = document.createElement("p");
   p.className = "credits";
   credits.forEach((c, i) => {
-    const a = document.createElement("a");
-    a.href = c.url;
-    a.target = "_blank";
-    a.rel = "noopener";
-    a.textContent = c.name;
-    p.append(`${i ? " · " : ""}${c.what}: `, a, ` (${c.terms})`);
+    p.append(`${i ? " · " : ""}${c.what}: `, link(c), ` (${c.terms}`);
+    if (c.licence) p.append("; ", link(c.licence));
+    p.append(")");
   });
   return p;
 }

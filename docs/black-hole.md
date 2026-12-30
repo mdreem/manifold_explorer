@@ -230,7 +230,32 @@ same wall out to 100,000 M. The menu "Jets shine out to" goes that far. Two thin
 
 A star is a point, so its image stays a dot however much gravity stretches the sky around it. It only gets
 brighter. The shader compares the directions of neighbouring rays (_ray differentials_) to find by how
-much (`src/render/wgsl/stars.wgsl`).
+much. The knob "Sky" chooses between two skies.
+
+**Real stars** (`src/render/real-stars.ts`, `src/render/wgsl/real-stars.wgsl`), the default
+
+- **Data.** Position, brightness and colour of the 118,216 stars of the [Hipparcos catalogue](sources.md#hipparcos1997), as
+  seen from Earth. Nothing is added: there is no Milky Way, except where the catalogue's own stars crowd.
+  The file's licence allows only non-commercial use ([terms](../public/stars/LICENSE.md)).
+- **Which way.** The hole's spin axis points to the celestial north pole, close to Polaris. The start looks towards Orion.
+- **Light.** The colour index B−V gives a temperature ([Ballesteros 2012](sources.md#ballesteros2012)), so shift and beaming follow
+  from the black-body table, as for the disc. The light of a star follows its magnitude: 5 more is 100 times
+  fainter. The scale is set so that stars of magnitude 6.5, the faintest that a good eye sees, just show at the start.
+- **Finding them.** A pixel can't go through 118,000 stars. A _spatial index_ cuts the sky into cells that each list their own
+  stars, so a pixel looks at a handful. There are three grids, with fine cells for the many faint stars and wide ones for the few bright
+  ones. Every face of the cube of cells repeats a rim of its neighbours, so no star is cut at an edge.
+- **Crowds.** Where the sky is squeezed so much that a pixel covers many cells, the stars merge into their mean light. The faint ones
+  do so first.
+- **Boosts.** At 0.9 c a star like the Sun straight ahead looks 1.0 magnitude brighter and a red one of 3500 K 3.2, because their
+  infrared light moves into view. A hot star of 10,000 K gets 0.2 _fainter_: its light was mostly blue already, and what a boost adds
+  is shared with the smaller patch of sky that it is squeezed into. So stars show that are up to about magnitude 9.7 at rest. The
+  catalogue has all stars down to between 7.3 and 9, depending on the place in the sky, and only a selection below that. **What is
+  missing** ahead of a fast ship are therefore mostly faint red stars.
+
+**Invented stars** (`src/render/wgsl/stars.wgsl`)
+
+- Places, colours and brightness come from random numbers, with a band like the Milky Way. This sky is denser and shows the lensing more
+  clearly. The other worlds with stars use it.
 
 ### The ship
 
@@ -262,7 +287,7 @@ The "Effects" folder has a checkbox for each part of the physics, all on at the 
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Light bending (`bending`)               | Rays are straight lines in Kerr–Schild coordinates: a flat ring round a black ball of the horizon's size. Light still gains and loses energy, so colours still shift. |
 | Doppler + gravitational shift (`shift`) | Every source shows its own colours and brightness.                                                                                                                    |
-| Brightness change (`beaming`)           | Colours shift, brightness stays. For the stars this is worked out as if all had 6500 K (**approximation**).                                                           |
+| Brightness change (`beaming`)           | Colours shift, brightness stays. For the invented stars this is worked out as if all had 6500 K (**approximation**).                                                  |
 | Limb darkening (`discLimb`)             | The disc sends out the same light in all directions.                                                                                                                  |
 | Streaks in the disc (`discStreaks`)     | The disc's average, the same all the way round.                                                                                                                       |
 
@@ -275,6 +300,11 @@ measurement. The difference between the two is still a fair impression of what g
 | ------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Spacetime, light paths, shadow, shifts            | **Exact**         | Up to the integrator's steps. The benchmark found mean errors below 1 of 255.                                                                                                                                                                |
 | Run of temperature across the thin disc           | **Exact**         | For a thin, steady disc with the given pull at its edge, from 1.2 ISCO radii out.                                                                                                                                                            |
+| Real stars: place and brightness                  | **Exact**         | As catalogued, rounded to 20″ and 1/16 magnitude. Double stars are one dot, and variable stars keep still.                                                                                                                                   |
+| Real stars: colour and shift                      | **Approximation** | Each star is a black body at the temperature of its colour. Dust reddens some, which then count as cooler than they are.                                                                                                                     |
+| Real stars: distance                              | **Approximation** | All are infinitely far away, as for the other sky.                                                                                                                                                                                           |
+| Real stars: glare round bright ones               | **Choice**        | A faint disc of three times the dot's width, as eyes and lenses make it, so that bright stars look larger.                                                                                                                                   |
+| Real stars: direction of the sky                  | **Choice**        | North along the spin axis, Orion behind the hole at the start.                                                                                                                                                                               |
 | Limb darkening                                    | **Approximation** | The law for a grey atmosphere that scatters.                                                                                                                                                                                                 |
 | Streaks: how the gas carries and stretches them   | **Exact**         | For the orbits and the free fall of this model, with the light's travel time. That the gas takes no new clumps along below 0.8 ISCO radii is an estimate.                                                                                    |
 | Streaks: shape and tilt                           | **Approximation** | Round clumps that are sheared, 1 orbit long. Only their statistics mean something, not the single streak. "Round" is meant in ln r and angle, without the bending of space.                                                                  |
@@ -360,6 +390,6 @@ darkening), [Agol and Krolik 2000](sources.md#agol2000), [Mummery and Balbus 202
 [Mummery et al. 2024](sources.md#mummery2024) (pull and falling gas), [Bhusal et al. 2026](sources.md#bhusal2026),
 [Pu et al. 2016](sources.md#pu2016), [Yuan et al. 2003](sources.md#yuan2003), [Broderick et al. 2011](sources.md#broderick2011),
 [Mahadevan et al. 1996](sources.md#mahadevan1996) and [Dexter 2016](sources.md#dexter2016) (thick flow),
-[Blandford and Znajek 1977](sources.md#blandford1977) and [Znajek 1977](sources.md#znajek1977) (what drives the jets), [James et al. 2015b](sources.md#james2015b) (stars), [Wyman et al. 2013](sources.md#wyman2013)
+[Blandford and Znajek 1977](sources.md#blandford1977) and [Znajek 1977](sources.md#znajek1977) (what drives the jets), [Hipparcos](sources.md#hipparcos1997) and [Ballesteros 2012](sources.md#ballesteros2012) (real stars), [James et al. 2015b](sources.md#james2015b) (stars), [Wyman et al. 2013](sources.md#wyman2013)
 (colour), [Buchdahl 1959](sources.md#buchdahl1959) (star), [gr_raytracer](sources.md#gr_raytracer)
 (conventions).

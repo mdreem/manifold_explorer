@@ -366,9 +366,11 @@ export const BH_KNOBS = [
   {
     kind: "select",
     key: "sky",
+    basic: true,
+    hint: "Real stars: the 118,000 of the Hipparcos catalogue, as seen from Earth, with the celestial north pole along the hole's spin axis. Most are too faint to see until gravity or a boost brightens them. Invented stars: a denser sky with a band like the Milky Way, all made up.",
     label: "Sky",
-    options: { Stars: "stars", "Checker grid": "grid" },
-    default: "stars",
+    options: { "Real stars": "real", "Invented stars": "stars", "Checker grid": "grid" },
+    default: "real",
   },
   {
     kind: "number",

@@ -1,4 +1,4 @@
-// A sky of point stars for the ray tracers, drawn the way a camera sees them: a star has no
+// A sky of invented point stars for the ray tracers, drawn the way a camera sees them: a star has no
 // size, so however strongly gravity stretches the sky around it, its image is one dot. Lensing
 // only makes it brighter, by the magnification (James, von Tunzelmann, Franklin & Thorne 2015,
 // "Gravitational lensing by spinning black holes in astrophysics, and in the movie Interstellar").
@@ -86,31 +86,44 @@ fn star_layer(uv: vec2f, jx1: vec2f, jy1: vec2f, long1: f32, unlensed: f32, g: f
   return mix(col, mean, blur);
 }
 
-// The stars in direction d (a unit vector) with ray differentials dx, dy. `pixel` is the angle
-// (rad) an unlensed pixel covers, g the shift of the light, n the fine grid's cells across a
-// cube face, `density` the chance of a star per cell, and `seed` picks the sky.
-fn stars(d: vec3f, dx: vec3f, dy: vec3f, pixel: f32, g: f32, n: f32, density: f32, seed: f32) -> vec3f {
+// Where a direction and its ray differentials fall on the faces of a cube.
+struct OnFace {
+  face: f32, // +x, −x, +y, −y, +z, −z
+  at: vec2f, // from 0 to 1 over the face
+  jx: vec2f, // change of `at` to the next pixel right, and up or down
+  jy: vec2f,
+  // The longest axis of the pixel's footprint on the sky, in the direction the grid is packed
+  // closest here. Measured on the grid itself it would jump where two faces meet, since their
+  // cells lean opposite ways there, and the haze would show a step.
+  long: f32,
+};
+
+// Equi-angular cube map: a grid on it is even in atan(uv), not in uv, whose cells would shrink to
+// under a third of the solid angle in the corners and crowd the stars there. The
+// differentials follow by the quotient rule on uv = d.xy / |w| and the chain rule.
+const PER_RADIAN: f32 = 2.0 / 3.14159265;
+fn on_face(d: vec3f, dx: vec3f, dy: vec3f) -> OnFace {
   // The cube face: its axis component w, and the other two, for d and its differentials alike.
   let ad = abs(d);
-  var face: f32;
+  var o: OnFace;
   var w: vec3f; // (d, dx, dy) along the face's axis
   var uv: vec2f;
   var ux: vec2f;
   var uy: vec2f;
   if (ad.x >= ad.y && ad.x >= ad.z) {
-    face = select(1.0, 0.0, d.x > 0.0);
+    o.face = select(1.0, 0.0, d.x > 0.0);
     w = vec3f(d.x, dx.x, dy.x);
     uv = d.yz;
     ux = dx.yz;
     uy = dy.yz;
   } else if (ad.y >= ad.z) {
-    face = select(3.0, 2.0, d.y > 0.0);
+    o.face = select(3.0, 2.0, d.y > 0.0);
     w = vec3f(d.y, dx.y, dy.y);
     uv = d.xz;
     ux = dx.xz;
     uy = dy.xz;
   } else {
-    face = select(5.0, 4.0, d.z > 0.0);
+    o.face = select(5.0, 4.0, d.z > 0.0);
     w = vec3f(d.z, dx.z, dy.z);
     uv = d.xy;
     ux = dx.xy;
@@ -118,26 +131,27 @@ fn stars(d: vec3f, dx: vec3f, dy: vec3f, pixel: f32, g: f32, n: f32, density: f3
   }
   let s = 1.0 / abs(w.x);
   uv *= s;
-  // Equi-angular cube map: the grid is even in atan(uv), not in uv, whose cells would shrink to
-  // under a third of the solid angle in the corners and crowd the stars there. `at` runs from 0
-  // to 1; its differentials follow by the quotient rule on uv = d.xy / |w| and the chain rule.
-  const PER_RADIAN = 2.0 / 3.14159265;
-  let at = atan(uv) * PER_RADIAN + 0.5;
   let rate = PER_RADIAN * s / (1.0 + uv * uv);
-  let jx = rate * (ux - uv * w.y * sign(w.x));
-  let jy = rate * (uy - uv * w.z * sign(w.x));
-  // The longest axis of the pixel's footprint on the sky, in the direction the grid is packed
-  // closest here. Measured on the grid itself it would jump where two faces meet, since their
-  // cells lean opposite ways there, and the haze would show a step.
+  o.at = atan(uv) * PER_RADIAN + 0.5;
+  o.jx = rate * (ux - uv * w.y * sign(w.x));
+  o.jy = rate * (uy - uv * w.z * sign(w.x));
   let u2 = uv * uv;
-  let long = longest(dx, dy) * PER_RADIAN * (1.0 + u2.x + u2.y) / sqrt((1.0 + u2.x) * (1.0 + u2.y));
+  o.long = longest(dx, dy) * PER_RADIAN * (1.0 + u2.x + u2.y) / sqrt((1.0 + u2.x) * (1.0 + u2.y));
+  return o;
+}
+
+// The stars in direction d (a unit vector) with ray differentials dx, dy. `pixel` is the angle
+// (rad) an unlensed pixel covers, g the shift of the light, n the fine grid's cells across a
+// cube face, `density` the chance of a star per cell, and `seed` picks the sky.
+fn stars(d: vec3f, dx: vec3f, dy: vec3f, pixel: f32, g: f32, n: f32, density: f32, seed: f32) -> vec3f {
+  let o = on_face(d, dx, dy);
   let unlensed = pixel * PER_RADIAN;
-  let id = face * 17.0 + seed;
+  let id = o.face * 17.0 + seed;
   // Fluxes are areas in each grid's own cells, hence the COARSER².
   let bright = STAR_FLUX * STAR_BRIGHTER / (STAR_COARSER * STAR_COARSER);
   let tint = shift_rgb(vec3f(1.05, 1.0, 1.1), g);
-  return star_layer(at, jx, jy, long, unlensed, g, tint, n, density, STAR_FLUX, id)
-    + star_layer(at, jx, jy, long, unlensed, g, tint, n / STAR_COARSER, density, bright, id + 101.0);
+  return star_layer(o.at, o.jx, o.jy, o.long, unlensed, g, tint, n, density, STAR_FLUX, id)
+    + star_layer(o.at, o.jx, o.jy, o.long, unlensed, g, tint, n / STAR_COARSER, density, bright, id + 101.0);
 }
 
 // How the sky direction d changes from this pixel to the next one right and up or down: dx and dy for

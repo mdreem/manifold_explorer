@@ -56,4 +56,5 @@ npm run build      # static site in dist/
 The code is under the [MIT licence](LICENSE). Some assets come from other projects and keep their own
 licences: the [people](public/people/LICENSE.md) (Microsoft Rocketbox), the
 [leaves and bark](public/scenery/LICENSE.md) (EZ-Tree) and the [planet maps](public/planet/LICENSE.md)
-(NASA, three-globe). The full list is under [Assets](docs/sources.md#assets).
+(NASA, three-globe). The [real stars](public/stars/LICENSE.md) (Credit: ESA) are
+**not for commercial use** (CC BY-NC 3.0 IGO). The full list is under [Assets](docs/sources.md#assets).

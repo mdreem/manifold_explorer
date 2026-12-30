@@ -52,7 +52,7 @@ async function run(job: Job) {
   const view = new BhView(shader);
   dev.pushErrorScope("validation");
   await view.init({ gpu, settings: { reduceMotion: false } });
-  const k = { ...defaultsOf(BH_KNOBS), ...(job.knobs ?? {}) } as BhKnobs;
+  const k = { ...defaultsOf(BH_KNOBS), sky: "stars", ...(job.knobs ?? {}) } as BhKnobs;
   sim.update(0, IDLE_INPUT, k);
   sim.benchmark();
   sim.update(job.wait ?? 0, IDLE_INPUT, k);
