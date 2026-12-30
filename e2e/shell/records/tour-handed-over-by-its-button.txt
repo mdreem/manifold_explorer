@@ -25,7 +25,7 @@
   · alpha#2 move 0,0,1 look 0,0,0
   address: #case=alpha&size=3
   gallery: —
-  tour: First tour · 1 / 4 / Go. [Next › | I'll take over]
+  tour: First tour · Step 1 of 4 / Go. [Next › | I'll take over]
   status: at 0.1
   body: touring
 > click "I'll take over" in tour

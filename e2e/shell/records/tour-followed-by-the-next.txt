@@ -29,7 +29,7 @@
   view: 3D view: About Alpha
   address: #case=alpha&size=3
   gallery: —
-  tour: First tour · 1 / 4 / Go. [Next › | I'll take over]
+  tour: First tour · Step 1 of 4 / Go. [Next › | I'll take over]
   status: at 0.1
   objective: ○ Go far
   map: —
@@ -39,29 +39,29 @@
 > click "Next ›" in tour
   · alpha#2 move 0,0,0 look 0,0,0
   · alpha#2 knobs {"size":3.1,"scene":"plain"}
-  tour: First tour · 2 / 4 / Grow. [‹ Back | Next › | I'll take over]
+  tour: First tour · Step 2 of 4 / Grow. [‹ Back | Next › | I'll take over]
 > click "Next ›" in tour
   · alpha#2 knobs {"size":6,"scene":"plain"}
   · alpha#2 move 0,0,1 look 0.5,0,0
-  tour: First tour · 3 / 4 / Until far. [‹ Back | Next › | I'll take over]
+  tour: First tour · Step 3 of 4 / Until far. [‹ Back | Next › | I'll take over]
   status: at 0.2
 > click "‹ Back" in tour
   · alpha#2 knobs {"size":3,"scene":"plain"}
   · alpha#2 pose 0.1
   · alpha#2 move 0,0,0 look 0,0,0
   · alpha#2 knobs {"size":3.1,"scene":"plain"}
-  tour: First tour · 2 / 4 / Grow. [‹ Back | Next › | I'll take over]
+  tour: First tour · Step 2 of 4 / Grow. [‹ Back | Next › | I'll take over]
   status: at 0.1
 > click "Next ›" in tour
   · replace #case=alpha&size=6
   · alpha#2 knobs {"size":6,"scene":"plain"}
   · alpha#2 move 0,0,1 look 0.5,0,0
   address: #case=alpha&size=6
-  tour: First tour · 3 / 4 / Until far. [‹ Back | Next › | I'll take over]
+  tour: First tour · Step 3 of 4 / Until far. [‹ Back | Next › | I'll take over]
   status: at 0.2
 > click "Next ›" in tour
   · alpha#2 move 0,0,0 look 0,0,0
-  tour: First tour · 4 / 4 / The end. / Your turn: Go far [‹ Back | Explore this world | Next tour: Second tour | Back to where I was]
+  tour: First tour · Step 4 of 4 / The end. / Your turn: Go far [‹ Back | Explore this world | Next tour: Second tour | Back to where I was]
 > click "Next tour: Second tour" in tour
   · beta create
   · beta#3 init
@@ -73,7 +73,7 @@
   title: Beta · Manifold Explorer
   view: 3D view: About Beta
   address: #case=beta
-  tour: Second tour · 1 / 1 / Beta, and that is all. / Your turn: Go deep [Explore this world | Next tour: Broken tour | Back to where I was]
+  tour: Second tour · Step 1 of 1 / Beta, and that is all. / Your turn: Go deep [Explore this world | Next tour: Broken tour | Back to where I was]
   status: at 0.0
   objective: ○ Go deep
   map: shown
