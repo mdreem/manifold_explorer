@@ -233,19 +233,26 @@ export const tours: readonly Tour[] = [
     steps: [
       {
         caption:
-          "This throat is ten times as long as its radius. We coast straight down the middle at 0.5 c. A planet waits beyond, on exactly the opposite side.",
+          "This throat is ten times as long as its radius. We coast down the middle at 0.5 c, and the small ball straight ahead is a planet beyond the far end.",
         at: flights.PLANET_AS_RINGS,
+        knobs: { timeScale: 1.3, objectSize: 2 },
         until: "through",
       },
       {
         caption:
-          "Its light comes round the tunnel from all sides at once, so we see it as a ring, an Einstein ring. Each ring further out is light that went one more full turn.",
+          "The bright rings are the same planet, Einstein rings. Their light went once round the tunnel, twice, and so on, and comes from all sides because we are in line with it.",
         seconds: 9,
+      },
+      {
+        caption:
+          "Outside the tunnel nothing leads light round any more. The rings are gone, and what is left is the planet itself.",
+        seconds: 12,
       },
       {
         caption:
           "Now at a slant. Inside, the tunnel is the same everywhere: equal spheres in a row, a space called S²×R. We wind through it about one and a half times.",
         at: flights.CORKSCREW,
+        knobs: { timeScale: 1, objectSize: 1.5 },
         until: "through",
       },
       {

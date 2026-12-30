@@ -101,13 +101,19 @@ describe("the ready-made flights", () => {
 describe("the flights through a long throat", () => {
   const long = { length: 5 };
 
-  it("keep the planet exactly opposite, which makes rings of it", () => {
-    const sim = begin(flights.PLANET_AS_RINGS, long);
-    const f = coast(sim, 40);
-    expect(f.reached).toEqual(["through"]);
-    // Within a tenth of the angle that the planet's radius covers from the throat.
-    const off = Math.acos(-dot3(sim.ship.n, planetOf(sim.k)!.m));
-    expect(off).toBeLessThan(0.1 * (1.5 / 12));
+  it("have the planet in line in the throat, which makes rings of it, and then lead past it", () => {
+    const sim = begin(flights.PLANET_AS_RINGS, { ...long, timeScale: 1.3, objectSize: 2 });
+    const planet = planetOf(sim.k)!;
+    const off = () => Math.acos(Math.min(1, dot3(sim.ship.n, planet.m)));
+    // A ring is whole as long as the line through the centre meets the planet.
+    const covers = Math.asin(planet.size / radius(shapeOf(sim.k), planet.l)[0]);
+    while (sim.ship.l > 0) sim.update(FRAME, IDLE_INPUT, sim.k);
+    expect(off()).toBeLessThan(0.02 * covers);
+    while (sim.ship.l > -4) sim.update(FRAME, IDLE_INPUT, sim.k);
+    expect(off()).toBeLessThan(covers);
+    const f = coast(sim, 25);
+    expect(f.nearest).toBeGreaterThan(1.15);
+    expect(f.nearest).toBeLessThan(2);
   });
 
   it("go round more than four times, where the short throat gives about one turn", () => {
