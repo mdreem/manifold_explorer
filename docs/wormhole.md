@@ -36,6 +36,11 @@ You see all of the other universe in a ball that hangs in this one.
   At b = ρ it would circle for ever, an _unstable orbit_: the smallest error grows with every turn. Nothing pulls on
   the ship, so its way is the same at any speed. In a long throat each ring that you see is
   the whole other universe again, by light that went half a turn further round.
+- **A long throat** has flights and a tour of its own, "Down a long wormhole". In the straight part of the _Dneg_ shape r
+  is constant, so space there is a row of equal spheres: S² × R, one of Thurston's eight geometries. Ship and light wind
+  round it evenly, by the angle L·tan α/ρ over a length L, which is why a long throat turns a small slant into many turns.
+  If you are on exactly the side that faces away from the planet, its light comes round from all sides at once and makes an
+  _Einstein ring_, and further rings for each further turn.
 - **The planet** (`src/wormhole/wgsl/planet.wgsl`) is the Earth from NASA maps: colour, height, water,
   clouds and city lights. Close up, noise adds detail finer than the maps. The air scatters sunlight
   once, more in blue than in red, which makes the blue rim and the red line at sunset.

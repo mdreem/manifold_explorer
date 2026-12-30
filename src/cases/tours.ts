@@ -224,6 +224,66 @@ export const tours: readonly Tour[] = [
     ],
   },
   {
+    id: "long-throat",
+    thumb: "tour-long-throat",
+    title: "Down a long wormhole",
+    blurb: "Five flights through a tunnel where light goes round and round before it reaches you.",
+    caseId: "wormhole",
+    params: { flight: "real", length: "5" },
+    steps: [
+      {
+        caption:
+          "This throat is ten times as long as its radius. We coast straight down the middle at 0.5 c. A planet waits beyond, on exactly the opposite side.",
+        at: flights.PLANET_AS_RINGS,
+        until: "through",
+      },
+      {
+        caption:
+          "Its light comes round the tunnel from all sides at once, so we see it as a ring, an Einstein ring. Each ring further out is light that went one more full turn.",
+        seconds: 9,
+      },
+      {
+        caption:
+          "Now at a slant. Inside, the tunnel is the same everywhere: equal spheres in a row, a space called S²×R. We wind through it about one and a half times.",
+        at: flights.CORKSCREW,
+        until: "through",
+      },
+      {
+        caption:
+          "Aimed closer to the rim, we wind round more than four times. In the short throat of before, the same aim gives about one turn.",
+        at: flights.FOUR_TIMES_ROUND,
+        until: "through",
+      },
+      {
+        caption:
+          "The blue arcs on the right are home, the brown ones on the left the other universe. Light of both skies winds round the tunnel as we do.",
+        seconds: 9,
+      },
+      {
+        caption:
+          "Winding again, but now we look down the tunnel instead of along our way. The planet's images wander from ring to ring.",
+        at: flights.EYES_ON_THE_EXIT,
+        until: "through",
+      },
+      {
+        caption:
+          "Every half turn we have the planet right in front of us or right opposite, and some of its images stretch into arcs.",
+        seconds: 11,
+      },
+      {
+        caption:
+          "Last, straight through at 0.97 c, in slow motion. Speed squeezes the view forward, and the blue rings of home, which is behind us, move to the front.",
+        at: flights.BOTH_AHEAD,
+        knobs: { timeScale: 0.3 },
+        until: "through",
+      },
+      {
+        caption:
+          "Both skies are ahead now, one round the other, but we only fly to the one in the middle. Keep looking: the planet comes up soon.",
+      },
+    ],
+  },
+  {
     id: "black-hole",
     thumb: "tour-black-hole",
     title: "Round a black hole",

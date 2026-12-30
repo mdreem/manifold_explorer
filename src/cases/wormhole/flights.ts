@@ -19,3 +19,20 @@ export const CORKSCREW = "p1_9_1_0_0_0.14787_0.98901_0_0_0_1_0.98901_-0.14787_0_
 /** At 0.2 c through the middle, backwards. */
 export const LOOKING_BACK =
   "p1_1.8_0.91733_0.39271_0.065489_0.39355_-0.9193_0_-0.060204_-0.025773_0.99785_-0.91733_-0.39271_-0.065489_0_0_0.20412";
+
+/*
+ * With a throat of half-length 5, as for CORKSCREW. Inside it r does not change, so space there is a
+ * row of equal spheres (S² × R), and light and ship wind round it as on a cylinder.
+ */
+
+/** At 0.5 c through the middle, on exactly the side that faces away from the planet. */
+export const PLANET_AS_RINGS =
+  "p1_9_-0.97001_-0.2134_-0.1164_0.21486_-0.97664_0_-0.11368_-0.02501_0.9932_-0.97001_-0.2134_-0.1164_0_0_-0.57735";
+/** At 0.8 c, aimed at b = 0.93: more than four times round. */
+export const FOUR_TIMES_ROUND = "p1_9_1_0_0_0.22919_0.97338_0_0_0_1_0.97338_-0.22919_0_0_0_-1.3333";
+/** At 0.6 c, aimed at b = 0.8, with the camera turned so that the far end stays in the middle. */
+export const EYES_ON_THE_EXIT =
+  "p1_7_1_0_0_-0.12834_0.99173_0_0_0_1_0.99173_0.12834_0_0.35291_0_-0.66178";
+/** At 0.97 c through the middle, and on past the planet. */
+export const BOTH_AHEAD =
+  "p1_9_0.91733_0.39271_0.065489_-0.39355_0.9193_0_-0.060204_-0.025773_0.99785_0.91733_0.39271_0.065489_0_0_-3.99";
