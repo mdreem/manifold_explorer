@@ -61,7 +61,7 @@ export class BhSim implements Simulation<BhKnobs> {
 
   private _state!: State;
   /** Ship axes as coordinate 3-vectors (right, up, back), Gram–Schmidt'ed each frame. */
-  private axes!: Axes;
+  private _axes!: Axes;
   /** Free fall regardless of the Ship knob, until that knob changes. */
   private letGo = false;
   /** Coordinate speed (M per second) at which the keys shift a hovering ship. */
@@ -93,9 +93,9 @@ export class BhSim implements Simulation<BhKnobs> {
   get falling(): boolean {
     return this.k.motion === "fall" || this.letGo;
   }
-  /** Where the ship looks (a coordinate direction). */
-  get forward(): Vec3 {
-    return this.axes[2].map((c) => -c) as Vec3;
+  /** The ship's axes as coordinate directions: right, up, back. */
+  get axes(): Axes {
+    return this._axes;
   }
 
   controls(): ControlSet {
@@ -115,7 +115,7 @@ export class BhSim implements Simulation<BhKnobs> {
     const pos: Vec3 = [-r * Math.sin(theta), 0, r * Math.cos(theta)];
     const back = norm3(pos);
     const up = norm3(cross3(back, cross3([0, 0, 1], back)));
-    this.axes = [cross3(up, back), up, back];
+    this._axes = [cross3(up, back), up, back];
     this.hoverAt(pos);
     this._trail = [];
   }
@@ -146,7 +146,7 @@ export class BhSim implements Simulation<BhKnobs> {
     if (hovering && this.k.body !== "star" && !this.canHover(place)) return false;
     // Links are rounded, and older ones may carry a drifted 4-velocity.
     this._state = unitMomentum(a, Float64Array.from(xs.slice(0, 8)));
-    this.axes = axes;
+    this._axes = axes;
     this.letGo = letGo;
     return true;
   }
@@ -164,7 +164,7 @@ export class BhSim implements Simulation<BhKnobs> {
     if (k.spin !== before.spin || k.body !== before.body || k.starRadius !== before.starRadius)
       this.recentre(spinOf(before));
     this.leaveTrail(dt);
-    this.axes = lookAxes(this.axes, input.look);
+    this._axes = lookAxes(this.axes, input.look);
     this.shifting = 0;
     if (this.falling) this.fall(dt, input);
     else this.hover(dt, input);

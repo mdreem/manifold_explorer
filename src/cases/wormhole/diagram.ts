@@ -1,5 +1,6 @@
 import { type Shape, type Ship, radius, trace } from "../../wormhole/geometry";
-import { legend, title } from "../../render/diagram";
+import { acrossPicture, fromCamera } from "../../math/picture";
+import { legend, lookArrow, title } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 
 type Vec3 = [number, number, number];
@@ -13,7 +14,8 @@ const cross = (u: Vec3, v: Vec3): Vec3 => [
 export interface WormholeDiagramState {
   shape: Shape;
   ship: Ship;
-  fov: number;
+  /** The picture's height in radians. */
+  fovY: number;
   /** The direction in the frame at rest of what the camera sees at v, which a view boost changes. */
   atRest: (v: Vec3) => Vec3;
   trail: readonly { l: number; n: Vec3 }[];
@@ -42,7 +44,7 @@ function embedding(s: Shape, lMax: number, samples = 200): { l: number; r: numbe
  * Two views of the plane through the throat that holds the ship and its view direction.
  * Top: the classic embedding diagram, the slice drawn as a funnel joining the two universes.
  * Bottom: each universe as a disc of circumferential radius, both bounded by the throat
- * circle, with the rays across the field of view; a ray that crosses continues on the other
+ * circle, with the rays across the picture; a ray that crosses continues on the other
  * disc.
  */
 export function drawWormholeDiagram(d: DiagramContext, st: WormholeDiagramState): void {
@@ -142,12 +144,9 @@ export function drawWormholeDiagram(d: DiagramContext, st: WormholeDiagramState)
     ctx.fillText(i === 0 ? "upper universe (ℓ > 0)" : "lower universe (ℓ < 0)", cx, cyy - R - 5);
   });
 
-  // Rays across the horizontal field of view, in the plane.
-  const rays = 13;
-  for (let i = 0; i < rays; i++) {
-    const seen = alphaF + st.fov * (i / (rays - 1) - 0.5);
-    const [c, sn] = [Math.cos(seen), Math.sin(seen)];
-    const way = st.atRest(n.map((x, j) => c * x + sn * t[j]) as Vec3);
+  // Rays across the picture, in the plane.
+  for (const seen of acrossPicture(axes, cross(n, t), { fovY: st.fovY, aspect: d.aspect }, 17)) {
+    const way = st.atRest(fromCamera(axes, seen));
     const a = Math.atan2(dot(way, t), dot(way, n));
     const sign = Math.sin(a) >= 0 ? 1 : -1;
     const res = trace(s, l0, Math.abs(Math.atan2(Math.sin(a), Math.cos(a))), {
@@ -208,6 +207,9 @@ export function drawWormholeDiagram(d: DiagramContext, st: WormholeDiagramState)
   }
   const ship = at(l0, 0);
   if (ship) {
+    // Away from the throat is up. That is towards larger ℓ only in the upper universe.
+    const out = (l0 >= 0 ? 1 : -1) * Math.cos(alphaF);
+    lookArrow(ctx, ship, [Math.sin(alphaF), out], 22, "#ff7a50");
     ctx.fillStyle = "#ff7a50";
     ctx.beginPath();
     ctx.arc(...ship, 4, 0, 2 * Math.PI);

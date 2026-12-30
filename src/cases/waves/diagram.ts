@@ -1,4 +1,5 @@
-import { legend, title } from "../../render/diagram";
+import { acrossPicture, fromCamera } from "../../math/picture";
+import { IN_VIEW, legend, title, viewFan } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 import { hole, massLeft, timeAtTurns } from "../../waves/merger";
 import { unitSeconds } from "../../waves/units";
@@ -7,6 +8,7 @@ import type { WaveSim } from "./sim";
 const PLUS = "#ffb14a";
 const CROSS = "#6fa8ff";
 const HOLE = "#e8ecf5";
+const YOU = "#ff7a50";
 const PATH = "rgba(150,165,200,0.45)";
 /** The curves end here, in units of the holes' mass after the strongest wave. */
 const END = 80;
@@ -50,12 +52,33 @@ function drawOrbit(ctx: CanvasRenderingContext2D, [x, y]: Point, radius: number,
 }
 
 /** The holes from above, and the wave that passes you: what has been, and faintly what is to come. */
-export function drawWaveDiagram({ ctx, width, height }: DiagramContext, sim: WaveSim): void {
+export function drawWaveDiagram(
+  { ctx, width, height, aspect }: DiagramContext,
+  sim: WaveSim,
+): void {
   const { time, k } = sim;
   title(ctx, "The holes from above, and the wave that passes you");
   const top = 24;
   const middle = top + 0.46 * (height - top - 40);
-  drawOrbit(ctx, [width / 2, (top + middle) / 2], (middle - top) / 2, time);
+  const centre: Point = [width / 2, (top + middle) / 2];
+  const radius = (middle - top) / 2;
+  drawOrbit(ctx, centre, radius, time);
+  // You, in the right direction but far too close, and the part of the directions in the picture.
+  const far = Math.hypot(...sim.at);
+  const you: Point = [
+    centre[0] + (0.95 * radius * sim.at[0]) / far,
+    centre[1] - (0.95 * radius * sim.at[1]) / far,
+  ];
+  const lens = { fovY: (k.fov * Math.PI) / 180, aspect };
+  const ways = acrossPicture(sim.axes, [0, 0, 1], lens, 17).map((d): Point => {
+    const [x, y] = fromCamera(sim.axes, d);
+    return [x, y];
+  });
+  viewFan(ctx, you, ways, 0.4 * radius);
+  ctx.fillStyle = YOU;
+  ctx.beginPath();
+  ctx.arc(...you, 3.5, 0, 2 * Math.PI);
+  ctx.fill();
 
   const first = Math.min(timeAtTurns(k.turns), time);
   const last = Math.max(END, time);
@@ -88,12 +111,16 @@ export function drawWaveDiagram({ ctx, width, height }: DiagramContext, sim: Wav
     );
     ctx.lineWidth = 1;
   });
-  line(ctx, [[at(time), middle], [at(time), bottom]], "#ff7a50"); // prettier-ignore
+  line(ctx, [[at(time), middle], [at(time), bottom]], YOU); // prettier-ignore
 
   const minutes = ((last - first) * unitSeconds(sim.suns)) / 60;
   legend(ctx, 10, height - 20, [
     [PLUS, "stretched up and down"],
     [CROSS, "stretched aslant"],
+  ]);
+  legend(ctx, width / 2 - 30, height - 20, [
+    [YOU, "you, not to scale"],
+    [IN_VIEW, "your view"],
   ]);
   ctx.textAlign = "right";
   ctx.fillText(`±${(100 * most).toFixed(2)} %`, right, height - 20);

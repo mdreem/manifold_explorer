@@ -594,7 +594,7 @@ export class App {
     this.gpu.timer.resolve(encoder);
     this.gpu.device.queue.submit([encoder.finish()]);
     this.gpu.timer.collect();
-    this.map.draw(r.instance, dt);
+    this.map.draw(r.instance, dt, target.width / target.height);
     // Real time, not the clamped simulation step, which would hide anything below 10 fps.
     const cpu = (performance.now() - begun) / 1000;
     this.frameRate.tick(realDt, cpu, target, this.activity.is("benchmark"));

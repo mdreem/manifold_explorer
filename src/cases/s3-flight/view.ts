@@ -66,7 +66,6 @@ export class FlightView implements View<FlightSim> {
   private written = 0;
   private readonly crumbs = new Float32Array(TRAIL_CAPACITY * FLOATS_PER_INSTANCE);
   private exported = 0;
-  private aspect = 16 / 9;
 
   init({ gpu }: CaseContext): void {
     const renderer = new CurvedRenderer(gpu, { curvature: 1 });
@@ -155,7 +154,6 @@ export class FlightView implements View<FlightSim> {
     if (!this.stage) return;
     const { renderer, ship, crumbs } = this.stage;
     const { k, scene } = sim;
-    this.aspect = target.width / target.height;
     const fovY = (k.fov * Math.PI) / 180;
     const view = S3.inverse(sim.camera);
     const boulders = this.boulders(sim, view);
@@ -206,7 +204,7 @@ export class FlightView implements View<FlightSim> {
 
   diagram(sim: FlightSim, d: DiagramContext): void {
     const fovY = (sim.k.fov * Math.PI) / 180;
-    drawFlightDiagram(d, sim.scene, S3.inverse(sim.camera), fovY, this.aspect, sim.time);
+    drawFlightDiagram(d, sim.scene, S3.inverse(sim.camera), fovY, sim.time);
   }
 
   dispose(): void {

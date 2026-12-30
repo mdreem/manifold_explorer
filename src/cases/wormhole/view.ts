@@ -129,7 +129,7 @@ export class WormholeView implements View<WormholeSim> {
     drawWormholeDiagram(d, {
       shape: shapeOf(k),
       ship,
-      fov: (k.fov * Math.PI) / 180,
+      fovY: (k.fov * Math.PI) / 180,
       atRest: (v) => seenAtRest(sim, v),
       trail,
       object: planetOf(k),

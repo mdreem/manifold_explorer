@@ -1,6 +1,7 @@
 import { BALL, levels, potential } from "../../noise/field";
 import { type Ray, stepLength, trace, unit } from "../../noise/geometry";
-import { legend, title } from "../../render/diagram";
+import { acrossPicture, fromCamera } from "../../math/picture";
+import { legend, lookArrow, title, viewFan } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 import type { Vec3 } from "../../shell/motion";
 import { SIZE, cameraFrame, noiseOf, rayTowards, viewAngle } from "./scene";
@@ -29,8 +30,14 @@ interface Way {
   readonly colour: string;
 }
 
+/** Directions across the picture, as level as they can be. */
+const across = ({ k, axes }: NoiseSim, aspect: number): Vec3[] =>
+  acrossPicture(axes, [0, 0, 1], { fovY: viewAngle(k), aspect }, RAYS).map((d) =>
+    fromCamera(axes, d),
+  );
+
 /** The rays that reach you, or sunlight on its way to the wall from y = `from`. Straight ends are so long: `reach`. */
-function light(sim: NoiseSim, from: number, reach: number): Way[] {
+function light(sim: NoiseSim, aspect: number, from: number, reach: number): Way[] {
   const { k, at, axes } = sim;
   const wall = k.behind === "wall";
   const noise = noiseOf(k);
@@ -55,13 +62,7 @@ function light(sim: NoiseSim, from: number, reach: number): Way[] {
       return follow({ at: [x, from, Math.max(-BALL, Math.min(at[2], BALL))], way: [0, 1, 0] }, SUN);
     });
   const frame = cameraFrame(sim);
-  const wide = viewAngle(k) * 1.4;
-  const [right, , back] = axes;
-  return Array.from({ length: RAYS }, (_, i) => {
-    const a = wide * (i / (RAYS - 1) - 0.5);
-    const d = right.map((x, c) => Math.sin(a) * x - Math.cos(a) * back[c]) as Vec3;
-    return follow({ at, way: unit(rayTowards(axes, frame, d)) }, RAY);
-  });
+  return across(sim, aspect).map((d) => follow({ at, way: unit(rayTowards(axes, frame, d)) }, RAY));
 }
 
 /** The same way with a point at least every half unit, near the ball. */
@@ -151,7 +152,7 @@ export class NoiseMap {
     return ground;
   }
 
-  private drawLandscape({ ctx, width, height }: DiagramContext, sim: NoiseSim): void {
+  private drawLandscape({ ctx, width, height, aspect }: DiagramContext, sim: NoiseSim): void {
     const { k, at, axes } = sim;
     const noise = noiseOf(k);
     const [x, y] = [-axes[2][0], -axes[2][1]];
@@ -170,7 +171,7 @@ export class NoiseMap {
     const on = this.landscape.ground(sight);
     ctx.lineWidth = 1;
     ctx.globalAlpha = 0.8;
-    for (const { points, colour } of light(sim, -SIZE.wall, 4 * BALL)) {
+    for (const { points, colour } of light(sim, aspect, -SIZE.wall, 4 * BALL)) {
       ctx.strokeStyle = colour;
       ctx.beginPath();
       let pen = false;
@@ -204,7 +205,7 @@ export class NoiseMap {
     ]);
   }
 
-  private drawFlat({ ctx, width, height }: DiagramContext, sim: NoiseSim): void {
+  private drawFlat({ ctx, width, height, aspect }: DiagramContext, sim: NoiseSim): void {
     const { k, at } = sim;
     const wall = k.behind === "wall";
     const top = 24;
@@ -240,7 +241,7 @@ export class NoiseMap {
     ctx.setLineDash([]);
 
     ctx.lineWidth = 1;
-    for (const { points, colour } of light(sim, near - 2, 4 * (half + far - near))) {
+    for (const { points, colour } of light(sim, aspect, near - 2, 4 * (half + far - near))) {
       ctx.strokeStyle = colour;
       ctx.beginPath();
       for (const p of points) ctx.lineTo(...place(p));
@@ -260,6 +261,16 @@ export class NoiseMap {
       ctx.lineTo(...place([SIZE.wall, k.distance]));
       ctx.stroke();
     }
+    // On the map, y goes right and x goes down.
+    const { axes } = sim;
+    if (wall) {
+      const frame = cameraFrame(sim);
+      const ways = across(sim, aspect).map((d): [number, number] => {
+        const [x, y] = unit(rayTowards(axes, frame, d));
+        return [y, -x];
+      });
+      viewFan(ctx, place(at), ways, 36);
+    } else lookArrow(ctx, place(at), [-axes[2][1], axes[2][0]], 24, YOU);
     ctx.fillStyle = YOU;
     ctx.beginPath();
     ctx.arc(...place(at), 4, 0, 2 * Math.PI);
@@ -267,7 +278,7 @@ export class NoiseMap {
     ctx.restore();
 
     legend(ctx, 10, height - 32, [
-      [YOU, "you"],
+      [YOU, wall ? "you, and your view" : "you, and where you look"],
       ...(k.behind === "planet"
         ? ([[HITS, "the Earth, and light from it"]] as [string, string][])
         : []),

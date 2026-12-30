@@ -10,7 +10,7 @@ export const EYE_HEIGHT = 1.6;
 const CLEARANCE = 0.4;
 const CLOSEST = 0.6;
 /** With this pitch the first-person camera looks straight ahead. */
-const LEVEL = 0.35;
+export const LEVEL = 0.35;
 
 /** Tells where the eyes of the player's figure are: metres right of, above and behind its feet. */
 export interface Eyes {

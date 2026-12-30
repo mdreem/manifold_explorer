@@ -212,10 +212,10 @@ describe("black hole: another centre under the ship", () => {
     c.onButton("orbit");
     for (let i = 0; i < 200; i++) c.update(1 / 60, input([0, 0, 1]), k);
     const before = Array.from(c.state);
-    const looks = c.forward;
+    const looks = c.axes;
     c.update(0, input([0, 0, 0]), { ...k, spin: 0.998 });
     expect(Array.from(c.state).slice(1, 4)).toEqual(before.slice(1, 4));
-    expect(c.forward).toEqual(looks);
+    expect(c.axes).toEqual(looks);
     expect(hamiltonian(0.998, c.state)).toBeCloseTo(-0.5, 9);
     c.update(0, input([0, 0, 0]), k);
     drag(c, k, 0.998);

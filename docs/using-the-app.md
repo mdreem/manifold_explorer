@@ -64,6 +64,11 @@ camera from bobbing and is on by default if your system asks for it.
 The map shows what explains the world best: a slice through you, S³ projected into R³, the unfolded copies of a
 closed universe, or the plane of the orbit around the hole.
 
+It also shows which way you look and how much is in your picture. Where light bends, the map draws the bent rays that arrive
+across the picture, and an arrow for the middle of it. Elsewhere it draws a yellow wedge. Both follow the zoom, the shape of the
+window and the view boost. The map lies in one plane, so rays that leave it are drawn as seen from above. If you look
+out of the plane, the arrow gets shorter.
+
 The address always holds the world, its knobs and the map. Share adds where you are and what you face,
 and a comparison keeps both worlds. Each new world is a step in the browser's history, so Back returns to
 the one before.

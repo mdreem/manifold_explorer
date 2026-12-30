@@ -2,16 +2,20 @@ import type { FramePose } from "../../ground/frame-ground";
 import type { Walker } from "../../ground/ground";
 import { type Mat4, multiply } from "../../math/mat4";
 import type { Vec4 } from "../../math/vec4";
-import { legend, title } from "../../render/diagram";
+import { IN_VIEW, legend, title, viewFan } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 import type { WorldSetup } from "./world";
 
-/** A map of the domain from above: the crowd, you, and where you look. */
+/**
+ * A map of the domain from above: the crowd, you, and what part of the directions is in the picture. `ways` go across
+ * the picture as (right, ahead) of you.
+ */
 export function drawGroundMap(
   d: DiagramContext,
   w: WorldSetup,
   you: Mat4,
   crowd: readonly Walker<FramePose>[],
+  ways: readonly (readonly [number, number])[],
 ): void {
   const { ctx, width, height } = d;
   title(ctx, w.diagramTitle);
@@ -48,19 +52,19 @@ export function drawGroundMap(
   const dx = ax - px,
     dy = ay - py;
   const l = Math.hypot(dx, dy) || 1;
-  ctx.strokeStyle = "#ffd25a";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(px, py);
-  ctx.lineTo(px + (14 * dx) / l, py + (14 * dy) / l);
-  ctx.stroke();
-  ctx.lineWidth = 1;
+  // Your right lies clockwise of where you face.
+  const onMap = ([right, on]: readonly [number, number]): [number, number] => [
+    (on * dx - right * dy) / l,
+    -(on * dy + right * dx) / l,
+  ];
+  viewFan(ctx, [px, py], ways.map(onMap), 0.16 * side);
   ctx.fillStyle = "#ff7a50";
   ctx.beginPath();
   ctx.arc(px, py, 4.5, 0, 2 * Math.PI);
   ctx.fill();
-  legend(ctx, 10, height - 22, [
+  legend(ctx, 10, height - 36, [
     ["#ff7a50", "you"],
+    [IN_VIEW, "directions in your picture"],
     ["rgba(160,200,255,0.85)", "crowd (one domain; the rest are copies)"],
   ]);
 }

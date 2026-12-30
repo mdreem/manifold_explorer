@@ -1,9 +1,11 @@
 import { EYE_POINT, characterPieces } from "../../character/character";
 import { type Mat4, identity, multiply } from "../../math/mat4";
+import { acrossPicture } from "../../math/picture";
 import { rotationTowards } from "../../math/space";
 import { PeopleLoader } from "../../people/people";
 import { Cover } from "../../quotient/cover";
 import { type Copy, copies } from "../../quotient/quotients";
+import { restDirection } from "../../relativity/observer";
 import { hexToRgb } from "../../render/colour";
 import {
   FLOATS_PER_INSTANCE,
@@ -20,7 +22,7 @@ import {
 import { CurvedRenderer, type DrawItem } from "../../render/curved/renderer";
 import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
 import type { View } from "../../shell/split-world";
-import { boostOf } from "../observer-boost";
+import { boostOf, boostVelocity } from "../observer-boost";
 import type { Cell } from "./cell";
 import { drawClosedDiagram } from "./diagram";
 import { findInSight, reachOf } from "./in-sight";
@@ -215,7 +217,18 @@ export class ClosedView implements View<ClosedSim> {
     const flat = quotient.space.curvature === 0;
     if (this.around?.cell !== cell)
       this.around = { cell, copies: copies(quotient, flat ? 4 * k.size : 3.5) };
-    drawClosedDiagram(d, quotient, camera, this.around.copies, flat ? 2.5 * k.size : 1);
+    // The slice of the map goes through the camera's right and ahead.
+    const eye = [
+      [1, 0, 0],
+      [0, 1, 0],
+    ];
+    const lens = { fovY: (k.fov * Math.PI) / 180, aspect: d.aspect };
+    const ways = acrossPicture(eye, [0, 1, 0], lens, 33).map((way): [number, number] => {
+      const [right, , back] = restDirection(boostVelocity(k), way);
+      const l = Math.hypot(right, back);
+      return [right / l, -back / l];
+    });
+    drawClosedDiagram(d, quotient, camera, this.around.copies, flat ? 2.5 * k.size : 1, ways);
   }
 
   dispose(): void {
