@@ -5,6 +5,7 @@ import coarse from "./wgsl/sparse/coarse.wgsl?raw";
 import edges from "./wgsl/sparse/edges.wgsl?raw";
 import fill from "./wgsl/sparse/fill.wgsl?raw";
 import passes from "./wgsl/sparse/passes.wgsl?raw";
+import realStars from "./wgsl/real-stars.wgsl?raw";
 import stars from "./wgsl/stars.wgsl?raw";
 
 /**
@@ -15,6 +16,7 @@ export const lightSnippets = {
   "render/hash": hash,
   "render/light": light,
   "render/quarters": quarters,
+  "render/real-stars": realStars,
   "render/stars": stars,
 } as const;
 

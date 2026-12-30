@@ -42,8 +42,11 @@ fn evened(t: f32, g: f32) -> f32 {
 // The sky in direction d, whose light arrives shifted by g; dx and dy are the ray differentials
 // (see render/stars), and `pixel` the angle a pixel covers there without lensing. The grid stays unshifted so it stays readable; it still shows aberration.
 fn sky(d: vec3f, dx: vec3f, dy: vec3f, pixel: f32, g: f32) -> vec3f {
-  if (P.steps.w > 0.5) {
+  if (P.steps.w == 1.0) {
     return grid(d) * P.shift.w;
+  }
+  if (P.steps.w == 2.0) {
+    return real_stars(d, dx, dy, pixel, g, P.effects.y > 0.5) * P.shift.w;
   }
   // A faint band, like the Milky Way, along a tilted great circle.
   let band = exp(-pow(dot(d, normalize(vec3f(0.3, 1.0, 0.4))) / 0.18, 2.0));

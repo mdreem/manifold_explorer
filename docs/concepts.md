@@ -124,6 +124,7 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 
 - **Dynamic resolution, checkerboard rendering.** Fewer pixels, or only every second one, while pictures would come too late, more when there is time. A feedback loop like a thermostat, with a gap
   between "too slow" and "fast enough" (_hysteresis_) so that it does not flicker. → _Noisy space_, while you move
+- **Spatial index.** A table of what lies where, so that a search looks only nearby. The real stars sit in the cells of a cube's faces; games use trees of boxes for the same end. → _Black hole_
 - **Ray differentials.** How far neighbouring rays drift apart. They tell how large a pixel is on what it sees.
 - **Occlusion horizon.** For every direction, how high the houses so far block the view.
 - **Backward error.** Instead of "how wrong is the answer?": "for which slightly different question is it right?"

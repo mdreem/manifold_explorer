@@ -1,5 +1,6 @@
 import type { Case } from "../../shell/case";
 import type { About } from "../../shell/controls";
+import { HIPPARCOS } from "../../shell/credits";
 import { splitWorld } from "../../shell/split-world";
 import { BH_KNOBS } from "./knobs";
 import { BhSim } from "./sim";
@@ -9,7 +10,9 @@ const about: About = {
   title: "Black hole / compact star",
   summary:
     "A ship near a Schwarzschild or spinning Kerr black hole, or a compact star, with a thin disc or a thick, see-through one. Every pixel follows a light ray bent by gravity, so you see the far side of the disc lifted over the hole, gas that falls in and dims until it is black, and the side of the disc moving towards you brighter and bluer.",
+  credits: [HIPPARCOS],
   tryThis: [
+    "The stars are real ones. You start looking towards Orion: switch the disc off to see him bent round the hole, twice.",
     "Set Ship to free fall and press Circular orbit here.",
     "Turn up Spin a and watch the shadow flatten on one side.",
     "With some spin, switch on Jets. Then turn the spin down: the jets fade, because the spin drives them.",

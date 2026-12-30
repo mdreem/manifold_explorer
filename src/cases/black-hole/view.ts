@@ -3,6 +3,7 @@ import { FLOW_ROWS, HUES, synchrotronTable } from "../../bh/flow";
 import { JET_ROWS, jetTable } from "../../bh/jet";
 import { KNOT_COUNT, knotTable } from "../../bh/knots";
 import { kerrShader } from "../../bh/shaders";
+import { loadStarTable } from "../../render/real-stars";
 import type { CaseContext, DiagramContext, RenderTarget } from "../../shell/case";
 import type { View } from "../../shell/split-world";
 import { drawBhDiagram } from "./diagram";
@@ -50,6 +51,7 @@ interface Stage {
   readonly gas: GPUBuffer;
   readonly hues: GPUBuffer;
   readonly knots: GPUBuffer;
+  readonly stars: GPUBuffer;
 }
 
 /** The knobs that the thin disc's table depends on. */
@@ -93,7 +95,10 @@ export class BhView implements View<BhSim> {
       });
       return [label, pipeline];
     };
-    const pipelines = await Promise.all(VARIANTS.map(compile));
+    const [pipelines, sky] = await Promise.all([
+      Promise.all(VARIANTS.map(compile)),
+      loadStarTable(),
+    ]);
     // Only now: a pipeline that fails leaves nothing behind.
     const buffer = (size: number, usage: number) =>
       device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
@@ -105,6 +110,8 @@ export class BhView implements View<BhSim> {
     const gas = buffer(FLOW_ROWS * 32, GPUBufferUsage.STORAGE);
     const hues = buffer(HUES * 32, GPUBufferUsage.STORAGE);
     const knots = buffer(KNOT_COUNT * 16, GPUBufferUsage.STORAGE);
+    const stars = buffer(sky.byteLength, GPUBufferUsage.STORAGE);
+    device.queue.writeBuffer(stars, 0, sky);
     device.queue.writeBuffer(colours, 0, table);
     device.queue.writeBuffer(hues, 0, synchrotronTable());
     device.queue.writeBuffer(knots, 0, knotTable());
@@ -112,7 +119,7 @@ export class BhView implements View<BhSim> {
     for (const [label, pipeline] of pipelines) {
       const bindings = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
-        entries: [uniforms, colours, disc, wall, gas, hues, knots].map((b, binding) => ({
+        entries: [uniforms, colours, disc, wall, gas, hues, knots, stars].map((b, binding) => ({
           binding,
           resource: { buffer: b },
         })),
@@ -129,6 +136,7 @@ export class BhView implements View<BhSim> {
       gas,
       hues,
       knots,
+      stars,
     };
   }
 
@@ -202,5 +210,6 @@ export class BhView implements View<BhSim> {
     this.stage?.gas.destroy();
     this.stage?.hues.destroy();
     this.stage?.knots.destroy();
+    this.stage?.stars.destroy();
   }
 }
