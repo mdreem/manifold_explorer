@@ -500,10 +500,12 @@ export const views: readonly StartView[] = [
     caseId: "wormhole",
     title: "Long throat: the planet as rings",
     blurb:
-      "Straight down the middle, with the planet on exactly the opposite side. Its light comes round the tunnel from all sides at once.",
+      "The planet lies straight ahead, a ball in the middle. The rings round it are the planet too, by light that came round the tunnel. Then you fly out and past it.",
     params: {
       flight: "real",
       length: "5",
+      timeScale: "1.3",
+      objectSize: "2",
       at: flights.PLANET_AS_RINGS,
     },
     thumb: "view-throat-rings",

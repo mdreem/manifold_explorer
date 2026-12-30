@@ -25,9 +25,12 @@ export const LOOKING_BACK =
  * row of equal spheres (S² × R), and light and ship wind round it as on a cylinder.
  */
 
-/** At 0.5 c through the middle, on exactly the side that faces away from the planet. */
+/**
+ * At 0.5 c, aimed at b = 0.036: hardly beside the middle. Half way the planet is exactly in line, and what
+ * the slant adds up to by the end (26°) takes the ship past it.
+ */
 export const PLANET_AS_RINGS =
-  "p1_9_-0.97001_-0.2134_-0.1164_0.21486_-0.97664_0_-0.11368_-0.02501_0.9932_-0.97001_-0.2134_-0.1164_0_0_-0.57735";
+  "p1_9_0.99348_-0.011223_0.11343_0.017124_0.99949_0.027128_-0.11368_-0.02501_0.9932_0.99337_-0.020092_0.1132_0_0_-0.57735";
 /** At 0.8 c, aimed at b = 0.93: more than four times round. */
 export const FOUR_TIMES_ROUND = "p1_9_1_0_0_0.22919_0.97338_0_0_0_1_0.97338_-0.22919_0_0_0_-1.3333";
 /** At 0.6 c, aimed at b = 0.8, with the camera turned so that the far end stays in the middle. */
