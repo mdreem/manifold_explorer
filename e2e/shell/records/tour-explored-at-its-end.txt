@@ -27,7 +27,7 @@
   view: 3D view: About Beta
   address: #case=beta
   gallery: —
-  tour: Second tour · 1 / 1 / Beta, and that is all. / Your turn: Go deep [Explore this world | Next tour: Broken tour | Back to where I was]
+  tour: Second tour · Step 1 of 1 / Beta, and that is all. / Your turn: Go deep [Explore this world | Next tour: Broken tour | Back to where I was]
   objective: ○ Go deep
   map: shown
   panel: Beta

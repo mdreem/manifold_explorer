@@ -759,7 +759,8 @@ kbd {
   left: 50%;
   bottom: 48px;
   transform: translateX(-50%);
-  width: min(560px, calc(100% - 24px));
+  box-sizing: border-box;
+  width: min(594px, calc(100% - 24px));
   padding: 10px 16px 12px;
   border-radius: 10px;
   background: rgba(12, 15, 25, 0.92);
@@ -782,17 +783,25 @@ kbd {
   flex-wrap: wrap;
   gap: 8px;
 }
+.tour-head strong {
+  color: #e6ecfa;
+}
 .tour-progress {
-  height: 3px;
+  display: flex;
+  gap: 4px;
   margin-top: 6px;
-  border-radius: 2px;
-  background: rgba(120, 140, 190, 0.25);
+}
+.tour-progress > div {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(120, 140, 190, 0.3);
   overflow: hidden;
 }
-.tour-progress div {
+.tour-progress > div > div {
   height: 100%;
   width: 0;
-  background: #6f8fd0;
+  background: #7fa2ee;
   transition: width 0.1s linear;
 }
 .tour-turn {
@@ -959,7 +968,7 @@ body.touring #touch-buttons {
 body.map-open #tour {
   left: calc(min(440px, 46vw) + 20px);
   transform: none;
-  width: min(560px, calc(100% - min(440px, 46vw) - 40px));
+  width: min(594px, calc(100% - min(440px, 46vw) - 40px));
 }
 body.map-open #status {
   left: calc(min(440px, 46vw) + 20px);

@@ -33,7 +33,7 @@
   view: 3D view: About Alpha
   address: #case=alpha&size=3
   gallery: —
-  tour: First tour · 1 / 4 / Go. [Next › | I'll take over]
+  tour: First tour · Step 1 of 4 / Go. [Next › | I'll take over]
   status: at 0.1
   objective: ○ Go far
   map: —
@@ -71,7 +71,7 @@
   · alpha#2 knobs {"size":5.5,"scene":"plain"}
   · alpha#2 knobs {"size":5.6,"scene":"plain"}
   address: #case=alpha&size=4.056
-  tour: First tour · 2 / 4 / Grow. [‹ Back | Next › | I'll take over]
+  tour: First tour · Step 2 of 4 / Grow. [‹ Back | Next › | I'll take over]
   status: at 1.0
 > wait 3 s
   · alpha#2 knobs {"size":5.7,"scene":"plain"}
@@ -82,13 +82,13 @@
   · replace #case=alpha&size=6
   · alpha#2 move 0,0,1 look 0.5,0,0
   address: #case=alpha&size=6
-  tour: First tour · 3 / 4 / Until far. [‹ Back | Next › | I'll take over]
+  tour: First tour · Step 3 of 4 / Until far. [‹ Back | Next › | I'll take over]
   status: at 2.5
 > wait 1 s
   status: at 3.5
 > (alpha: achieve "far")
   · alpha#2 move 0,0,0 look 0,0,0
-  tour: First tour · 4 / 4 / The end. / Your turn: Go far [‹ Back | Explore this world | Next tour: Second tour | Back to where I was]
+  tour: First tour · Step 4 of 4 / The end. / Your turn: Go far [‹ Back | Explore this world | Next tour: Second tour | Back to where I was]
 > wait 2 s
 > click "Back to where I was" in tour
   · beta create

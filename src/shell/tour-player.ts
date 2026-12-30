@@ -37,7 +37,7 @@ function button(text: string, onClick: () => void, primary = false): HTMLButtonE
 }
 
 /**
- * Shows a guided tour: the caption box with progress, Back / Next, and an end card that hands
+ * Shows a guided tour: the caption box with the steps done and to come, Back / Next, and an end card that hands
  * over ("Your turn"). The timing and autopilot live in `TourRun`. Whether a tour is on at all is
  * for the shell's `ActivityMachine` to say, which has it shown and hidden.
  */
@@ -103,11 +103,22 @@ export class TourPlayer {
     box.setAttribute("aria-live", "polite");
     const head = document.createElement("div");
     head.className = "tour-head";
-    head.textContent = `${tour.title} · ${i + 1} / ${tour.steps.length}`;
+    const count = document.createElement("strong");
+    count.textContent = `Step ${i + 1} of ${tour.steps.length}`;
+    head.append(`${tour.title} · `, count);
+    // One piece per step: those behind us are full, the present one fills up.
     const track = document.createElement("div");
     track.className = "tour-progress";
-    this.bar = document.createElement("div");
-    track.append(this.bar);
+    track.setAttribute("aria-hidden", "true"); // The count above says it in words.
+    const fills = tour.steps.map((_, k) => {
+      const piece = document.createElement("div");
+      const fill = document.createElement("div");
+      if (k < i) fill.style.width = "100%";
+      piece.append(fill);
+      track.append(piece);
+      return fill;
+    });
+    this.bar = fills[i];
     const text = document.createElement("p");
     text.textContent = s.caption;
     const buttons = document.createElement("div");
