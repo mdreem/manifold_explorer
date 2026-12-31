@@ -104,6 +104,7 @@ the ground, so the heading is carried along correctly.
 | Depth                             | **Approximation** | It is filled in between corners. Two surfaces close together can show through each other when their triangles are large.               |
 | Bodies, trees and houses          | **Approximation** | Modelled in flat space, then laid into the curved one with the exponential map. For things much smaller than R that is hardly visible. |
 | Gravity, daylight, haze           | **Choice**        | An unchanging S³ or H³ has none of them.                                                                                               |
+| Sunlight in the S³ world          | **Choice**        | Falls off as 1/sin² of the distance, but near the sun it is held at 1.67 times that on the ground.                                     |
 | Copies of the horosphere's ground | **Approximation** | They are picked around the cell you are in, so the far edge may step slightly when you change cells.                                   |
 | Brightness in the view boost      | **Choice**        | See [Near light speed](near-light-speed.md#the-view-boost-in-every-world).                                                             |
 

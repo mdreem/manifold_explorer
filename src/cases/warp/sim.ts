@@ -251,7 +251,7 @@ export class WarpSim implements Simulation<WarpKnobs> {
     }
     const cone = (hiddenCone(k.warp) * 180) / Math.PI;
     return cone > 0
-      ? `${cone.toFixed(0)}° around straight back: hidden`
+      ? `${cone.toFixed(0)}° round straight back: no star gets here`
       : "light from everywhere reaches you";
   }
 

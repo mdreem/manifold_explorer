@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  JET_ALPHA,
+  JET_GAMMA,
   corotation,
   fieldLineRate,
   horizonRate,
@@ -105,15 +107,36 @@ describe("jet: power and light", () => {
     expect(efficiency).toBeLessThan(1.7);
   });
 
-  it("gives off light per length that falls as z^−1.8, as M87's jet does", () => {
+  it("falls off as z^−1.8 along the jet, as M87's does, with the app's own speed limit", () => {
     const a = 0.94;
-    const light = wallEmission(a, wallPlasma(a, Infinity));
-    // The wall's thickness and circumference both grow with R. The fade-out is taken back.
-    const perLength = (r: number) =>
-      light(r) * Math.exp((r / 150) ** 2) * (r * Math.sin(wallAngle(a, r))) ** 2;
-    const slope = Math.log(perLength(100) / perLength(20)) / Math.log(5);
-    expect(slope).toBeGreaterThan(-2.0);
-    expect(slope).toBeLessThan(-1.6);
+    const plasma = wallPlasma(a, JET_GAMMA);
+    const light = wallEmission(a, plasma, Infinity);
+    // M87 is seen from 17° off the axis. Far out space is flat, and what one length of the wall sends there is
+    // its light × D^(2 + α), summed round it. Its thickness and circumference both grow with R.
+    const [side, up] = [Math.sin((17 * Math.PI) / 180), Math.cos((17 * Math.PI) / 180)];
+    const seen = (r: number) => {
+      const theta = wallAngle(a, r);
+      const [s, c] = [Math.sin(theta), Math.cos(theta)];
+      const { u } = plasma(r);
+      const [out, along] = [u[1] * s + r * u[2] * c, u[1] * c - r * u[2] * s];
+      let sum = 0;
+      for (let i = 0; i < 64; i++) {
+        const phi = (i * Math.PI) / 32;
+        const across = out * Math.cos(phi) - r * s * u[3] * Math.sin(phi);
+        sum += Math.pow(u[0] - side * across - up * along, -2 - JET_ALPHA);
+      }
+      return light(r) * (r * s) ** 2 * sum;
+    };
+    for (const [near, far] of [
+      [30, 100],
+      [100, 1000],
+      [1000, 1e4],
+      [1e4, 1e5],
+    ]) {
+      const slope = Math.log(seen(far) / seen(near)) / Math.log(far / near);
+      expect(slope, `${near} to ${far} M`).toBeGreaterThan(-2.0);
+      expect(slope, `${near} to ${far} M`).toBeLessThan(-1.5);
+    }
   });
 
   it("shines more the faster the hole spins", () => {

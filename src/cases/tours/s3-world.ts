@@ -72,7 +72,7 @@ export const bowlFlatPlanet: Tour = {
       seconds: 8,
       more: {
         concept: "Images the long way round",
-        text: "Every straight line from your eye closes after 2πR, here 94 m, and ends at the back of your head. For one direction nothing stands in the way. In a larger world the light would be older: you would see yourself as you were some time ago.",
+        text: "Every straight line from your eye closes after 2πR, here 94 m, and ends at the back of your head. In all level directions only a tree could stand in the way. In a larger world the light would be older: you would see yourself as you were some time ago.",
         doc: "articles/projective-model.md#the-missing-half-and-the-back-of-your-head",
       },
     },

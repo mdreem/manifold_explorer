@@ -64,7 +64,7 @@ export const streetNearLightSpeed: Tour = {
       seconds: 8,
       more: {
         concept: "Beaming",
-        text: "Three things add up: each particle of light carries more energy, more of them arrive each second, and they come from a smaller patch of sky. So brightness per wavelength goes with the fifth power of the Doppler factor. Without eyes that adapt, ahead would be white and the rest black.",
+        text: "Four things add up: each particle of light carries more energy, more of them arrive each second, they come from a smaller patch of sky (which counts twice), and their wavelengths are packed closer together. So brightness per wavelength goes with the fifth power of the Doppler factor. Without eyes that adapt, ahead would be white and the rest black.",
         doc: "near-light-speed.md#colour-and-brightness",
       },
     },

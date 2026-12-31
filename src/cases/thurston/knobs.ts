@@ -31,6 +31,7 @@ export const THURSTON_KNOBS = [
     kind: "number",
     key: "ball",
     label: "Ball radius",
+    hint: "It never gets larger than fits into the box.",
     min: 0.05,
     max: 0.5,
     step: 0.01,

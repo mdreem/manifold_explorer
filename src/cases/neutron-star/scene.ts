@@ -7,7 +7,8 @@ import type { StarKnobs } from "./knobs";
 import type { StarSim } from "./sim";
 
 /**
- * The hot spots of PSR J0740+6620: the best fit in Salmi et al. 2024, table 1. The longitude of the second
+ * The hot spots of PSR J0740+6620: the sample that fits best in Salmi et al. 2024, table 1. (That
+ * sample has a radius of 11.24 km. The star's size and mass are the medians of all samples.) The longitude of the second
  * comes from its two phases, −0.323 and −0.255 turns, which count from opposite sides of the star.
  */
 export const SPOTS: readonly [Spot, Spot] = [

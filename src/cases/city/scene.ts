@@ -435,10 +435,10 @@ class Gathering {
     const velocity: V3 = [0, 0, -moment.speed];
     const away = moment.away * this.k.c;
     const metres = onTheWayBack ? 2 * twins.trip.turn.away * this.k.c - away : away;
-    const squeeze = this.k.contraction ? Math.sqrt(1 - moment.speed ** 2) : 1;
+    const rolled = this.k.contraction ? moment.rolled * this.k.c : metres;
     const thing: Thing = {
       frame: this.frameAt(at, turn),
-      rolled: ((metres * squeeze) / WHEELS[TAXI.style]) % (2 * Math.PI),
+      rolled: (rolled / WHEELS[TAXI.style]) % (2 * Math.PI),
       tint: PAINTS[TAXI.paint],
       scale: 1,
       velocity: this.inCamera(velocity),

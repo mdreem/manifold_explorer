@@ -55,7 +55,7 @@ export const threeSpaces: Tour = {
       seconds: 11,
       more: {
         concept: "Exponential growth of space",
-        text: "A circle of radius r has the circumference 2πR sinh(r/R) in hyperbolic space. At r = 4 R that is nearly seven times as much as in flat space. The far balls are not further away than before. There is just much more space between them.",
+        text: "A circle of radius r has the circumference 2πR sinh(r/R) in hyperbolic space. At r = 4 R that is nearly seven times as much as in flat space. The far balls are no further from the middle than before. There is just much more space between them.",
         doc: "curved-spaces.md#the-curvature-dial",
       },
     },

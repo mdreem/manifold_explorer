@@ -8,7 +8,7 @@ import { ThurstonView } from "./view";
 const about: About = {
   title: "Nil and Sol",
   summary:
-    "Two of Thurston's eight geometries, and neither looks the same in every direction. In Nil, moving sideways twists you; in Sol, space stretches along one axis and squeezes along another. Each is shown as a closed manifold, so one ball with three coloured arms appears again and again along different geodesics.",
+    "Two of Thurston's eight geometries, and neither looks the same in every direction. In Nil, moving twists you; in Sol, space stretches along one axis and squeezes along another. Each is shown as a closed manifold, so one ball with three coloured arms appears again and again along different geodesics.",
   tryThis: [
     "Fly sideways in Nil and watch the view twist.",
     "Switch to Sol and compare the red and green directions.",

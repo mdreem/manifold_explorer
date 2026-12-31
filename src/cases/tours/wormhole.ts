@@ -37,7 +37,7 @@ export const throughTheWormhole: Tour = {
       move: [0, 0, 1],
       more: {
         concept: "Embedding diagram",
-        text: "The funnel on the map shows a slice through space, bent so that lengths along it are right. Only the surface is real. The space inside and outside the funnel means nothing, and nothing falls down there: it is not a picture of gravity.",
+        text: "The funnel on the map shows a slice through space, bent so that lengths along it are right, apart from the height, which is squeezed to fit on the map. Only the surface is real. The space inside and outside the funnel means nothing, and nothing falls down there: it is not a picture of gravity.",
         doc: "wormhole.md",
       },
     },
@@ -118,7 +118,7 @@ export const fiveFlights: Tour = {
         "Between the two lies an aim that would circle for ever, like a pencil on its tip. The way is the same at any speed, because nothing pulls on the ship.",
       more: {
         concept: "Unstable orbit",
-        text: "The slightest error grows by the same factor with each turn. So from almost the same start come quite different ends. Around a black hole there is such an orbit for light, and it draws the edge of the shadow.",
+        text: "The slightest error grows with each turn. So from almost the same start come quite different ends. Around a black hole there is such an orbit for light, and it draws the edge of the shadow.",
         doc: "concepts.md#light-speed",
       },
       seconds: 9,

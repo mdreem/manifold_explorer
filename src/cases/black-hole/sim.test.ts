@@ -136,7 +136,7 @@ describe("black hole: hovering", () => {
     for (let i = 0; i < 1200 && !c.falling; i++) c.update(1 / 60, input([0, 0, 1]), k);
     expect(c.falling).toBe(true);
     expect(radius(0, ...at(c))).toBeGreaterThan(2);
-    expect(c.events()[0]).toMatch(/No rocket can hover/);
+    expect(c.events()[0]).toMatch(/you are falling freely now/);
     for (let i = 0; i < 600 && radius(0, ...at(c)) > 2; i++) c.update(1 / 60, input([0, 0, 0]), k);
     expect(c.achieved()).toContain("horizon");
     expect(c.status()).toMatch(/inside the horizon/);

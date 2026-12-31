@@ -118,9 +118,13 @@ export function radiatedBy(t: number): number {
 }
 const ALL_RADIATED = radiated[COUNT - 1];
 
-/** The mass that is left at t, of 1 at the start. */
+/**
+ * The mass that is left at t, of 1 for the two holes far apart. The wave's power is |ḣ₂₂|² / 8π, both
+ * modes together (Favata 2010, eq. 2, squared and summed over all directions), and what is left in the end is
+ * known from simulations. So the run starts at 0.988: the rest went off in the long time before.
+ */
 export const massLeft = (t: number): number =>
-  1 - ((1 - FINAL_MASS) * radiatedBy(t)) / ALL_RADIATED;
+  FINAL_MASS + (ALL_RADIATED - radiatedBy(t)) / (8 * Math.PI);
 
 /** Turns the pair still has to go before the wave is strongest. */
 export const turnsLeft = (t: number): number => (orbitAngle(0) - orbitAngle(t)) / (2 * Math.PI);
