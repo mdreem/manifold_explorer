@@ -1,5 +1,6 @@
 // The warp bubble of src/warp/geometry.ts, where the equations are explained. Positions X are in the
-// bubble's frame, with x along its flight.
+// bubble's frame, with x along its flight. How fast the bubble goes at which time is in motion-steady.wgsl
+// or motion-arrival.wgsl: a shader includes one of the two.
 
 struct Params {
   cam: vec4f,     // the camera's X, and how far along the track the bubble is
@@ -15,6 +16,9 @@ struct Params {
   scene: vec4f,   // size of the ship (0: none), the track's half-width (0: none), grid (1/0),
                   // whole change in brightness (1) or toned down (0)
   ship: vec4f,    // the ship's X
+  // Only for a bubble that arrives (motion-arrival.wgsl):
+  stop: vec4f,    // time since it stopped (before that negative), how long it brakes
+  host: vec4f,    // the X of the ship that waits, and its size (0: none)
 };
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -39,14 +43,13 @@ struct Ray {
   q: vec3f,
 };
 
-fn change(y: Ray) -> Ray {
+fn change(y: Ray, v: f32) -> Ray {
   let r = length(y.at);
-  return change_in(y, r, profile(r));
+  return change_in(y, r, profile(r), v);
 }
 
-// The same with the profile p at r given.
-fn change_in(y: Ray, r: f32, p: vec3f) -> Ray {
-  let v = P.bubble.x;
+// The same with the profile p at r given, for a bubble at speed v.
+fn change_in(y: Ray, r: f32, p: vec3f, v: f32) -> Ray {
   let pull = v * y.q.x * p.z / max(r, 1e-6);
   return Ray(normalize(y.q) + vec3f(v * p.y, 0.0, 0.0), pull * y.at);
 }
@@ -55,11 +58,12 @@ fn ahead(y: Ray, k: Ray, h: f32) -> Ray {
   return Ray(y.at + h * k.at, y.q + h * k.q);
 }
 
-// One RK4 step from y, where y changes by k1.
-fn step_ray(y: Ray, k1: Ray, h: f32) -> Ray {
-  let k2 = change(ahead(y, k1, 0.5 * h));
-  let k3 = change(ahead(y, k2, 0.5 * h));
-  let k4 = change(ahead(y, k3, h));
+// One RK4 step from y, where y changes by k1 and has travelled for `age`.
+fn step_ray(y: Ray, k1: Ray, h: f32, age: f32) -> Ray {
+  let v = speed(age + 0.5 * h);
+  let k2 = change(ahead(y, k1, 0.5 * h), v);
+  let k3 = change(ahead(y, k2, 0.5 * h), v);
+  let k4 = change(ahead(y, k3, h), speed(age + h));
   return Ray(
     y.at + (h / 6.0) * (k1.at + 2.0 * k2.at + 2.0 * k3.at + k4.at),
     y.q + (h / 6.0) * (k1.q + 2.0 * k2.q + 2.0 * k3.q + k4.q),
@@ -73,7 +77,7 @@ fn step_length(r: f32, rest: f32) -> f32 {
   return P.proj.w * (wall + 0.5 * off) / (1.0 + P.bubble.x * min(2.0 * rest, 1.0));
 }
 
-// When a ray from outside reaches the bubble, or −1.
+// When a ray from outside reaches the bubble at its full speed, or −1.
 fn entry(y: Ray) -> f32 {
   let d = normalize(y.q) + vec3f(P.bubble.x, 0.0, 0.0);
   let half = dot(y.at, d);

@@ -1,6 +1,7 @@
 import { boostFrame } from "../../math/boost";
 import { type Axes, type Vec3, dot3 } from "../../shell/motion";
-import { type Bubble, profile, radiusAt } from "../../warp/geometry";
+import { type Stop, placeAt, speedAt } from "../../warp/arrival";
+import { type Bubble, profile, radiusAt, reachOf } from "../../warp/geometry";
 import { packParams } from "../../warp/params";
 import type { WarpKnobs } from "./knobs";
 import type { WarpSim } from "./sim";
@@ -14,7 +15,7 @@ export const TRACK_PERIOD = 12;
  */
 export function shipOf(k: WarpKnobs): { size: number; at: Vec3 } {
   const aboard = k.seat === "aboard";
-  const size = (aboard ? 0.13 : 0.35) * k.radius;
+  const size = (aboard ? 0.13 : k.seat === "ahead" ? WAITED_FOR : 0.35) * k.radius;
   return { size: k.ship ? size : 0, at: aboard ? [2.4 * size, 0, -1.2 * size] : [0, 0, 0] };
 }
 /** The fastest, against space around it, that a camera on board is held in place. */
@@ -24,6 +25,22 @@ const FLIGHT: Vec3 = [1, 0, 0];
 
 /** The bubble that the knobs describe. */
 export const bubbleOf = (k: WarpKnobs): Bubble => ({ v: k.warp, radius: k.radius, sigma: k.sigma });
+
+/** How the bubble arrives, for those who watch it stop. */
+export const stopOf = (k: WarpKnobs): Stop => ({ v: k.warp, brake: k.brake });
+
+/** The speed of the bubble at this moment. */
+export const speedNow = ({ k, clock }: Pick<WarpSim, "k" | "clock">): number =>
+  k.seat === "ahead" ? speedAt(stopOf(k), clock) : k.warp;
+
+/** Both ships are drawn this large when you wait for one, in parts of the bubble's radius. */
+const WAITED_FOR = 0.6;
+
+/** The ship that waits: its size, and its place counted from where the other one stops. The bubble does not reach it. */
+export function hostOf(k: WarpKnobs): { size: number; at: Vec3 } {
+  const size = WAITED_FOR * k.radius;
+  return { size: k.ship ? size : 0, at: [reachOf(bubbleOf(k)) + 1.5 * size, 0, 0] };
+}
 
 /**
  * How far the beacons and the grid are from the middle of the track: just outside the wall, where the
@@ -71,6 +88,8 @@ export function rayTowards(axes: Axes, [e0, ...e]: readonly Float64Array[], d: V
 export function writeUniforms(d: Float32Array, sim: WarpSim, width: number, height: number): void {
   const { k } = sim;
   const ship = shipOf(k);
+  const host = hostOf(k);
+  const [x, y, z] = host.at;
   const fy = 1 / Math.tan((k.fov * Math.PI) / 360);
   packParams(d, {
     bubble: bubbleOf(k),
@@ -90,5 +109,10 @@ export function writeUniforms(d: Float32Array, sim: WarpSim, width: number, heig
     shipAt: ship.at,
     halfWidth: k.track === "none" ? 0 : halfWidthOf(k),
     grid: k.track === "all",
+    arrival: {
+      since: sim.clock,
+      brake: k.brake,
+      host: { size: host.size, at: [x - placeAt(stopOf(k), sim.clock), y, z] },
+    },
   });
 }

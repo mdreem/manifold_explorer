@@ -1,5 +1,6 @@
 // Follows a list of rays with the shipped code, for trace.gpu.test.ts.
 #include "warp/common"
+#include "warp/motion"
 
 @group(0) @binding(1) var<storage, read> starts: array<vec4f>;  // q
 @group(0) @binding(2) var<storage, read_write> found: array<vec4f>;

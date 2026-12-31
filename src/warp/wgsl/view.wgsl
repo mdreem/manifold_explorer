@@ -1,4 +1,5 @@
 #include "warp/common"
+#include "warp/motion"
 
 // Linear sRGB of black-body light, as in the black hole (src/bh/blackbody.ts).
 @group(0) @binding(1) var<storage, read> blackbody: array<vec4f>;
@@ -66,6 +67,9 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     light = sky(d, prints[0], prints[1], pixel, shift_of(seen.sent));
   } else if (seen.what == SHIP_HIT) {
     let p = (seen.at - P.ship.xyz) / P.scene.x;
+    light = shifted(ship_colour(p, ship_normal(p)), shift_of(seen.sent), whole());
+  } else if (seen.what == HOST_HIT) {
+    let p = host_place(seen.at);
     light = shifted(ship_colour(p, ship_normal(p)), shift_of(seen.sent), whole());
   } else {
     let soft = smoothstep(0.15, 0.6, seen.age * pixel / BEACON);

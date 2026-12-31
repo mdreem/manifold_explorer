@@ -1,7 +1,7 @@
 import { type Bubble, type Vec3, reachOf } from "./geometry";
 
 /** Floats in `Params` of wgsl/common.wgsl. */
-export const PARAMS_LENGTH = 40;
+export const PARAMS_LENGTH = 48;
 
 /** What the shaders need to know of a frame; see `Params` in wgsl/common.wgsl. */
 export interface ViewParams {
@@ -29,6 +29,12 @@ export interface ViewParams {
   readonly shipAt: Vec3;
   readonly halfWidth: number;
   readonly grid: boolean;
+  /** For a bubble that arrives: the time since it stopped, how long it brakes, and the ship that waits. */
+  readonly arrival?: {
+    readonly since: number;
+    readonly brake: number;
+    readonly host: { readonly at: Vec3; readonly size: number };
+  };
 }
 
 /** Fills `d` with `Params` of wgsl/common.wgsl. */
@@ -41,4 +47,11 @@ export function packParams(d: Float32Array, p: ViewParams): void {
   d.set([p.doppler ? 1 : 0, p.exposure, p.glow, p.brightness], 28);
   d.set([p.ship, p.halfWidth, p.grid ? 1 : 0, p.beaming ? 1 : 0], 32);
   d.set(p.shipAt, 36);
+  const { since, brake, host } = p.arrival ?? {
+    since: 0,
+    brake: 1,
+    host: { at: [0, 0, 0], size: 0 },
+  };
+  d.set([since, brake], 40);
+  d.set([...host.at, host.size], 44);
 }
