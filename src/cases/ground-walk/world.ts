@@ -45,7 +45,7 @@ export interface WorldSetup {
   /** Trees and houses, placed like the props. */
   readonly planted: readonly Planted[];
   readonly lamp?: { position: Vec4; colour: readonly [number, number, number] };
-  /** Geodesic distance (units) of the far plane. */
+  /** Geodesic distance (units) of the far plane for someone on the ground; see farPlane(). */
   readonly maxDistance: number;
   /** Light lost per unit of distance, and the distance at which all has faded into the fog. */
   readonly dimming?: number;

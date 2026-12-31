@@ -32,6 +32,12 @@ export interface GroundWalk {
   readonly world: WorldSetup;
 }
 
+/** Geodesic distance (units) of the far plane. In H³ a flight can lead so high that the ground needs more. */
+export function farPlane({ world, walk }: GroundWalk): number {
+  const height = world.surface.space.curvature < 0 ? Math.abs(walk.height) / world.unit : 0;
+  return world.maxDistance + height;
+}
+
 /** Walking on a homogeneous ground in E³ or H³, closed up by a lattice: you and a crowd. */
 export class GroundWalkSim<K extends WalkingKnobs> implements Simulation<K>, GroundWalk {
   k: K;

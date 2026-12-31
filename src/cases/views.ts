@@ -246,7 +246,8 @@ export const views: readonly StartView[] = [
   {
     caseId: "city",
     title: "Cars at 0.8 c",
-    blurb: "You stand still and the cars race: short, turned, blue coming and dark going.",
+    blurb:
+      "You stand still and the cars race: short, turned, dark as they go, and glaring with the street's reflected warmth as they come.",
     params: { traffic: "0.8", density: "1", at: places.CITY_CARS },
     thumb: "view-fast-cars",
   },

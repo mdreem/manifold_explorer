@@ -44,6 +44,8 @@ fn moving_light(rgb: vec3f, beyond: vec2f, d: f32, got: f32, beam: f32, beaming:
   let both = clamp((log(d * got) - SHIFT_LOG_MIN) / (SHIFT_LOG_MAX - SHIFT_LOG_MIN), 0.0, 1.0);
   let u = (both * (MOVING_STEPS - 1.0) + 0.5) / MOVING_STEPS;
   let way_in = clamp(0.5 + 0.5 * log(got) / MOVING_IN_LOG_MAX, 0.0, 1.0);
+  // The top of a wheel can be faster than the table goes. The light falls as got⁻² for the same d · got.
+  let faster = log(got) - (2.0 * way_in - 1.0) * MOVING_IN_LOG_MAX;
   let v = way_in * (MOVING_IN_STEPS - 1.0) + 0.5;
   let r = moving_row(u, v, 0.0);
   let g = moving_row(u, v, 1.0);
@@ -51,7 +53,8 @@ fn moving_light(rgb: vec3f, beyond: vec2f, d: f32, got: f32, beam: f32, beaming:
   let uv = moving_row(u, v, 3.0);
   let out = r.rgb * rgb.r + g.rgb * rgb.g + b.rgb * rgb.b + vec3f(g.a, b.a, uv.a) * beyond.x +
     uv.rgb * beyond.y;
-  return max(out, vec3f(0.0)) * exp(beaming * r.a) * select(1.0, beam, beaming > 0.5);
+  return max(out, vec3f(0.0)) * exp(beaming * (r.a - 2.0 * faster)) *
+    select(1.0, beam, beaming > 0.5);
 }
 
 fn moving_row(u: f32, v: f32, row: f32) -> vec4f {
@@ -80,6 +83,45 @@ fn heat_light(warmth: f32, d: f32, beaming: f32) -> vec3f {
     white -= shift_row(shift_place(d), 0.0).a;
   }
   return max(row.rgb, vec3f(0.0)) * exp(white);
+}
+
+// The warmth of all that stands around, as it falls on a surface with this motion_past() (see
+// motion.wgsl) and would leave a white one shifted by d: walls, ground, and the air near the horizon
+// are all about WARM.
+//
+// Light of a warm body stays that of a warm body when it is shifted. From the angle ψ off the way
+// ahead comes D_in = 1 / (γ (1 − v cos ψ)), so the surface shows light of the temperature
+// D_in · d · WARM. Far on the blue side of its peak that goes as exp(−C₂ / (λ T)), and so with the
+// angle as exp(k cos ψ), with k = C₂ γ v / (λ · WARM · d): a round spot of warmth ahead, the
+// narrower the faster (von Mises and Fisher's distribution). Its mean direction has the length
+// `lean`; across, its rays spread like a normal distribution, whose part above the surface's plane
+// is known.
+fn heat_around(motion: vec2f, d: f32, beaming: f32) -> vec3f {
+  let v = sqrt(motion.y);
+  let g = 1.0 / sqrt(1.0 - motion.y);
+  let k = max(HEAT_WAVES * g * v / d, 1e-3);
+  let lean = select(1.0 / tanh(min(k, 20.0)) - 1.0 / k, k / 3.0, k < 0.1);
+  let up = clamp(motion.x / max(v, 1e-6), -1.0, 1.0);
+  let along = max(1.0 - 2.0 * lean / k - lean * lean, 0.0);
+  let spread = sqrt(max((1.0 - up * up) * lean / k + up * up * along, 1e-8));
+  let t = clamp(up * lean / spread, -6.0, 6.0);
+  // The normal distribution's integral, to 0.0002.
+  let above = 1.0 / (1.0 + exp(-t * (1.5976 + 0.07056 * t * t)));
+  let falls = max(up * lean * above + 0.39894 * spread * exp(-0.5 * t * t), 0.0);
+  let spot = 2.0 * (1.0 - exp(-2.0 * k)) / k;
+  return spot * falls * heat_light(1.0, d * g * (1.0 + v), beaming) / WARM_THINGS_SEND;
+}
+
+// The share of light that a surface sends back at the wavelengths that the shift d makes visible:
+// its paint, or further off its look in the infrared or ultraviolet, as far as about 2.7 µm, from where
+// on nearly everything is dark. The bands are those of src/relativity/spectrum.ts.
+fn reflectance(paint: vec3f, beyond: vec2f, d: f32) -> vec3f {
+  let grey = vec3f(dot(paint, LUMINANCE));
+  let infrared = smoothstep(1.0, 1.35, d);
+  let ultraviolet = 1.0 - smoothstep(0.65, 1.0, d);
+  let sent_back = mix(mix(paint, grey * beyond.x, infrared), grey * beyond.y, ultraviolet);
+  let dark = 1.0 - WARM_THINGS_SEND;
+  return min(sent_back, vec3f(1.0)) * (dark + (1.0 - dark) / (1.0 + exp((580.0 * d - 2700.0) / 150.0)));
 }
 
 // Where the shift d is in the table.

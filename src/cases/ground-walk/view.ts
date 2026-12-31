@@ -21,7 +21,7 @@ import type { View } from "../../shell/split-world";
 import { boostOf, boostVelocity } from "../observer-boost";
 import { drawGroundMap } from "./diagram";
 import { InSight } from "./in-sight";
-import type { GroundWalk } from "./sim";
+import { type GroundWalk, farPlane } from "./sim";
 import type { GroundLook, Prop, WorldSetup } from "./world";
 
 /** The axes of a camera that looks down by this angle: right, up, back. */
@@ -185,7 +185,7 @@ export class GroundWalkView implements View<GroundWalk> {
         figureFill: 0.2,
         antipodal: false,
         curvature: space.curvature,
-        maxDistance: world.maxDistance,
+        maxDistance: farPlane(sim),
         boost,
       },
       [...grass.items, ...props, ...built.figures.items],

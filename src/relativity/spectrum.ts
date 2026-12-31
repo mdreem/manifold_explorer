@@ -54,6 +54,8 @@ const step = (l: number, edge: number): number => 1 / (1 + Math.exp(-(l - edge) 
  * and the hydroxyl in nearly everything absorb, so that paint, stone and leaves are all dark.
  */
 const DARK = 0.07;
+/** What absorbs a wavelength also sends it out (Kirchhoff): the share of a black body's light. */
+export const WARM_THINGS_SEND = 1 - DARK;
 const infrared = (l: number): number => DARK + (1 - DARK) / (1 + Math.exp((l - 2700) / 150));
 
 /** The bands r, g, b, ir, uv at wavelength l (nm). They add up to 1 as far as about 2 µm. */
@@ -85,15 +87,14 @@ export const WARM = 295;
 
 /**
  * Logarithm of the light that a surface of temperature WARM gives off at wavelength l (nm), in the
- * same units. What absorbs a wavelength also sends it out (Kirchhoff): so 1 − DARK of a black
- * body's light.
+ * same units: WARM_THINGS_SEND of a black body's light.
  */
 export function logHeat(l: number): number {
   const metres = l * 1e-9;
   const x = 1.438776877e-2 / (metres * WARM);
   // 2πhc², per nanometre.
   const front = Math.log(3.741771852e-16 * 1e-9) - 5 * Math.log(metres);
-  return Math.log(1 - DARK) + front - (x > 30 ? x : Math.log(Math.expm1(x)));
+  return Math.log(WARM_THINGS_SEND) + front - (x > 30 ? x : Math.log(Math.expm1(x)));
 }
 
 type Rgb = [number, number, number];
