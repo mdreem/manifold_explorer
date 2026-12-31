@@ -1,5 +1,6 @@
 import { FLOATS_PER_INSTANCE } from "../../render/curved/instances";
-import { MATERIAL_SPECTRAL_LINE } from "../../render/curved/instances";
+import { MATERIAL_BLACK_BODY, MATERIAL_SPECTRAL_LINE } from "../../render/curved/instances";
+import { CLOCK_KELVIN, CLOCK_POWER } from "../../city/clock";
 import { CityDrawer } from "../../city/drawer";
 import { SIGNAL } from "../../city/furniture";
 import { CITY_BANDS, CITY_LAYERS } from "../../city/layers";
@@ -17,7 +18,17 @@ import type { View } from "../../shell/split-world";
 import { Cells } from "./cells";
 import { drawCityMap } from "./diagram";
 import { exposureOf } from "./exposure";
-import { type Bulb, type CityCamera, type CityScene, cameraOf, sceneOf, standingOn } from "./scene";
+import {
+  type Bulb,
+  type CityCamera,
+  type CityScene,
+  type LitBar,
+  type WaitingTwin,
+  cameraOf,
+  sceneOf,
+  standingOn,
+} from "./scene";
+import { drawTrip } from "./twins-diagram";
 import { type CitySim, alongAxes } from "./sim";
 
 /** Sunlight comes from here: city axes (east, up, south). */
@@ -25,8 +36,26 @@ const SUN: V3 = unit([0.24, 0.78, 0.57]);
 /** The sky at the horizon. */
 const HAZE = [0.78, 0.84, 0.9] as const;
 const MOST_BULBS = 4096;
-/** You are not in the picture. */
-const NOBODY = { places: [], motion: { distance: 0, walk: 0, time: 0 } } as const;
+const MOST_BARS = 2048;
+
+/** You are not in the picture. The figure that is you in other worlds is the twin at home here. */
+const standing = (twin?: WaitingTwin) => ({
+  places: twin ? [{ frame: twin.frame }] : [],
+  motion: { distance: 0, walk: 0, time: twin?.time ?? 0 },
+});
+
+/** A square with sides of 1 that faces +z, in flat space. */
+const flatSquare = (): MeshData => ({
+  vertices: new Float32Array(
+    [
+      [-0.5, -0.5],
+      [0.5, -0.5],
+      [0.5, 0.5],
+      [-0.5, 0.5],
+    ].flatMap(([x, y]) => [x, y, 0, 1, 0, 0, 1, 0, 0, 0]),
+  ),
+  indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+});
 
 function unit(v: V3): V3 {
   const l = Math.hypot(...v);
@@ -56,6 +85,8 @@ interface Stage {
   readonly sky: SkyDrawer;
   readonly bulb: GpuMesh;
   readonly bulbs: InstanceSet;
+  readonly bar: GpuMesh;
+  readonly bars: InstanceSet;
 }
 
 /** Draws the city: hands what scene.ts finds to the graphics card. */
@@ -63,6 +94,7 @@ export class CityView implements View<CitySim> {
   private stage?: Stage;
   private readonly cells = new Cells();
   private readonly bulbData = new Float32Array(FLOATS_PER_INSTANCE * MOST_BULBS);
+  private readonly barData = new Float32Array(FLOATS_PER_INSTANCE * MOST_BARS);
   private readonly reached: string[] = [];
   /** From the last picture, for the map. */
   private cars: readonly Car[] = [];
@@ -86,12 +118,14 @@ export class CityView implements View<CitySim> {
       sky: new SkyDrawer(gpu, renderer),
       bulb: renderer.createMesh(flatBall(SIGNAL.radius)),
       bulbs: renderer.createInstances(64),
+      bar: renderer.createMesh(flatSquare()),
+      bars: renderer.createInstances(64),
     };
   }
 
   render(sim: CitySim, encoder: GPUCommandEncoder, target: RenderTarget): void {
     if (!this.stage) return;
-    const { renderer, city, sky, bulb, bulbs } = this.stage;
+    const { renderer, city, sky, bulb, bulbs, bar, bars } = this.stage;
     const { k } = sim;
     this.aspect = target.width / target.height;
     const scenery = this.stage.scenery.get("realistic");
@@ -106,9 +140,10 @@ export class CityView implements View<CitySim> {
 
     const from = { view: identity(), unit: 1, curvature: 0, boost: camera.bent } as const;
     this.setBulbs(bulbs, scene.bulbs);
+    this.setBars(bars, scene.figures);
     city.set(scene.things, from);
     scenery?.set(from, scene.trees);
-    people?.set(from, NOBODY, scene.walkers);
+    people?.set(from, standing(scene.twin), scene.walkers);
     const sun = alongAxes(camera.axes, SUN);
     sky.set(alongAxes(camera.axes, [0, 1, 0]), sun);
     if (k.shadows) this.castShadows(this.stage, encoder, camera, scene, scenery, people);
@@ -139,7 +174,10 @@ export class CityView implements View<CitySim> {
           effects: camera.effects,
         },
       },
-      [{ mesh: bulb, instances: bulbs }],
+      [
+        { mesh: bulb, instances: bulbs },
+        { mesh: bar, instances: bars },
+      ],
       undefined,
       // The houses first, which hide most of the rest, and the sky where nothing else is.
       [
@@ -156,7 +194,7 @@ export class CityView implements View<CitySim> {
     { renderer, city, people: { drawers } }: Stage,
     encoder: GPUCommandEncoder,
     { axes, eye, effects }: CityCamera,
-    { casters }: CityScene,
+    { casters, twin }: CityScene,
     scenery?: Scenery,
     people?: People,
   ): void {
@@ -176,7 +214,7 @@ export class CityView implements View<CitySim> {
     }
     shadows.look(view);
     city.cast("moving", casters.cars);
-    people?.cast(casters.people);
+    people?.cast(casters.people, standing(twin));
     shadows.draw(encoder, "moving", [...city.drawers, ...(people ? drawers : [])]);
   }
 
@@ -190,11 +228,25 @@ export class CityView implements View<CitySim> {
     instances.write(this.bulbData, n);
   }
 
+  private setBars(instances: InstanceSet, bars: readonly LitBar[]): void {
+    const n = Math.min(bars.length, MOST_BARS);
+    for (let i = 0; i < n; i++) {
+      const { frame, kelvin } = bars[i];
+      this.barData.set(frame, i * FLOATS_PER_INSTANCE);
+      this.barData.set(
+        [kelvin, CLOCK_POWER, CLOCK_KELVIN, MATERIAL_BLACK_BODY],
+        i * FLOATS_PER_INSTANCE + 16,
+      );
+    }
+    instances.write(this.barData, n);
+  }
+
   achieved(): string[] {
     return this.reached.splice(0);
   }
 
   diagram(sim: CitySim, d: DiagramContext): void {
+    if (sim.twins) return drawTrip(d, sim.twins);
     const { eye, axes, bent, fovY } = cameraOf(sim, d.aspect);
     const [x, y, z] = bent.u;
     drawCityMap(d, {
@@ -208,9 +260,10 @@ export class CityView implements View<CitySim> {
 
   dispose(): void {
     if (!this.stage) return;
-    const { people, scenery, city, sky, materials, pictures, bulbs, renderer } = this.stage;
+    const { people, scenery, city, sky, materials, pictures, bulbs, bars, renderer } = this.stage;
     for (const x of [people, scenery, city, sky, materials, pictures]) x.dispose();
     bulbs.destroy();
+    bars.destroy();
     renderer.dispose();
     this.stage = undefined;
   }

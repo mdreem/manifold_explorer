@@ -1,4 +1,13 @@
 import type { CityThings } from "../../city/drawer";
+import {
+  type Board,
+  CLOCK_KELVIN,
+  FACE,
+  HOME_CLOCK,
+  ROOF_CLOCK,
+  STREET_CLOCK,
+  strokesOf,
+} from "../../city/clock";
 import { SIGNAL } from "../../city/furniture";
 import { type Box, boxRound, unhidden } from "../../city/horizon";
 import { PAINTS, type Placed } from "../../city/plan";
@@ -10,7 +19,7 @@ import { type Mat4, identity } from "../../math/mat4";
 import { sightTest } from "../../math/sight";
 import { FLAT } from "../../math/space";
 import type { WalkingPerson } from "../../people/people";
-import type { V3 } from "../../relativity/worldline";
+import { type V3, lookBack } from "../../relativity/worldline";
 import type { Effects } from "../../render/curved/renderer";
 import type { DuePart } from "../../render/curved/sun-shadows";
 import type { Thing } from "../../render/curved/textured";
@@ -43,6 +52,8 @@ const LAMPS: Record<LightState, readonly [nm: number, power: number]> = {
   amber: [592, 0.5],
   green: [512, 0.8],
 };
+/** The traveller's car. */
+const TAXI = { style: 1, paint: 3 } as const;
 const LAMP_ORDER: readonly LightState[] = ["red", "amber", "green"];
 
 /** The camera of one picture. */
@@ -87,12 +98,29 @@ export interface Bulb {
   readonly power: number;
 }
 
+/** A lit bar of a clock's figures. */
+export interface LitBar {
+  /** Of a square with sides of 1 in the plane z = 0. */
+  readonly frame: Mat4;
+  /** Temperature (K) of its light as it is seen in the city: another if the clock moves. */
+  readonly kelvin: number;
+}
+
+/** The twin who waits at home. */
+export interface WaitingTwin {
+  readonly frame: Mat4;
+  /** Seconds that they have been standing. */
+  readonly time: number;
+}
+
 /** Everything in one picture, in camera coordinates. */
 export interface CityScene {
   readonly things: CityThings;
   readonly trees: readonly Planted[];
   readonly walkers: readonly WalkingPerson[];
   readonly bulbs: readonly Bulb[];
+  readonly figures: readonly LitBar[];
+  readonly twin?: WaitingTwin;
   /** What moves and casts a shadow, in the picture or not. */
   readonly casters: { readonly cars: CityThings; readonly people: readonly WalkingPerson[] };
   /** All cars that are not lost in the haze, for the map. */
@@ -150,6 +178,7 @@ class Gathering {
   private readonly trees: Planted[] = [];
   private readonly walkers: WalkingPerson[] = [];
   private readonly bulbs: Bulb[] = [];
+  private readonly figures: LitBar[] = [];
   private redLooksGreen = false;
   private readonly crowds = new Map<Cell, readonly Walker[]>();
   private readonly kinds = new Map<
@@ -172,12 +201,15 @@ class Gathering {
     for (const cell of unhidden(this.camera.eye, near)) this.addBlock(cell);
     this.addCrowds(near);
     const { cars, casters } = this.addCars();
+    const twin = this.addTwins(casters);
     for (const f of unhidden(this.camera.eye, this.found)) f.draw?.();
     return {
       things: this.things,
       trees: this.trees,
       walkers: this.walkers,
       bulbs: this.bulbs,
+      figures: this.figures,
+      twin,
       casters: { cars: casters, people: this.k.shadows ? this.castingPeople(near) : [] },
       cars,
       redLooksGreen: this.redLooksGreen,
@@ -251,13 +283,14 @@ class Gathering {
     return known?.seen(at) ? known.bounds : undefined;
   }
 
-  private addLarge(kind: string, p: Placed, y = KERB_HEIGHT, nearer = 0): void {
+  private addLarge(kind: string, p: Placed, y = KERB_HEIGHT, nearer = 0, also?: () => void): void {
     const at: V3 = [p.at[0], y, p.at[1]];
     const bounds = this.boundsIfSeen(kind, at);
     if (!bounds) return;
     this.find(at, bounds, () => {
       const frame = this.frameAt(at, p.turn);
       put(this.things, kind, { frame, tint: p.tint, scale: p.scale ?? 1, nearer });
+      also?.();
     });
   }
 
@@ -382,6 +415,77 @@ class Gathering {
       this.find(car.seen, bounds, () => put(this.things, kind, thing()));
     }
     return { cars, casters };
+  }
+
+  /** The clocks of the twins' trip, and whichever twin you are not. */
+  private addTwins(casters: CityThings): WaitingTwin | undefined {
+    const { twins } = this.sim;
+    if (!twins) return undefined;
+    const clock = (kind: string, board: Board, at: V3): void =>
+      this.addLarge(kind, { at: [at[0], at[2]], turn: 0, tint: [1, 1, 1] }, 0, 0, () =>
+        this.addFigures(board, at, twins.cityClock(at)),
+      );
+    clock("clock-home", HOME_CLOCK, twins.homeClock);
+    for (const at of twins.streetClocks()) clock("clock-street", STREET_CLOCK, at);
+    const waiting = twins.twin();
+    if (waiting) return { frame: this.frameAt(waiting.at, 0), time: waiting.time };
+
+    const { moment, at, onTheWayBack } = twins.car();
+    const turn = onTheWayBack ? 2 : 0;
+    const velocity: V3 = [0, 0, -moment.speed];
+    const away = moment.away * this.k.c;
+    const metres = onTheWayBack ? 2 * twins.trip.turn.away * this.k.c - away : away;
+    const squeeze = this.k.contraction ? Math.sqrt(1 - moment.speed ** 2) : 1;
+    const thing: Thing = {
+      frame: this.frameAt(at, turn),
+      rolled: ((metres * squeeze) / WHEELS[TAXI.style]) % (2 * Math.PI),
+      tint: PAINTS[TAXI.paint],
+      scale: 1,
+      velocity: this.inCamera(velocity),
+    };
+    for (const kind of [`vehicle-${TAXI.style}`, "clock-roof"]) {
+      const whole = this.sizes.thing(kind);
+      if (!whole) continue;
+      put(casters, kind, thing);
+      const stretch = 1 / (1 - Math.abs(moment.speed));
+      if (this.inPicture({ radius: whole.radius * stretch, top: whole.top })(at))
+        put(this.things, kind, thing);
+    }
+    this.addFigures(ROOF_CLOCK, at, twins.roofClock, velocity);
+    return undefined;
+  }
+
+  /** Lights both faces of a clock whose foot is seen at a place. */
+  private addFigures(board: Board, foot: V3, seconds: number, v: V3 = [0, 0, 0]): void {
+    const { eye, effects } = this.camera;
+    const from: V3 = [foot[0] - eye[0], foot[1] - eye[1], foot[2] - eye[2]];
+    const moving = v[2] !== 0;
+    // Where the foot would be now if it went on as it did when its light left.
+    const gone = moving && effects.delay ? Math.hypot(...from) : 0;
+    for (const face of [1, -1])
+      for (const [x, y, width, height] of strokesOf(seconds)) {
+        const now: V3 = [
+          from[0] + face * x * board.size,
+          from[1] + board.y + y * board.size,
+          from[2] + face * FACE + v[2] * gone,
+        ];
+        // Each bar has its own way to the eye, so its light left at a time of its own.
+        const ago = moving && effects.delay ? lookBack(now, v) : 0;
+        const at: V3 = [now[0], now[1], now[2] - v[2] * ago];
+        const frame = identity();
+        frame.set(this.inCamera([face * width * board.size, 0, 0]), 0);
+        frame.set(this.inCamera([0, height * board.size, 0]), 4);
+        frame.set(this.inCamera([0, 0, face]), 8);
+        frame.set(this.inCamera(at), 12);
+        this.figures.push({ frame, kelvin: CLOCK_KELVIN * this.shiftOfMoving(at, v) });
+      }
+  }
+
+  /** The shift of light that comes to the eye, at rest, from something moving at `v` seen at x. */
+  private shiftOfMoving(x: V3, v: V3): number {
+    if (!this.k.doppler) return 1;
+    const towards = -(x[0] * v[0] + x[1] * v[1] + x[2] * v[2]) / Math.hypot(...x);
+    return Math.sqrt(1 - Math.hypot(...v) ** 2) / (1 - towards);
   }
 
   /** The angle of a car's wheels when the light left that shows it; the street is shorter to it. */

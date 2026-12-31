@@ -1,4 +1,4 @@
-import type { KnobDef } from "../../shell/case";
+import type { KnobDef, KnobValues } from "../../shell/case";
 import type { KnobsOf } from "../../shell/knobs";
 import { effectKnob } from "../effects";
 import { boostKnobs } from "../observer-boost";
@@ -7,6 +7,8 @@ const [BETA, DIRECTION] = boostKnobs(
   { "Where you look": "view", "North, along the street": "north" },
   "It adds to your own motion by the relativistic sum, so together they stay below light speed.",
 );
+
+const onTrip = (k: KnobValues): boolean => k.twins !== "off";
 
 export const CITY_KNOBS = [
   { ...BETA, folder: undefined, primary: true },
@@ -33,6 +35,7 @@ export const CITY_KNOBS = [
     basic: true,
     hint: "How fast you go when you press W, as a share of c. Shift doubles your rapidity, which brings you closer to c but never to it.",
     label: "Walk / fly speed (c)",
+    visible: (k) => !onTrip(k),
     min: 0.05,
     max: 0.95,
     step: 0.01,
@@ -49,6 +52,62 @@ export const CITY_KNOBS = [
     step: 0.01,
     default: 0.25,
   },
+  {
+    kind: "select",
+    key: "twins",
+    basic: true,
+    hint: "The twin paradox. One twin waits under a clock, the other drives up the street and back at nearly the speed of light, and comes home younger. The map (M) shows both ways through space and time.",
+    label: "Twins' trip",
+    options: { Off: "off", "You travel": "travel", "You stay at home": "home" },
+    default: "off",
+    presets: {
+      travel: { c: 10, density: 0, beta: 0 },
+      home: { c: 10, density: 0, beta: 0 },
+      off: { c: 40, density: 0.6 },
+    },
+  },
+  {
+    kind: "number",
+    key: "tripSpeed",
+    basic: true,
+    hint: "Speed of the traveller on both ways. At 0.6 c they age 4 seconds in 5, at 0.8 c 3 in 5, plus a little for speeding up and turning.",
+    label: "Speed of the trip (c)",
+    visible: onTrip,
+    min: 0.1,
+    max: 0.95,
+    step: 0.01,
+    default: 0.6,
+    marks: [
+      { label: "0.6 c", value: 0.6 },
+      { label: "0.8 c", value: 0.8 },
+      { label: "0.95 c", value: 0.95 },
+    ],
+  },
+  {
+    kind: "number",
+    key: "tripTime",
+    basic: true,
+    hint: "How long the twin at home has to wait, by the clock there.",
+    label: "Length of the trip (s)",
+    visible: onTrip,
+    min: 6,
+    max: 40,
+    step: 1,
+    default: 10,
+  },
+  {
+    kind: "number",
+    key: "timeScale",
+    basic: true,
+    hint: "Slow motion: everything here happens this much slower for you to watch. At 0 time stands still, and you can look round.",
+    label: "Speed of time",
+    visible: onTrip,
+    min: 0,
+    max: 1,
+    step: 0.05,
+    default: 0.3,
+  },
+  { kind: "button", key: "part", label: "Start the trip again", basic: true, visible: onTrip },
   effectKnob(
     "doppler",
     "Colour shift",

@@ -3,7 +3,8 @@
 struct Instance {
   model: mat4x4f,  // object -> world, an SO(4) matrix
   color: vec4f,    // rgb, material: 0 lit, 1 emissive, 2 lit with grid lines,
-                   // 3 a lamp of one colour: wavelength in nm and power instead of r and g
+                   // 3 a lamp of one colour: wavelength in nm and power instead of r and g,
+                   // 4 a glowing lamp: temperature, power, and the temperature with that power
 };
 
 @group(1) @binding(0) var<storage, read> instances: array<Instance>;
@@ -55,6 +56,9 @@ fn fs(in: VsOut) -> @location(0) vec4f {
   // Derivatives (fwidth) must run in uniform control flow, so compute this before branching.
   let grid = grid_lines(in.uv);
 
+  if (material > 3.5) {
+    return vec4f(glow_picture(rgb.r, rgb.g, rgb.b, in.p, in.chi), 1.0);
+  }
   if (material > 2.5) {
     return vec4f(lamp_picture(rgb.r, rgb.g, in.p, in.chi), 1.0);
   }

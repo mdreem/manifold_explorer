@@ -14,6 +14,7 @@ Klein-bottle floor, a spinning hole. A first visit without a link starts here. E
 **Tours.** The gallery begins with a row of guided tours, each with the name of its world. An autopilot flies while captions explain, and each step
 waits for what it describes. The bar above the caption has one piece per step, so you see how far the tour is. You may look around during a tour; moving hands the controls back to you. Back
 puts the world where that step began, some steps cut to another place as a film does, and an open dialog pauses the tour.
+A tour can open the map with its world.
 Until your first input, the opening world drifts slowly by itself.
 
 **Challenges.** Every world has a few, such as reaching your antipode or coming back mirrored. The next open

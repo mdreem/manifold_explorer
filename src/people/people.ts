@@ -223,8 +223,15 @@ export class People {
     this.sort(crowd, (m, figures) => m.setFigures(figures, from));
   }
 
-  /** Sets who casts a shadow, in the picture or not. */
-  cast(crowd: readonly WalkingPerson[]): void {
+  /** Sets who casts a shadow, in the picture or not. The player's avatar does so where it is given. */
+  cast(
+    crowd: readonly WalkingPerson[],
+    player?: { readonly places: readonly Place[]; readonly motion: PlayerMotion },
+  ): void {
+    if (player) {
+      const pose = playerPose(this.player.info, player.motion);
+      this.player.mesh.setCasters(player.places.map((p) => ({ ...p, ...pose })));
+    }
     this.sort(crowd, (m, figures) => m.setCasters(figures));
   }
 
