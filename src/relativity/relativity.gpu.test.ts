@@ -3,7 +3,7 @@ import { resolveIncludes } from "../shell/wgsl/include";
 import { compute, createBuffer, hasGpu, testDevice } from "../testing/gpu";
 import { curvedSnippets } from "../render/curved/shaders";
 import { movingTexture, shiftSampler, shiftTexture } from "./shift-texture";
-import { MOVING_IN_LOG_MAX, movingShift, shiftOf } from "./spectrum";
+import { MOVING_IN_LOG_MAX, WARM_THINGS_SEND, luminance, movingShift, shiftOf } from "./spectrum";
 import { type V3, lookBack } from "./worldline";
 
 const vec = (v: readonly number[]): string => `vec3f(${v.map((x) => x.toFixed(4)).join()})`;
@@ -107,6 +107,33 @@ describe.skipIf(!hasGpu)("special relativity in the shaders", () => {
     });
   });
 
+  it("finds that time for the whole rim at 0.95 c, wherever the car is", async () => {
+    const places: V3[] = [
+      [0.5, -1.6, -3],
+      [0.5, -1.6, 3],
+      [2, -1.6, 0],
+    ];
+    const got = await run(
+      places.length,
+      places
+        .map(
+          (o, i) => `{
+  let ship = aboard(${vec(o)}, vec3f(0.0, 0.0, -0.95), Laws(true, true));
+  let turn = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
+  var worst = 0.0;
+  for (var j = 0; j < 400; j++) {
+    let a = 0.27 * f32(j);
+    let s = wheel_seen(ship, vec3f(0.9, 0.4 + 0.4 * cos(a), 0.4 * sin(a)), vec3f(0.9, 0.4, 0.0), 0.0, turn);
+    worst = max(worst, abs(s.tau - sets_out(ship, s.at.x)));
+  }
+  out[${i}] = vec4f(worst);
+}`,
+        )
+        .join("\n"),
+    );
+    places.forEach((_, i) => expect(got[4 * i]).toBeLessThan(1e-4));
+  });
+
   it("drops the shadow of a rolling wheel where the light it stopped is missing", async () => {
     const sun: V3 = [0.48, 0.64, -0.6];
     const up: V3 = [0, 1, 0];
@@ -204,7 +231,10 @@ describe.skipIf(!hasGpu)("special relativity in the shaders", () => {
     const got = await run(
       cases.length,
       cases
-        .map(([n, v], i) => `out[${i}] = vec4f(received_around(${vec(n)}, ${vec(v)}), 0.0, 0.0);`)
+        .map(
+          ([n, v], i) =>
+            `out[${i}] = vec4f(received_around(motion_past(${vec(n)}, ${vec(v)})), 0.0, 0.0);`,
+        )
         .join("\n"),
     );
     cases.forEach(([n, v], i) => {
@@ -235,6 +265,85 @@ describe.skipIf(!hasGpu)("special relativity in the shaders", () => {
       const [shift, beam] = got.slice(4 * i, 4 * i + 2);
       expect(shift / (i5 / i4)).toBeCloseTo(1, 2);
       expect((shift ** 2 * beam) / i4).toBeCloseTo(1, 2);
+    });
+  });
+
+  it("composes the way of a wheel's rim with that of the car", async () => {
+    const [v, source]: [V3, V3] = [
+      [0.3, 0, -0.7],
+      [0.48, 0.64, -0.6],
+    ];
+    const ws: V3[] = [
+      [0, 0, 0],
+      [0.3, 0, -0.7],
+      [-0.3, 0, 0.7],
+      [0, 0.76, 0],
+    ];
+    const got = await run(
+      ws.length,
+      ws
+        .map(
+          (w, i) => `{
+  let here = received(received(${vec(source)}, ${vec(v)}).xyz, ${vec(w)});
+  let past = composed(${vec(v)}, ${vec(w)});
+  let whole = received(${vec(source)}, ${vec(v)}).w * here.w;
+  out[${i}] = vec4f(dot(past, past),
+    whole * (1.0 - dot(past, here.xyz)) / sqrt(1.0 - dot(past, past)), 0.0, 0.0);
+}`,
+        )
+        .join("\n"),
+    );
+    ws.forEach((w, i) => {
+      const [v2, w2] = [v, w].map((x) => x.reduce((s, c) => s + c * c, 0));
+      const both = 1 + v.reduce((s, c, m) => s + c * w[m], 0);
+      expect(got[4 * i]).toBeCloseTo(1 - ((1 - v2) * (1 - w2)) / both ** 2, 4);
+      // Both shifts together are that of the composed velocity: D = 1 / (γ (1 − v cos ψ)).
+      expect(got[4 * i + 1]).toBeCloseTo(1, 3);
+    });
+  });
+
+  it("adds up the warmth of all that stands around, as a moving surface shows it", async () => {
+    const head = Math.sqrt((1 + 0.8) / (1 - 0.8));
+    const cases: [speed: number, up: number, d: number][] = [
+      [0.8, 1, head],
+      [0.8, 0.5, head],
+      [0.8, 0, head],
+      [0.7, 1, Math.sqrt(1.7 / 0.3)],
+      [0.9, 0.7, Math.sqrt(19)],
+      [0.3, 1, 7],
+      [0.3, 0, 7],
+      [0.02, -1, 8],
+    ];
+    const got = await run(
+      cases.length,
+      cases
+        .map(
+          ([v, up, d], i) =>
+            `out[${i}] = vec4f(heat_around(vec2f(${(v * up).toFixed(5)}, ${(v * v).toFixed(5)}), ${d.toFixed(4)}, 1.0), 0.0);`,
+        )
+        .join("\n"),
+    );
+    cases.forEach(([v, up, d], i) => {
+      // Rings round the way ahead, each with a shift of its own.
+      const N = 300;
+      let want = 0;
+      for (let j = 0; j < N; j++) {
+        const c = 1 - (2 * (j + 0.5) ** 2) / N ** 2;
+        const s = Math.sqrt(1 - c * c);
+        let falls = 0;
+        for (let q = 0; q < 180; q++)
+          falls +=
+            Math.max(
+              0,
+              up * c + Math.sqrt(1 - up * up) * s * Math.cos((q + 0.5) * (Math.PI / 90)),
+            ) / 90;
+        const shift = shiftOf((d * Math.sqrt(1 - v * v)) / (1 - v * c));
+        const light = (luminance(shift.columns[6]) * Math.exp(shift.logWhite)) / WARM_THINGS_SEND;
+        want += (falls * light * 4 * (j + 0.5)) / N ** 2;
+      }
+      expect(Math.abs(luminance(got.slice(4 * i, 4 * i + 3)) / want - 1), `${i}`).toBeLessThan(
+        0.12,
+      );
     });
   });
 

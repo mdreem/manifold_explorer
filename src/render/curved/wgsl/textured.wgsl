@@ -57,7 +57,8 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
     // The sun, first for the thing as a whole and then for the part of it.
     let sun = received(frame.lamp.xyz, ship.v);
     let here = received(sun.xyz, at.w);
-    out.by = vec4f(sent_shift(ship, at.x, at.w), sun.w * here.w, received_around(n.xyz, ship.v));
+    out.by = vec4f(sent_shift(ship, at.x, at.w), sun.w * here.w,
+      motion_past(n.xyz, composed(ship.v, at.w)));
     out.sun = here.xyz;
     if (SHADOWS) {
       out.casts = casts_at(ship, thing.model[3].xyz, at.x, sun.xyz, frame.lamp.xyz, shade.map.up.xyz);
@@ -99,7 +100,7 @@ fn picture(in: VsOut, texel: vec3f, leaf: bool) -> vec3f {
     let around = to_linear(paint * fill);
     let lamp = to_linear(paint * (fill + sun)) - around;
     let by = Shifts(in.by.x, in.by.y, in.by.zw);
-    return arriving_moving(around, lamp, other.xyz, by, in.p, in.chi);
+    return arriving_moving(paint, around, lamp, other.xyz, by, in.p, in.chi);
   }
   if (SHADOWS) {
     let fill = fill_light(p, n) + frame.light.w;

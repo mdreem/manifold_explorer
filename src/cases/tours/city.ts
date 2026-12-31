@@ -70,7 +70,7 @@ export const streetNearLightSpeed: Tour = {
     },
     {
       caption:
-        "Now you stand still and the cars race past at 0.8 c. They are short, blue as they come, dark as they go, and they look turned.",
+        "Now you stand still and the cars race past at 0.8 c. They are short and look turned. As they go they are dark. As they come they glare, because they reflect the warmth of the street, shifted twice into visible light.",
       at: places.CITY_CARS,
       knobs: { beta: 0, traffic: 0.8, density: 1 },
       seconds: 11,

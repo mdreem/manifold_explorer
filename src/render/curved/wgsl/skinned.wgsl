@@ -64,7 +64,7 @@ fn vs(v: VsIn, @builtin(instance_index) ii: u32) -> VsOut {
     n = vec4f(turn * normalize(vec4f(v.normal.xyz, 0.0) * pose.m), 0.0);
     let sun = received(frame.lamp.xyz, ship.v);
     let here = received(sun.xyz, w);
-    out.by = vec4f(sent_shift(ship, at, w), sun.w * here.w, received_around(n.xyz, ship.v));
+    out.by = vec4f(sent_shift(ship, at, w), sun.w * here.w, motion_past(n.xyz, composed(ship.v, w)));
     out.sun = here.xyz;
     if (SHADOWS) {
       out.casts = casts_at(ship, figure.model[3].xyz, at, sun.xyz, frame.lamp.xyz, shade.map.up.xyz);
@@ -102,7 +102,7 @@ fn fs(in: VsOut) -> @location(0) vec4f {
     let around = to_linear(paint * fill);
     let lamp = to_linear(paint * (fill + sun)) - around;
     let by = Shifts(in.by.x, in.by.y, in.by.zw);
-    return vec4f(arriving_moving(around, lamp, CLOTH_BEYOND, by, in.p, in.chi), texel.a);
+    return vec4f(arriving_moving(paint, around, lamp, CLOTH_BEYOND, by, in.p, in.chi), texel.a);
   }
   let rgb = paint * (surface_light(p, n) + frame.light.w);
   // Hair and lashes fade out through alpha to coverage: alpha becomes covered samples.

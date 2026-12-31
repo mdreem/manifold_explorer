@@ -265,17 +265,19 @@ fn arriving_from(rgb: vec3f, beyond: vec3f, p: vec4f, chi: f32) -> vec3f {
 }
 
 // How the light of a moving surface is shifted: on its way from there to a camera at rest, on its
-// way there from the lamp, and there from all around, with the `beam` of that: received_around().
+// way there from the lamp. The light from all around has a shift for every direction, for which it
+// takes `through`, the surface's motion_past().
 struct Shifts {
   sent: f32,
   lamp: f32,
-  around: vec2f,
+  through: vec2f,
 };
 
 // The same for a surface that moves: `around` and `lamp` are its looks in the light from all around
-// and in that of the lamp alone. Things in motion only exist in worlds with the spectral model.
+// and in that of the lamp alone, `paint` its colour. Things in motion only exist in worlds with the
+// spectral model.
 fn arriving_moving(
-  around: vec3f, lamp: vec3f, beyond: vec3f, by: Shifts, p: vec4f, chi: f32,
+  paint: vec3f, around: vec3f, lamp: vec3f, beyond: vec3f, by: Shifts, p: vec4f, chi: f32,
 ) -> vec3f {
   let shown = frame.shift.w > 0.5;
   let still = select(1.0, shift_from(p), shown);
@@ -283,13 +285,16 @@ fn arriving_moving(
   let beaming = frame.shift.y;
   var light = moving_light(lamp, beyond.xy * dot(lamp, LUMINANCE), d,
     select(1.0, by.lamp, shown), 1.0, beaming);
-  let got = select(vec2f(1.0), by.around, shown);
+  let got = select(vec2f(1.0), received_around(by.through), shown);
   var sky = moving_light(around, beyond.xy * dot(around, LUMINANCE), d, got.x, got.y, beaming);
   if (SHADOWS) {
     sky *= skylight_colour(d * got.x);
   }
   light += sky;
   light += own_glow(beyond.z, d);
+  if (shown && frame.effects.w > 0.5) {
+    light += reflectance(to_linear(paint), beyond.xy, d) * heat_around(by.through, d, beaming);
+  }
   let fog = to_linear(frame.fog.rgb);
   let air = shifted_light(fog, HAZE_BEYOND * dot(fog, LUMINANCE), 0.0, still, beaming);
   let clear = clearness(chi);

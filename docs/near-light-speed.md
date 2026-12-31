@@ -40,6 +40,7 @@ L(λ) = D⁵ · D_in³ · I(D_in·D·λ) · R(D·λ).
   for example six times as much infrared as visible light for leaves. At rest the painted colours come
   out unchanged.
 - **Heat.** Everything glows at 295 to 310 K. From about 0.96 c on, that glow moves into the visible ahead of you.
+  Fast cars show it much sooner: they reflect the warmth of the street, and that shifts it [twice](#light-that-moving-things-get).
 - **Traffic lights** send out one wavelength each (632, 592, 512 nm), so their shift is exact.
 - All of this is linear, so it is summed once into tables over D (`src/relativity/spectrum.ts`). A
   pixel only looks up its shift.
@@ -52,9 +53,21 @@ A shadow map stores, for each spot on the ground, how high the thing is that sha
 elsewhere. Its shadow is a fixed spot on board, and so is contracted and older than the car above it.
 Shade gets the colour of the sky.
 
+### Light that moving things get
+
 A moving surface gets light from all sides, each with a shift of its own. The average over the half of the
 sky that it faces has a closed form (`received_around` in `src/relativity/wgsl/motion.wgsl`, checked by
-numerical integration).
+numerical integration). A point of a wheel or a leg takes the speed of the whole and its own together, by the
+relativistic addition of velocities (`composed`). So the top of a wheel gets more light than the car above it.
+
+**A moving mirror shifts twice.** An oncoming car gets the street's light shifted by D, and sends it on shifted by D
+again. At 0.8 c D is 3, so what arrives is shifted by 9: warmth of 22 °C then looks like the light of a body at 2700 K.
+Seen head-on by somebody at rest, a white front is as bright as a white wall in the sun at 0.75 c, 15 times as bright at 0.8 c and 2000 times at 0.9 c.
+The car's own warmth is shifted only once, and stays invisible.
+
+**How it is summed.** On board, the warmth that matters comes from a round spot ahead. The way it fades with the
+angle ψ is exp(k cos ψ), the _von Mises-Fisher distribution_, the sphere's version of the bell curve. How much of
+that falls on a tilted surface has a good short formula (`heat_around` in `src/relativity/wgsl/spectral.wgsl`).
 
 ### Drawing less
 
@@ -79,7 +92,7 @@ together.
 | Aberration (`aberration`)          | Things appear in the directions in which somebody at rest sees them, in the colours of your speed.                                                                      |
 | Light delay (`delay`)              | Cars and people appear where they are now, by the city's clocks. Nobody could see that.                                                                                 |
 | Length contraction (`contraction`) | Cars and people keep their length: they are made longer on board by what contraction then takes away. Each wheel is drawn at one moment, as its rim would outrun light. |
-| Heat glow (`heat`)                 | Things send out no light by their own warmth.                                                                                                                           |
+| Heat glow (`heat`)                 | Things send out no light by their own warmth, and reflect none of the street's.                                                                                         |
 | Shadows (`shadows`)                | The sun reaches everything.                                                                                                                                             |
 
 On the twins' trip there is one more, "Show what is too dark" (`dark`). It is the only one that adds something
@@ -144,19 +157,21 @@ a faint grey, as a night-vision device would show it. "Show what is too dark" in
 
 ## Exact and estimated
 
-| What                                    |                   | Note                                                                                                           |
-| --------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| Place, time, contraction, aberration    | **Exact**         | At the corners of the meshes. Between them edges are straight, though speed bends them.                        |
-| Limbs of walkers                        | **Approximation** | Each point is taken to move evenly for the short time that matters.                                            |
-| Doppler shift, beaming, traffic lights  | **Exact**         |                                                                                                                |
-| Sunlight                                | **Exact**         | A measured standard for a clear day. The sun stands elsewhere in the city than in the standard.                |
-| Reflectance in infrared and ultraviolet | **Estimate**      | Typical values per material. This matters most: beyond D ≈ 1.5 and below D ≈ 0.7 the hues are only plausible.  |
-| Temperatures, emissivity 0.93           | **Estimate**      | Seen only above about 0.96 c.                                                                                  |
-| Shade: 60 % sky, 40 % sunlit walls      | **Estimate**      | Light is not followed from wall to wall.                                                                       |
-| Colour of the clear sky                 | **Approximation** | Measured spectrum with a simple haze towards the horizon.                                                      |
-| Shadows of what moves                   | **Approximation** | Exact on level ground. On walls and other cars, and for a wheel's turning within its own shadow, not.          |
-| Edges of shadows                        | **Choice**        | Equally soft everywhere. Real ones get softer with distance.                                                   |
-| Light at 40 m/s                         | **Choice**        | At least 10 m/s: a swinging foot goes about four times as fast as the walker, and must stay slower than light. |
+| What                                    |                   | Note                                                                                                                        |
+| --------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Place, time, contraction, aberration    | **Exact**         | At the corners of the meshes. Between them edges are straight, though speed bends them.                                     |
+| Limbs of walkers                        | **Approximation** | Each point is taken to move evenly for the short time that matters.                                                         |
+| Doppler shift, beaming, traffic lights  | **Exact**         |                                                                                                                             |
+| Sunlight                                | **Exact**         | A measured standard for a clear day. The sun stands elsewhere in the city than in the standard.                             |
+| Reflectance in infrared and ultraviolet | **Estimate**      | Typical values per material. This matters most: beyond D ≈ 1.5 and below D ≈ 0.7 the hues are only plausible.               |
+| Temperatures, emissivity 0.93           | **Estimate**      | Seen only above about 0.96 c, or reflected by cars from about 0.75 c on.                                                    |
+| Warmth reflected by moving things       | **Approximation** | Within 12 % of the full sum for surfaces that face ahead. All around is taken to be at 22 °C, the sky near the horizon too. |
+| Shade: 60 % sky, 40 % sunlit walls      | **Estimate**      | Light is not followed from wall to wall.                                                                                    |
+| Brightness of the sun's disc            | **Choice**        | 300 times that of a white wall. The real one is about 46,000 times as bright; the screen shows both as white.               |
+| Colour of the clear sky                 | **Approximation** | Measured spectrum with a simple haze towards the horizon.                                                                   |
+| Shadows of what moves                   | **Approximation** | Exact on level ground. On walls and other cars, and for a wheel's turning within its own shadow, not.                       |
+| Edges of shadows                        | **Choice**        | Equally soft everywhere. Real ones get softer with distance.                                                                |
+| Light at 40 m/s                         | **Choice**        | At least 10 m/s: a swinging foot goes about four times as fast as the walker, and must stay slower than light.              |
 
 **It looks odd, but is right:** coloured rings ahead at about 0.9 c (the gaps of water vapour), an
 orange glow ahead at 0.97 c, a close fast car in several colours at once, and trees that turn pink at 0.2 to 0.3 c

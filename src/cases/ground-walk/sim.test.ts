@@ -3,7 +3,7 @@ import { determinant, multiply } from "../../math/mat4";
 import { IDLE_INPUT } from "../../shell/case-host";
 import type { InputFrame } from "../../shell/input";
 import { HOROSPHERE } from "./horosphere";
-import { GroundWalkSim } from "./sim";
+import { GroundWalkSim, farPlane } from "./sim";
 import { TORUS_FLOOR } from "./torus";
 
 const FORWARD: InputFrame = { ...IDLE_INPUT, move: [0, 0, 1], boost: true };
@@ -95,6 +95,24 @@ describe("a link into a walking world", () => {
     expect(highest).toBeGreaterThan(1);
     expect(sim.walk.flying).toBeUndefined();
     expect(sim.walk.height).toBe(0);
+  });
+
+  it("keeps the ground of H³ in front of the far plane, however high you fly", () => {
+    const sim = new GroundWalkSim(HOROSPHERE);
+    // Away from the outside of a horoball, sideways ways grow with the height.
+    const k = { ...sim.k, side: "outside" } as const;
+    sim.update(0, IDLE_INPUT, k);
+    sim.update(0.05, TOGGLE, k);
+    const up: InputFrame = { ...IDLE_INPUT, move: [0, 1, 0], boost: true };
+    for (let i = 0; i < 4000 && sim.walk.height < 6 * k.R; i++) sim.update(1 / 20, up, k);
+    expect(sim.walk.height).toBeGreaterThan(5 * k.R);
+    const { world, walk } = sim;
+    const view = world.surface.space.inverse(walk.flying!);
+    const copies = world.copies({ view, fovY: 1, aspect: 1, boost: undefined });
+    // The last entry of a copy's middle is cosh of its distance.
+    const farthest = Math.acosh(Math.max(...copies.map(({ m }) => m[15])));
+    expect(farthest).toBeGreaterThan(world.maxDistance);
+    expect(farthest).toBeLessThan(farPlane(sim));
   });
 
   it("still reads a flight from before, written as a frame", () => {
