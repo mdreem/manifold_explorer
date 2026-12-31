@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { resolveIncludes } from "../shell/wgsl/include";
 import { compute, createBuffer, hasGpu, shaderErrors } from "../testing/gpu";
+import { type Stop, placeAt, traceArrival } from "./arrival";
 import { type Bubble, type Vec3, trace } from "./geometry";
 import { PARAMS_LENGTH, packParams } from "./params";
-import { snippets, viewShader } from "./shaders";
+import { arrivalShader, arrivalSnippets, snippets, viewShader } from "./shaders";
 import probe from "./testing/probe.wgsl?raw";
 
 /** The stage as the case sets it up, for a camera at `at` that drifts with space. */
@@ -12,10 +13,23 @@ interface Setup {
   readonly at: Vec3;
   readonly halfWidth?: number;
   readonly ship?: number;
+  /** Set if the bubble arrives: its course, the time, and the size of the ship that waits. */
+  readonly arrival?: { readonly stop: Stop; readonly t: number; readonly host?: number };
 }
 
+/** The same ray in double precision. */
+const exactly = ({ bubble, at, arrival }: Setup, q: Vec3) => {
+  const fine = { scale: 0.05, maxSteps: 20000 };
+  return arrival
+    ? traceArrival(bubble, arrival.stop, arrival.t, at, q, fine)
+    : trace(bubble, at, q, fine);
+};
+
 /** What the shipped shader finds for rays that start with these q. */
-async function follow({ bubble, at, halfWidth = 0, ship = 0 }: Setup, starts: readonly Vec3[]) {
+async function follow(
+  { bubble, at, halfWidth = 0, ship = 0, arrival }: Setup,
+  starts: readonly Vec3[],
+) {
   const data = new Float32Array(PARAMS_LENGTH);
   const frame = [
     [0, 0, 0, 1],
@@ -35,13 +49,18 @@ async function follow({ bubble, at, halfWidth = 0, ship = 0 }: Setup, starts: re
       grid: halfWidth > 0,
     },
     ...{ fx: 1, fy: 1, pixel: 1e-3, stepScale: 0.3 },
+    arrival: arrival && {
+      since: arrival.t,
+      brake: arrival.stop.brake,
+      host: { at: [7 - placeAt(arrival.stop, arrival.t), 0, 0], size: arrival.host ?? 0 },
+    },
     ...{ doppler: true, beaming: true, exposure: 1, glow: 0, brightness: 1 },
   });
   const params = await createBuffer(data, "uniform");
   const input = await createBuffer(new Float32Array(starts.flatMap((q) => [...q, 0])), "storage");
   const output = await createBuffer(starts.length * 48, "storage");
   const pass = {
-    code: resolveIncludes(probe, snippets),
+    code: resolveIncludes(probe, arrival ? arrivalSnippets : snippets),
     entryPoint: "probe",
     bindings: { 0: params, 1: input, 2: output },
     workgroups: Math.ceil(starts.length / 64),
@@ -72,6 +91,11 @@ const directions = Array.from({ length: 600 }, (_, i): Vec3 => {
 });
 
 const base: Bubble = { v: 2, radius: 2, sigma: 2 };
+/** Beside the ship that waits, at time t. */
+function arriving(t: number, v = 2): Setup {
+  const stop = { v, brake: 12 };
+  return { bubble: { ...base, v }, at: [12 - placeAt(stop, t), -5, 2.6], arrival: { stop, t } };
+}
 const setups: Record<string, Setup> = {
   "the ship": { bubble: base, at: [0, 0, 0] },
   "behind the ship": { bubble: base, at: [-1.1, 0, 0.4] },
@@ -83,6 +107,12 @@ const setups: Record<string, Setup> = {
   "outside, before it comes": { bubble: base, at: [9, -9, 0.6] },
   "outside, as it passes": { bubble: base, at: [0, -9, 0.6] },
   "outside, after it": { bubble: base, at: [-20, -9, 0.6] },
+  "where it arrives, at first sight": arriving(6.8),
+  "where it arrives, as it settles": arriving(9),
+  "where it arrives, long after": arriving(20),
+  "where it arrives, while it brakes": arriving(-4),
+  "where it arrives, before it brakes": arriving(-14),
+  "where it arrives slower than light": arriving(2, 0.8),
   "inside the wall": { bubble: base, at: [1.5, 1.2, 0] },
 };
 
@@ -90,6 +120,7 @@ describe.skipIf(!hasGpu)("the warp drive's shaders", () => {
   it("compile", async () => {
     expect(await shaderErrors(resolveIncludes(probe, snippets))).toEqual([]);
     expect(await shaderErrors(viewShader)).toEqual([]);
+    expect(await shaderErrors(arrivalShader)).toEqual([]);
   });
 
   /**
@@ -100,9 +131,8 @@ describe.skipIf(!hasGpu)("the warp drive's shaders", () => {
     "follow light as exactly as a pixel needs from %s",
     async (_, s) => {
       const got = await follow(s, directions);
-      const fine = { scale: 0.05, maxSteps: 20000 };
       const errors = directions.flatMap((d, i) => {
-        const exact = trace(s.bubble, s.at, d, fine);
+        const exact = exactly(s, d);
         // Hangs at the horizon, or nearly: black either way.
         if (!exact.out || Math.hypot(...exact.end.q) > 1e4) {
           expect(got[i].sent).toBeGreaterThan(5e3);
@@ -111,7 +141,7 @@ describe.skipIf(!hasGpu)("the warp drive's shaders", () => {
         const end = unit(exact.end.q);
         const turn = [0, 1, 2].map((c) => {
           const near = d.map((x, j) => x + (j === c ? 1e-6 : 0)) as Vec3;
-          return between(unit(trace(s.bubble, s.at, near, fine).end.q), end) / 1e-6;
+          return between(unit(exactly(s, near).end.q), end) / 1e-6;
         });
         const spread = 1 + Math.max(...turn);
         const colour = Math.abs(Math.log(got[i].sent / Math.hypot(...exact.end.q)));
@@ -150,6 +180,20 @@ describe.skipIf(!hasGpu)("what stands along the track", () => {
     });
     const last = path!.findIndex((p) => p[1] > 2.5);
     expect(side.at[0]).toBeCloseTo(path![last][0] - 0.2 * times![last], 1);
+  });
+
+  it("includes the ship that waits, and the one that has come to rest", async () => {
+    const seen = await follow({ ...arriving(30), ship: 1 }, [
+      unit([-5, 5, -2.6]),
+      unit([-11.04, 5, -3.08]),
+      [1, 0, 0],
+    ]);
+    expect(seen.map((x) => x.what)).toEqual([1, 3, 1]);
+    const { arrival, ...setup } = arriving(30);
+    const both = { ...setup, ship: 1, arrival: { ...arrival!, host: 1 } };
+    const [host] = await follow(both, [unit([-5, 5, -2.6])]);
+    expect(host.what).toBe(4);
+    expect(host.sent).toBeCloseTo(1, 5);
   });
 
   it("includes the ship, which keeps its colour on board and is bluer from ahead", async () => {

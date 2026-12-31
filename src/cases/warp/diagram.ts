@@ -2,8 +2,18 @@ import { acrossPicture, fromCamera } from "../../math/picture";
 import { legend, lookArrow, title, viewFan } from "../../render/diagram";
 import type { DiagramContext } from "../../shell/case";
 import { type Vec3, cross3, dot3, norm3 } from "../../shell/motion";
+import { placeAt, sightsOf } from "../../warp/arrival";
 import { drift, imagesOf, outrunRadius, radiusAt, trace } from "../../warp/geometry";
-import { bubbleOf, cameraFrame, halfWidthOf, rayTowards, shipOf } from "./scene";
+import {
+  bubbleOf,
+  cameraFrame,
+  halfWidthOf,
+  hostOf,
+  rayTowards,
+  shipOf,
+  speedNow,
+  stopOf,
+} from "./scene";
 import type { WarpSim } from "./sim";
 
 const BLUER = "rgba(120,175,255,0.85)";
@@ -23,12 +33,27 @@ const NOW = "#c8d0e0";
 const SEEN = "#7fd8c8";
 const OLDER = "#ff9a6a";
 const YOU = "#ffd25a";
+const WAITING = "#b79bff";
 
 const lensOf = ({ k }: WarpSim, aspect: number) => ({ fovY: (k.fov * Math.PI) / 180, aspect });
 
 export function drawWarpDiagram(d: DiagramContext, sim: WarpSim): void {
   if (sim.k.seat === "aboard") drawAboard(d, sim);
   else drawTrack(d, sim);
+}
+
+/** An old image further back than this is left out, so that the rest does not shrink to nothing. */
+const FURTHEST = 60;
+
+/** Where the bubble is seen, along x and counted from where it is now. */
+function imagesNow({ k, at, place, clock }: WarpSim): { ship?: number; old?: number } {
+  if (k.seat !== "ahead") return imagesOf(bubbleOf(k), at);
+  const now = placeAt(stopOf(k), clock);
+  const { ship, old } = sightsOf(stopOf(k), k.radius, place, clock);
+  return {
+    ship: ship && ship.x - now,
+    old: old && old.x > -FURTHEST ? old.x - now : undefined,
+  };
 }
 
 /**
@@ -39,7 +64,9 @@ function drawTrack({ ctx, width, height, aspect }: DiagramContext, sim: WarpSim)
   const { k, at } = sim;
   const b = bubbleOf(k);
   const away = Math.hypot(at[1], at[2]);
-  const { ship, old } = imagesOf(b, at);
+  const { ship, old } = imagesNow(sim);
+  // The ship that waits, if there is one.
+  const host = k.seat === "ahead" && k.ship ? at[0] - sim.place[0] + hostOf(k).at[0] : undefined;
   const images = [
     { x: old, colour: OLDER },
     { x: ship, colour: SEEN },
@@ -48,7 +75,7 @@ function drawTrack({ ctx, width, height, aspect }: DiagramContext, sim: WarpSim)
   const bottom = height - 50;
 
   // Flight goes right and you are at the bottom. All of it fits.
-  const xs = [0, at[0], ...images.map((i) => i.x)];
+  const xs = [0, at[0], host ?? 0, ...images.map((i) => i.x)];
   const margin = 1.6 * b.radius;
   const left = Math.min(...xs) - margin;
   const right = Math.max(...xs) + margin;
@@ -103,7 +130,8 @@ function drawTrack({ ctx, width, height, aspect }: DiagramContext, sim: WarpSim)
   ring(0, NOW);
   ctx.setLineDash([]);
   if (k.ship) dot(place(0, 0), NOW, 2);
-  if (k.warp > 0) {
+  if (host !== undefined) dot(place(host, 0), WAITING, 3);
+  if (speedNow(sim) > 0) {
     const [x, y] = place(1.2 * b.radius, 0);
     ctx.beginPath();
     ctx.moveTo(x, y - 4);
@@ -131,6 +159,7 @@ function drawTrack({ ctx, width, height, aspect }: DiagramContext, sim: WarpSim)
   legend(ctx, 10, height - 34, [
     [NOW, "where it is now"],
     [YOU, "you, and your view"],
+    ...(host !== undefined ? ([[WAITING, "the ship that waits"]] as [string, string][]) : []),
   ]);
   legend(ctx, width / 2 - 20, height - 34, [
     [SEEN, ship === undefined ? "not in sight yet" : "where you see it"],

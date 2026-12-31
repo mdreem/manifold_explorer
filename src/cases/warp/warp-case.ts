@@ -14,14 +14,15 @@ const about: About = {
     "Look exactly sideways: the stars there stay where they are and keep their colour, at any speed.",
     "Watch from outside at 2 c: you see nothing until the bubble is past. Then it is there twice, and the dark image without the ship goes back. Show the wall to see both clearly.",
     "Follow the ship alongside, change the distance, then switch to outside: it flies on from the very picture you had.",
+    "Watch from where it arrives: another ship waits, and the bubble brakes and stops in front of it. By the time you see it come, it has long stopped.",
     "Set the speed of time to 0 while the bubble passes, and look around.",
     "Outside, fly into the middle of the track ahead of the bubble, and let it pick you up.",
   ],
 };
 
 /**
- * A warp bubble at constant speed. Seen from the bubble nothing changes with time, so what you see
- * depends only on where in its frame you are.
+ * A warp bubble. At constant speed nothing changes with time when seen from the bubble, so what you see depends
+ * only on where in its frame you are. Where it arrives and stops, the time counts too.
  */
 export const warpDrive = (): Case =>
   splitWorld({

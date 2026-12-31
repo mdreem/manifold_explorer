@@ -170,6 +170,48 @@ describe("alongside", () => {
   });
 });
 
+describe("where it arrives", () => {
+  const ahead = { seat: "ahead", warp: 2 } as const;
+
+  it("keeps you in place while the bubble comes, stops and stays", () => {
+    const sim = open(ahead);
+    const start = sim.place;
+    expect(sim.clock).toBeGreaterThan(0);
+    expect(sim.status()).toContain("nothing to see yet");
+    run(sim, 6);
+    expect(sim.status()).toContain("you see it at");
+    run(sim, 10);
+    sim.place.forEach((x, i) => expect(x).toBeCloseTo(start[i], 3));
+    expect(sim.status()).toContain("at rest");
+    expect(sim.speed().value).toBe("0.00 c");
+    const { clock } = sim;
+    sim.onButton("arrive");
+    expect(sim.clock).toBeLessThan(clock - 10);
+    sim.place.forEach((x, i) => expect(x).toBeCloseTo(start[i], 3));
+  });
+
+  it("keeps you in place when the bubble's course changes", () => {
+    const sim = open({ ...ahead, brake: 30 });
+    sim.onButton("arrive");
+    const start = sim.place;
+    sim.update(0, IDLE_INPUT, { ...sim.k, warp: 5, brake: 20 });
+    sim.place.forEach((x, i) => expect(x).toBeCloseTo(start[i], 6));
+  });
+
+  it("starts afresh when you come from another seat, and comes back from a link", () => {
+    const sim = open({ seat: "outside", warp: 2 });
+    run(sim, 1);
+    sim.update(0, IDLE_INPUT, { ...sim.k, ...ahead });
+    expect(sim.status()).toContain("nothing to see yet");
+    run(sim, 5);
+    const other = open(ahead);
+    expect(other.setPose(sim.getPose())).toBe(true);
+    expect(other.clock).toBeCloseTo(sim.clock, 3);
+    other.at.forEach((x, i) => expect(x).toBeCloseTo(sim.at[i], 3));
+    expect(other.setPose(open({ seat: "outside" }).getPose())).toBe(false);
+  });
+});
+
 it("comes back from a link", () => {
   const sim = open({ seat: "outside", warp: 0.5 });
   run(sim, 3, { ...FORWARD, look: [0.001, 0.002, 0] });

@@ -9,6 +9,7 @@ const NOTHING = 0;
 const SKY = 1;
 const BEACON_HIT = 2;
 const SHIP_HIT = 3;
+const HOST_HIT = 4;
 
 // Where a straight piece of a ray meets something: how far along, what, and its normal.
 struct Meeting {
@@ -77,16 +78,24 @@ fn ship_normal(p: vec3f) -> vec3f {
 // Where the piece of a ray from a to b meets the ship, as a part of it from 0 to 1, or −1.
 fn meet_ship(a: vec3f, b: vec3f) -> f32 {
   let size = P.scene.x;
-  let p = (a - P.ship.xyz) / size;
-  let d = (b - a) / size;
+  return meet_hull((a - P.ship.xyz) / size, (b - a) / size);
+}
+
+// The same for the piece from p to p + d, in units of the ship's size and about its centre.
+fn meet_hull(p: vec3f, d: vec3f) -> f32 {
   let far = length(d);
+  // A ray that hangs at the horizon does not get on.
+  if (far < 1e-6) {
+    return -1.0;
+  }
   let u = d / far;
   // Nothing to see unless the piece comes near the ship.
-  let nearest = p + clamp(-dot(p, u), 0.0, far) * u;
+  let middle = -dot(p, u);
+  let nearest = p + clamp(middle, 0.0, far) * u;
   if (dot(nearest, nearest) > 1.0) {
     return -1.0;
   }
-  var s = 0.0;
+  var s = max(middle - 1.0, 0.0);
   for (var i = 0; i < 48; i++) {
     let gap = ship_distance(p + s * u);
     if (gap < 0.001) {

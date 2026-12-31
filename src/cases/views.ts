@@ -278,6 +278,16 @@ export const views: readonly StartView[] = [
   },
   {
     caseId: "warp",
+    title: "A ship arrives",
+    blurb:
+      "Another ship waits. The one that comes at 2 c is suddenly there in a blue flash and settles, while its bubble seems to go back the way it came.",
+    params: {
+      ...{ seat: "ahead", warp: "2", away: "5.5", fov: "55", timeScale: "0.7", beaming: "1" },
+    },
+    thumb: "view-warp-arrival",
+  },
+  {
+    caseId: "warp",
     title: "Looking back at 2 c",
     blurb: "Straight behind it is black: light from there can not catch up with the ship.",
     params: { warp: "2", at: "p1_0_0_0_0_0_1_0.94_-0.34_0_0" },

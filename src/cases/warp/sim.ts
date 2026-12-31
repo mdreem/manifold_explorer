@@ -15,9 +15,10 @@ import {
 import type { Simulation } from "../../shell/split-world";
 import { substeps } from "../../shell/substeps";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
+import { firstSight, placeAt, sightsOf } from "../../warp/arrival";
 import { hiddenCone, placeAbreast, profile } from "../../warp/geometry";
 import { WARP_KNOBS, type WarpKnobs } from "./knobs";
-import { TRACK_PERIOD, bubbleOf, holdRadius } from "./scene";
+import { TRACK_PERIOD, bubbleOf, holdRadius, speedNow, stopOf } from "./scene";
 
 /** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
 const SIM_STEP = 1 / 240;
@@ -55,10 +56,43 @@ function outBy([x, y, z]: Vec3, more: number): Vec3 {
 }
 
 const UP: Vec3 = [0, 0, 1];
+
+/** Someone who waits is this far beyond the place where the bubble stops, and this much higher than its way. */
+const BEYOND = 12;
+const ABOVE = 2.6;
+/** They look between the place where it stops and the ship that waits. */
+const LOOK_AT: Vec3 = [0.5, 0, 0.3];
+/** Slower than light it is in sight all the time, so its arrival starts when they see it this far away. */
+const IN_SIGHT = 45;
+/** How long before the first sight of it the picture starts, in seconds. */
+const WAIT = 2.5;
+/** Where along the track the bubble stops: between two beacons. */
+const STOP_ON_TRACK = 3;
+
 const mod = (x: number, m: number): number => ((x % m) + m) % m;
 
-/** The place and the axes that a world starts with. */
-function startOf(k: WarpKnobs): { at: Vec3; axes: Axes } {
+/** When the picture starts for someone who waits at `place`, counted from the stop. */
+const arrivalStart = (k: WarpKnobs, place: Vec3): number =>
+  firstSight(stopOf(k), k.radius, place, IN_SIGHT) - WAIT * k.timeScale;
+/** A place counted from where the bubble stops, as seen from the bubble at time t. */
+const ofBubble = (k: WarpKnobs, [x, y, z]: Vec3, t: number): Vec3 => [
+  x - placeAt(stopOf(k), t),
+  y,
+  z,
+];
+
+/** The place and the axes that a world starts with. `place`, if you wait: the same from where the bubble stops. */
+function startOf(k: WarpKnobs): { at: Vec3; axes: Axes; place?: Vec3 } {
+  if (k.seat === "ahead") {
+    const up = Math.min(ABOVE, 0.8 * k.away);
+    const place: Vec3 = [BEYOND, -Math.sqrt(k.away ** 2 - up ** 2), up];
+    const back = place.map((x, i) => x - LOOK_AT[i]) as Vec3;
+    return {
+      at: ofBubble(k, place, arrivalStart(k, place)),
+      axes: orthonormalAxes(UP, back),
+      place,
+    };
+  }
   if (k.seat !== "aboard") {
     const outside = k.seat === "outside";
     const up = outside ? 0.3 * k.radius : OVER * k.away;
@@ -77,7 +111,7 @@ function startOf(k: WarpKnobs): { at: Vec3; axes: Axes } {
  * There space runs back at v (1 − f). Outside you drift with it, which far away means to stand still
  * beside the track, and in the bubble to be carried along. On board you are held against it. Alongside each
  * picture is what someone outside sees at that place, so only the place is held and not the
- * observer.
+ * observer. Where it arrives you drift too, while the bubble brakes and stops.
  */
 export class WarpSim implements Simulation<WarpKnobs> {
   k: WarpKnobs = defaultsOf(WARP_KNOBS);
@@ -86,6 +120,7 @@ export class WarpSim implements Simulation<WarpKnobs> {
   private _at: Vec3 = startOf(this.k).at;
   private _axes: Axes = startOf(this.k).axes;
   private _track = 0;
+  private _clock = 0;
   private velocity = [0, 0, 0];
   /** Seconds since the current pass began. */
   private passTime = 0;
@@ -107,9 +142,19 @@ export class WarpSim implements Simulation<WarpKnobs> {
   get track(): number {
     return this._track;
   }
+  /** Time since the bubble stopped where you wait. Negative before that. */
+  get clock(): number {
+    return this._clock;
+  }
+  /** Where you are, counted from where the bubble stops. */
+  get place(): Vec3 {
+    const [x, y, z] = this._at;
+    return [x + placeAt(stopOf(this.k), this._clock), y, z];
+  }
   /** 0 to 1: the picture is dark for a moment while the bubble goes back to its start. */
   get brightness(): number {
     const { k, _at } = this;
+    if (k.seat === "ahead") return Math.min(1, this.passTime / FADE);
     if (k.seat !== "outside") return 1;
     const pace = k.warp * k.timeScale;
     const left = pace > 0 ? (_at[0] + passTo(k, awayOf(_at))) / pace : Infinity;
@@ -121,8 +166,9 @@ export class WarpSim implements Simulation<WarpKnobs> {
   }
 
   reset(): void {
-    const { at, axes } = startOf(this.k);
-    this.place(at, axes);
+    const { at, axes, place } = startOf(this.k);
+    this.put(at, axes);
+    if (place) this.startArrival(place);
     // At once: only a repeated pass fades in.
     this.passTime = FADE;
   }
@@ -132,7 +178,7 @@ export class WarpSim implements Simulation<WarpKnobs> {
     this._track = 0;
   }
 
-  private place(at: Vec3, axes: Axes): void {
+  private put(at: Vec3, axes: Axes): void {
     this._at = at;
     this._axes = axes;
     this.velocity = [0, 0, 0];
@@ -142,6 +188,19 @@ export class WarpSim implements Simulation<WarpKnobs> {
 
   onButton(key: string): void {
     if (key === "again") this.passAgain();
+    if (key === "arrive") {
+      this.startArrival(this.place);
+      this.passTime = 0;
+    }
+  }
+
+  /** The bubble comes once more, for someone at this place (counted from where it stops). */
+  private startArrival(place: Vec3): void {
+    const { k } = this;
+    this._clock = arrivalStart(k, place);
+    this._at = ofBubble(k, place, this._clock);
+    this._track = mod(STOP_ON_TRACK + placeAt(stopOf(k), this._clock), TRACK_PERIOD);
+    this.carried = false;
   }
 
   /** The bubble goes back to where it came from. You and what is around you stay. */
@@ -161,6 +220,7 @@ export class WarpSim implements Simulation<WarpKnobs> {
       this.started = true;
       this.reset();
     } else if (k.seat !== "aboard") {
+      if (k.seat === "ahead") this.changeCourse(old);
       if (k.away !== old.away) this.moveTo(outBy(this._at, k.away - old.away), old);
       else this.moveTo(this._at, old);
     }
@@ -171,22 +231,41 @@ export class WarpSim implements Simulation<WarpKnobs> {
       easeVelocity(this.velocity, target, h);
       const own = inAxes(this._axes, this.velocity);
       const time = h * k.timeScale;
-      const drift =
-        k.seat === "outside" ? -k.warp * profile(b, Math.hypot(...this._at)).rest * time : 0;
+      const gone = this.advance(time);
+      const drifts = k.seat === "outside" || k.seat === "ahead";
+      const drift = drifts ? -gone * profile(b, Math.hypot(...this._at)).rest : 0;
       const [x, y, z] = this._at;
       this.moveTo([x + h * own[0] + drift, y + h * own[1], z + h * own[2]], k);
-      this._track = mod(this._track + k.warp * time, TRACK_PERIOD);
+      this._track = mod(this._track + gone, TRACK_PERIOD);
       this.passTime += h;
     });
     if (k.seat === "aboard") this.keepUp();
     else if (k.seat === "outside") this.watchPass();
   }
 
+  /** How far the bubble goes in this time. */
+  private advance(time: number): number {
+    const { k } = this;
+    if (k.seat !== "ahead") return k.warp * time;
+    const before = placeAt(stopOf(k), this._clock);
+    this._clock += time;
+    return placeAt(stopOf(k), this._clock) - before;
+  }
+
+  /** Another speed, or a longer way to brake: the bubble is elsewhere now, and you stay where you are. */
+  private changeCourse(old: WarpKnobs): void {
+    const ahead = placeAt(stopOf(this.k), this._clock) - placeAt(stopOf(old), this._clock);
+    const [x, y, z] = this._at;
+    this._at = [x - ahead, y, z];
+    this._track = mod(this._track + ahead, TRACK_PERIOD);
+  }
+
   /** Whether a change of seat starts afresh. Between alongside and outside it keeps the moment. */
   private leaves(old: WarpKnobs["seat"]): boolean {
     const { seat } = this.k;
     if (seat === old) return false;
-    if (seat === "aboard" || old === "aboard") return true;
+    if (seat !== "alongside" && seat !== "outside") return true;
+    if (old !== "alongside" && old !== "outside") return true;
     return seat === "alongside" && !inSight(this.k, this._at);
   }
 
@@ -245,6 +324,7 @@ export class WarpSim implements Simulation<WarpKnobs> {
       const far = Math.hypot(x, y, z).toFixed(1);
       return `bubble ${far} away · ${x > 0 ? "coming" : "leaving"}`;
     }
+    if (k.seat === "ahead") return this.arrivalStatus();
     if (k.seat === "alongside") {
       const away = awayOf(this._at);
       return `${away.toFixed(1)} from its way · light took about ${away.toFixed(1)} to get here`;
@@ -253,6 +333,15 @@ export class WarpSim implements Simulation<WarpKnobs> {
     return cone > 0
       ? `${cone.toFixed(0)}° around straight back: hidden`
       : "light from everywhere reaches you";
+  }
+
+  /** What someone who waits sees by now. */
+  private arrivalStatus(): string {
+    const { ship: latest } = sightsOf(stopOf(this.k), this.k.radius, this.place, this._clock);
+    if (!latest) return "it is on its way · nothing to see yet";
+    if (latest.v < 0.005) return `stopped ${this._clock.toFixed(1)} ago · you see it at rest`;
+    const seen = `you see it at ${latest.v.toFixed(2)} c`;
+    return this._clock < 0 ? `it still brakes · ${seen}` : `it has stopped · ${seen}`;
   }
 
   speed(): SpeedReadout {
@@ -264,7 +353,7 @@ export class WarpSim implements Simulation<WarpKnobs> {
     // Light from straight ahead gains 1 + v on its way to the middle of the bubble.
     if (k.seat === "aboard" && k.doppler)
       rows.push(["Light ahead, on the ship", `×${(1 + k.warp).toFixed(2)}`]);
-    return { title: "The bubble moves at", value: `${k.warp.toFixed(2)} c`, rows };
+    return { title: "The bubble moves at", value: `${speedNow(this).toFixed(2)} c`, rows };
   }
 
   achieved(): string[] {
@@ -279,15 +368,18 @@ export class WarpSim implements Simulation<WarpKnobs> {
 
   getPose(): string {
     const [, up, back] = this._axes;
-    return encodeNumbers([...this._at, ...up, ...back, this._track]);
+    const pose = [...this._at, ...up, ...back, this._track];
+    // Only an arrival has a beginning and an end, so only its links say when they were made.
+    return encodeNumbers(this.k.seat === "ahead" ? [...pose, this._clock] : pose);
   }
 
   setPose(pose: string): boolean {
-    const xs = decodeNumbers(pose, 10);
+    const xs = decodeNumbers(pose, this.k.seat === "ahead" ? 11 : 10);
     const axes = xs && parseAxes(xs.slice(3, 6), xs.slice(6, 9));
     if (!axes || !xs.every(Number.isFinite)) return false;
-    this.place([xs[0], xs[1], xs[2]], axes);
+    this.put([xs[0], xs[1], xs[2]], axes);
     this._track = mod(xs[9], TRACK_PERIOD);
+    this._clock = xs[10] ?? 0;
     this.passTime = FADE;
     return true;
   }

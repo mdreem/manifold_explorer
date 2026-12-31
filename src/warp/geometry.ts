@@ -65,7 +65,7 @@ export interface Ray {
 }
 
 /** d/ds of a ray, with s the time going back. */
-function change(b: Bubble, { at, q }: Ray): Ray {
+export function change(b: Bubble, { at, q }: Ray): Ray {
   const r = Math.hypot(...at);
   const w = Math.hypot(...q);
   const { rest, slope } = profile(b, r);
@@ -76,7 +76,7 @@ function change(b: Bubble, { at, q }: Ray): Ray {
   };
 }
 
-const along = (a: Vec3, k: Vec3, h: number): Vec3 => [
+export const along = (a: Vec3, k: Vec3, h: number): Vec3 => [
   a[0] + h * k[0],
   a[1] + h * k[1],
   a[2] + h * k[2],
@@ -102,7 +102,7 @@ export function stepLength(b: Bubble, r: number, scale: number): number {
 }
 
 /** Light this much redder than when it left is black: there is no need to follow it further. */
-const DARK = 1e12;
+export const DARK = 1e12;
 
 export interface Traced {
   /** Whether it left the bubble; if not, it hangs at the horizon and is infinitely red. */
@@ -155,7 +155,7 @@ export function drift(b: Bubble, q: Vec3): Vec3 {
 }
 
 /** When a ray from outside reaches the sphere of this radius, if it does. */
-function entry(b: Bubble, { at, q }: Ray, radius: number): number | undefined {
+export function entry(b: Bubble, { at, q }: Ray, radius: number): number | undefined {
   const d = drift(b, q);
   const dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
   const half = at[0] * d[0] + at[1] * d[1] + at[2] * d[2];

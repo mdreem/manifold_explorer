@@ -1,7 +1,8 @@
 # Warp drive
 
 **What.** Alcubierre's warp bubble: a patch of flat space that is carried along at up to ten times the
-speed of light, with a ship at rest inside. Ride along, or float beside the track while it flies past.
+speed of light, with a ship at rest inside. Ride along, float beside the track while it flies past, or wait where it
+arrives and stops.
 
 **Why.** The bubble itself is invisible. You see only what it does to the light that passes through it,
 and that is odd enough: light from behind that never arrives, things that come into sight only once they
@@ -28,12 +29,25 @@ are past, and a second, dark image of the bubble that runs backwards.
 - **A horizon** lies where the river runs at the speed of light. Rays that lead back to it hang there and redden without
   end. They are drawn black. On board it also limits how far out you can go: beyond, no engine keeps up.
 
+- **Where it arrives,** v changes with time (`src/warp/arrival.ts`). Alcubierre's metric allows any course, so the rays follow the same
+  equations with the speed that the bubble had at each moment. E is no longer kept, so the colour comes from following the
+  ray. Once v = 0, space is flat everywhere and nothing is left of the bubble.
+
 ### Things to look for
 
 - **From outside, faster than light:** nothing warns you. The bubble is past before you see it. Then you see the bubble twice. One
   image flies on with the ship in it. The other, small and dark, goes back to where the bubble came from:
   it is light that met the front wall on the way to you, and the oldest arrives last. At first a dark band joins the two.
   The ship is only in the first, because its own light can not get out ahead of the bubble.
+- **Where it arrives** ("A ship arrives"): at 2 c the ship has stopped long before you see it. Then three things happen.
+  1. _A blue flash._ While the bubble outruns light, all light that goes forward piles up in the front wall: light of the ship, and light that
+     the bubble overtook. The wall shifts it to the blue, exponentially more the longer it is held. When the bubble falls below light speed,
+     all of it is let go at once. McMonigal et al. found the same, and that it would be deadly for whoever waits there.
+  2. _The ship grows out of the flash_ and settles, at first bluer than it is. The bent grid around it straightens out as space comes to rest.
+  3. _A dark image goes back_ the way it came and shrinks. It is the last part of the trip in reverse, without the ship.
+
+  Slower than light there is no flash and no second image: you see the ship come and stop.
+
 - **The image that goes back is hard to see**, and that is right. It is a dark spot with a bent rim that sends out no
   light. In front of the grid, beacons or many stars it shows as a hole, and in front of black sky as nothing. It also shrinks as it
   goes. "Show the wall" paints both images. The starting view "There twice, and going back" looks
@@ -52,18 +66,20 @@ are past, and a second, dark image of the bubble that runs backwards.
 
 ## Exact and estimated
 
-| What                               |                   | Note                                                                                                                                                                                        |
-| ---------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Light paths, delay, colour shift   | **Exact**         | For Alcubierre's shape. The shader agrees with a finer calculation to 2e-4 rad.                                                                                                             |
-| Edge of the bubble                 | **Approximation** | Beyond R + 6/σ, where f is below 1e-5, space counts as flat.                                                                                                                                |
-| Constant speed                     | **Choice**        | Each setting is a bubble that has always gone at this speed. Nobody knows how one could start or speed up, so moving the slider is no acceleration.                                         |
-| That there is a bubble at all      | **Choice**        | This one takes negative energy at any speed, and faster than light every bubble does. Fuchs et al. found a slower kind that does without, but it needs a heavy shell and has another shape. |
-| Beacons and grid stay in place     | **Choice**        | They are held at rest beside the track. Loose things at rest would be picked up by the bubble and carried along (Sanches et al.).                                                           |
-| You, floating outside              | **Choice**        | You also hold your place, until the river is too fast for that. Then you drift with it.                                                                                                     |
-| Size of the ship                   | **Choice**        | Off board it is drawn 2.7 times as large as on board, and in the middle, so that it can be seen.                                                                                            |
-| Brightness                         | **Choice**        | Toned down to its eighth root. "Full change in brightness" shows all of it: white ahead, black behind.                                                                                      |
-| Colours of stars, beacons and grid | **Approximation** | Shifted as black bodies.                                                                                                                                                                    |
-| No matter and no glow in the wall  | **Choice**        | A bubble near light speed in air would glow brighter than a terawatt, by the shock ahead of it (Fell and Loeb).                                                                             |
+| What                               |                   | Note                                                                                                                                                                                                                                                                     |
+| ---------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Light paths, delay, colour shift   | **Exact**         | For Alcubierre's shape. The shader agrees with a finer calculation to 2e-4 rad.                                                                                                                                                                                          |
+| Edge of the bubble                 | **Approximation** | Beyond R + 6/σ, where f is below 1e-5, space counts as flat.                                                                                                                                                                                                             |
+| Constant speed                     | **Choice**        | On board, alongside and outside, each setting is a bubble that has always gone at this speed. Moving the slider is no acceleration.                                                                                                                                      |
+| How it stops                       | **Choice**        | The speed eases down to 0 over "Time to brake". It is written into the metric: nobody knows what could brake a bubble, or how. Before that it has always gone at full speed, so the flash has no upper limit. After a real trip it would be weaker the shorter the trip. |
+| Strength of the flash              | **Approximation** | The screen shows it far too weak. Its peak is also shorter than one picture.                                                                                                                                                                                             |
+| That there is a bubble at all      | **Choice**        | This one takes negative energy at any speed, and faster than light every bubble does. Fuchs et al. found a slower kind that does without, but it needs a heavy shell and has another shape.                                                                              |
+| Beacons and grid stay in place     | **Choice**        | They are held at rest beside the track. Loose things at rest would be picked up by the bubble and carried along (Sanches et al.).                                                                                                                                        |
+| You, floating outside              | **Choice**        | You also hold your place, until the river is too fast for that. Then you drift with it.                                                                                                                                                                                  |
+| Size of the ship                   | **Choice**        | Off board it is drawn 2.7 times as large as on board, and in the middle, so that it can be seen.                                                                                                                                                                         |
+| Brightness                         | **Choice**        | Toned down to its eighth root. "Full change in brightness" shows all of it: white ahead, black behind.                                                                                                                                                                   |
+| Colours of stars, beacons and grid | **Approximation** | Shifted as black bodies.                                                                                                                                                                                                                                                 |
+| No matter and no glow in the wall  | **Choice**        | A bubble near light speed in air would glow brighter than a terawatt, by the shock ahead of it (Fell and Loeb).                                                                                                                                                          |
 
 ## Checked
 
@@ -74,7 +90,9 @@ are past, and a second, dark image of the bubble that runs backwards.
   67.85°), and three images of one ball. The ship is met by one ray only, and no ray through the image that goes back reaches it.
 - The shipped shader runs in Node against rays that were followed in double precision with finer steps, from eleven places inside
   and outside (`trace.gpu.test.ts`). As for the wormhole, errors are given as the change of aim that would explain
-  them.
+  them. Six more places are where the bubble arrives, before, while and after it brakes, with rays followed by `traceArrival`.
+- Where it arrives: until it brakes, light goes as at constant speed. The bluest light comes at the first sight of the ship, and
+  nothing of it is left soon after (`arrival.test.ts`).
 - With a software graphics driver a pixel takes about as long as one of the black hole. Frame times on a real graphics card were not measured.
 
 ## Is this the right design?
@@ -84,6 +102,9 @@ others. A table as for the [wormhole](wormhole.md) would also work on board, sin
 symmetric about the line of flight. Outside, it would have to be made again for each place, and close to the horizon its
 entries lie too far apart. Following rays only where space bends is simpler, and right everywhere.
 
+Whether the bubble arrives or has always gone on is a _strategy_: two short WGSL files with the same functions, of which each shader includes
+one (`motion-steady.wgsl`, `motion-arrival.wgsl`). All else is shared, and the steady bubble does not pay for what only the other needs.
+
 ## Sources
 
 [Alcubierre 1994](sources.md#alcubierre1994) (the bubble), [Clark et al. 1999](sources.md#clark1999) (the view
@@ -91,4 +112,5 @@ on board), [Müller and Weiskopf 2011](sources.md#mueller2011) (the view from bo
 tests), [Bobrick and Martire 2021](sources.md#bobrick2021) (what a bubble needs),
 [Fuchs et al. 2024](sources.md#fuchs2024) (one without negative energy),
 [Sanches et al. 2026](sources.md#sanches2026) (things in the way),
-[Fell and Loeb 2026](sources.md#fell2026) (what a bubble in air would look like).
+[Fell and Loeb 2026](sources.md#fell2026) (what a bubble in air would look like),
+[McMonigal et al. 2012](sources.md#mcmonigal2012) (what a bubble that stops lets go).

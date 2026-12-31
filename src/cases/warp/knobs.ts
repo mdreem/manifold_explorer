@@ -5,13 +5,14 @@ import { effectKnob } from "../effects";
 import { boostKnobs } from "../observer-boost";
 
 const outside: NonNullable<KnobDef["visible"]> = (v) => v.seat === "outside";
+const ahead: NonNullable<KnobDef["visible"]> = (v) => v.seat === "ahead";
 const offBoard: NonNullable<KnobDef["visible"]> = (v) => v.seat !== "aboard";
 
 export const WARP_KNOBS = [
   {
     kind: "number",
     key: "warp",
-    hint: "Speed of the bubble, in units of c. Space itself moves, so nothing forbids more than 1. Every setting is a bubble that has always gone at this speed: nobody knows how one could speed up.",
+    hint: "Speed of the bubble, in units of c. Space itself moves, so nothing forbids more than 1. Every setting is a bubble that has always gone at this speed, or that comes at this speed if you watch it arrive. Nobody knows how one could speed up or brake.",
     primary: true,
     marks: [
       { label: "Half", value: 0.5 },
@@ -29,12 +30,13 @@ export const WARP_KNOBS = [
     kind: "select",
     key: "seat",
     basic: true,
-    hint: "On board you travel with the ship. Alongside the picture goes with it: no camera could keep up beside a bubble faster than light, so this is a film from a whole row of cameras at rest along the track, each taking one picture as its turn comes. Outside you are one of these cameras, and the bubble flies past again and again. Switching between the last two keeps the moment.",
+    hint: "On board you travel with the ship. Alongside the picture goes with it: no camera could keep up beside a bubble faster than light, so this is a film from a whole row of cameras at rest along the track, each taking one picture as its turn comes. Outside you are one of these cameras, and the bubble flies past again and again. Switching between these two keeps the moment. Where it arrives, you wait beside another ship, and the bubble brakes and stops in front of it.",
     label: "Watch from",
     options: {
       "On board": "aboard",
       "Alongside, following the ship": "alongside",
       "Outside, as it flies past": "outside",
+      "Where it arrives and stops": "ahead",
     },
     default: "aboard",
   },
@@ -89,6 +91,25 @@ export const WARP_KNOBS = [
     label: "Fly past again",
     basic: true,
     visible: outside,
+  },
+  {
+    kind: "button",
+    key: "arrive",
+    label: "Arrive again",
+    basic: true,
+    visible: ahead,
+  },
+  {
+    kind: "number",
+    key: "brake",
+    basic: true,
+    hint: "How long the bubble takes to come to rest. The longer, the slower you see its two images part.",
+    label: "Time to brake",
+    min: 1,
+    max: 30,
+    step: 0.5,
+    default: 12,
+    visible: ahead,
   },
   flySpeedKnob(
     "Movement speed",
