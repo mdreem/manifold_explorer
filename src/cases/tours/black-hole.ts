@@ -124,7 +124,7 @@ export const intoABlackHole: Tour = {
       seconds: 10,
       more: {
         concept: "Escape cone",
-        text: "From here only light that is sent almost straight up gets away. All the rest is bent back and falls in. Turned round, light from the sky can only reach us through the same narrow cone. At the horizon the cone closes. That is what a horizon is.",
+        text: "From here only light that is sent within 55° of straight up gets away, a fifth of all directions. All the rest is bent back and falls in. Turned round, light from the sky can only reach us through the same cone. At the horizon the cone closes. That is what a horizon is.",
         doc: "black-hole.md#the-light",
       },
     },
@@ -234,7 +234,7 @@ export const discsAndJets: Tour = {
       at: places.JET_FAR,
       knobs: {
         jetReach: "100000",
-        jetExposure: 3.7,
+        jetExposure: 6.7,
         jetKnotEvery: 600,
         jetKnotLength: 150,
         timeScale: 100,

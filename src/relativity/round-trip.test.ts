@@ -52,7 +52,7 @@ describe("the round trip of the twin who travels", () => {
       fc.property(trips, share, (trip, s) => {
         const end = trip.atOwn(trip.own);
         expect([end.home, end.away, end.speed]).toEqual([trip.home, 0, 0]);
-        expect(trip.atOwn(-1)).toEqual({ home: -1, own: -1, away: 0, speed: 0 });
+        expect(trip.atOwn(-1)).toEqual({ home: -1, own: -1, away: 0, speed: 0, rolled: 0 });
         expect(trip.turn.home).toBeCloseTo(trip.home / 2, 9);
         expect(trip.turn.speed).toBeCloseTo(0, 9);
         expect(trip.atOwn(s * trip.own).away).toBeLessThanOrEqual(trip.turn.away + 1e-9);
@@ -101,5 +101,19 @@ describe("the round trip of the twin who travels", () => {
     // Between the pushes it runs slow by γ, both ways.
     const m = (own: number): Moment => trip.atOwn(own);
     expect(homeByTraveller(m(4)) - homeByTraveller(m(3))).toBeCloseTo(0.8, 9);
+  });
+
+  it("rolls its wheels forward all the time, by the road as it is on board", () => {
+    const trip = new RoundTrip(10, 0.6);
+    let [sum, before] = [0, trip.atHome(0)];
+    for (let i = 1; i <= 20_000; i++) {
+      const now = trip.atHome((i * 10) / 20_000);
+      sum +=
+        Math.abs(now.away - before.away) * Math.sqrt(1 - ((now.speed + before.speed) / 2) ** 2);
+      expect(now.rolled).toBeGreaterThanOrEqual(before.rolled);
+      before = now;
+    }
+    expect(before.rolled).toBeCloseTo(sum, 5);
+    expect(before.rolled).toBeCloseTo(4.581, 3);
   });
 });

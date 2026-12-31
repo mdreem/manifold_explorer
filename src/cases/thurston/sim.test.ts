@@ -4,7 +4,7 @@ import type { InputFrame } from "../../shell/input";
 import { dot3 } from "../../shell/motion";
 import { wrap } from "../../thurston/geometry";
 import { UNIFORMS, writeUniforms } from "./scene";
-import { ThurstonSim } from "./sim";
+import { ThurstonSim, ballOf } from "./sim";
 
 const FORWARD: InputFrame = { ...IDLE_INPUT, move: [0.3, 0.2, 1], boost: true };
 
@@ -25,6 +25,18 @@ describe("flying in Nil and Sol", () => {
         sim.axes.forEach((b, j) => expect(dot3(a, b)).toBeCloseTo(i === j ? 1 : 0, 12)),
       );
     });
+
+  it("keeps the ball inside a box that is lower than the ball asked for", () => {
+    const { k } = new ThurstonSim();
+    expect(ballOf(k)).toBe(k.ball);
+    for (const geom of ["nil", "sol"] as const) {
+      const small = { ...k, geom, cell: 0.8, ball: 0.5 };
+      const sim = new ThurstonSim();
+      sim.update(0, IDLE_INPUT, small);
+      expect(ballOf(small)).toBeLessThan(sim.lattice.height / 2);
+      expect(ballOf(small)).toBeLessThan(small.cell / 2);
+    }
+  });
 
   it("starts at the ball that the first knobs describe, and afresh in another box only", () => {
     const sim = new ThurstonSim();

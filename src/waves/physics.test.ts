@@ -51,8 +51,16 @@ describe("the merger", () => {
     const lost = radiatedBy(LAST) / (8 * Math.PI);
     expect(lost).toBeGreaterThan(0.032);
     expect(lost).toBeLessThan(1 - FINAL_MASS);
-    expect(massLeft(FIRST)).toBe(1);
     expect(massLeft(LAST)).toBeCloseTo(FINAL_MASS, 12);
+    // At its strongest 1.02·10⁻³ in simulations (Healy & Lousto 2017, arXiv:1610.09713, table IV).
+    let peak = 0;
+    for (let t = -30; t < 30; t++) peak = Math.max(peak, massLeft(t - 0.5) - massLeft(t + 0.5));
+    expect(peak / 1.021e-3).toBeGreaterThan(0.97);
+    expect(peak / 1.021e-3).toBeLessThan(1.03);
+    // Before the run went what binds the pair: x/8 (1 − (9 + ν) x / 12), x = Ω^⅔, for ν = ¼ (Blanchet 2014).
+    const x = (wavePhase(FIRST + 1) - wavePhase(FIRST)) ** (2 / 3);
+    const bound = (x / 8) * (1 - (37 / 48) * x);
+    expect(Math.abs(1 - massLeft(FIRST) - bound)).toBeLessThan(1e-3);
   });
 
   it("brings the two together without a jump", () => {

@@ -5,7 +5,7 @@ one. You hover about as far away as a planet is from its star, and their gravita
 in real time unless you speed it up.
 
 **Why.** A gravitational wave is space itself being stretched and squeezed. The waves that reach the Earth change lengths by one part in 10²¹.
-From half an Earth–Sun distance it is a quarter of a percent, and that is enough to see stars move.
+From half an Earth–Sun distance it is up to half a percent, and that is enough to see stars move.
 
 ## How it works
 
@@ -21,12 +21,12 @@ From half an Earth–Sun distance it is a quarter of a percent, and that is enou
   A star at an angle θ from the holes moves by up to ½ h sin θ, where h is how much space is stretched. So stars a quarter
   turn away move most, and behind the holes nothing moves.
 - **A lasting shift.** The wave carries energy, and that energy makes gravity of its own. When the wave has passed, space stays a little
-  stretched. This is the wave's _memory_. From the side it is about a quarter of the wave, and from above there is none.
+  stretched. This is the wave's _memory_. From the side it is about a fifth of the wave, and from above there is none.
 - **The holes bend light** (`src/waves/medium.ts`, `wgsl/trace.wgsl`). There is no formula for space around two holes that circle each other. The
   world treats it as a glass in which light is slower near the holes: an _optical metric_. Moving glass drags light
   along, and so do moving holes. Each pixel follows its ray back through this, with the holes where they were when the
   light passed.
-- **The wave takes mass with it**, a twentieth of all. Once it has passed you, less mass bends the light, so all
+- **The wave takes mass with it**, a twentieth of all, most of it in the last orbits. Once it has passed you, less mass bends the light, so all
   stars sink a little towards the holes.
 
 ### What to expect
@@ -35,8 +35,8 @@ From half an Earth–Sun distance it is a quarter of a percent, and that is enou
 | --------------------------------------------- | ----------------------- | ------ |
 | The strongest wave, from above                | 4.2′                    | 8.5′   |
 | The same, from 60°                            | 2.8′                    | 5.6′   |
-| Memory, from the side                         | 0.5′                    | 1′     |
-| Sinking towards the holes, a quarter turn off | 3′                      | 6′     |
+| Memory, from the side                         | 0.4′                    | 0.9′   |
+| Sinking towards the holes, a quarter turn off | 2.5′                    | 5′     |
 
 The full Moon is 30′ wide, and good eyes can tell 1′ apart. A pixel of the main picture is about 3′ to 5′, depending on your screen. So you hardly see the stars move
 there, and the telescope shows the same stars enlarged. It is a window with a smaller field of view, and not an exaggeration.
@@ -51,19 +51,19 @@ there, and the telescope shows the same stars enlarged. It is a window with a sm
 
 ## Exact and estimated
 
-| What                           |                   | Note                                                                                                                                                                                                                                                   |
-| ------------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The wave                       | **Approximation** | SEOBNRv4. Its peak is 0.394 M/r, simulations give 0.393. Only the strongest part (ℓ = 2, m = ±2) is used. For equal holes the others are weak.                                                                                                         |
-| Shift of the stars by the wave | **Approximation** | Exact for a flat wave far from its source. Close by, parts are missing that fall off faster than 1/r. A separate calculation puts them at 15 % of the largest shift at 50 M, which is the default place, and at 30 % for the slower wave before.       |
-| Memory                         | **Approximation** | Favata's formula, with the energy that this wave carries.                                                                                                                                                                                              |
-| Bending by the holes           | **Approximation** | Exact for one hole at rest, right far away, and right for slow holes to first order in their speed. While the two are about to merge nobody has a formula. Close to the holes the picture is then plausible, not calculated from Einstein's equations. |
-| The last hole's spin           | **Approximation** | 0.69 of the most that is possible (Healy and Lousto). Its shadow agrees with Kerr's within 4 % in size. Single sides are off by up to 12 %.                                                                                                            |
-| How two holes become one       | **Choice**        | After the peak the two centres close up smoothly, within a time that suits the wave.                                                                                                                                                                   |
-| Loss of mass                   | **Approximation** | 4.8 % in all, like a round shell of light that passes you. The real wave is stronger along the axis.                                                                                                                                                   |
-| No recoil                      | **Exact**         | Two equal holes without spin are symmetric, so the last one stays where it is.                                                                                                                                                                         |
-| You                            | **Choice**        | You hover with engines on. Without them you would fall in within about half an hour from the default place. You move without delay or colour shift, so there is no view boost here.                                                                    |
-| Nothing nearer than 25 M       | **Choice**        | There the wave has yet to form.                                                                                                                                                                                                                        |
-| Stars and Milky Way            | **Choice**        | Made up, like in the other worlds. The telescope shows fainter ones too.                                                                                                                                                                               |
+| What                           |                   | Note                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The wave                       | **Approximation** | SEOBNRv4. Its peak is 0.394 M/r, simulations give 0.393. Only the strongest part (ℓ = 2, m = ±2) is used. For equal holes the others are weak.                                                                                                                                                                                                                                                                                |
+| Shift of the stars by the wave | **Approximation** | Exact for a flat wave far from its source. Close by, parts are missing that fall off faster than 1/r. A separate calculation at 50 M, the default place, puts them at 10 to 15 % of the largest shift for stars a quarter turn from the holes, where the telescope looks, and at 35 % for the slower wave before. For stars nearer to the holes than 45° it is about 30 %, and before the merger as much as the shift itself. |
+| Memory                         | **Approximation** | Favata's formula, with the energy that this wave carries.                                                                                                                                                                                                                                                                                                                                                                     |
+| Bending by the holes           | **Approximation** | Exact for one hole at rest, right far away, and right for slow holes to first order in their speed. While the two are about to merge nobody has a formula. Close to the holes the picture is then plausible, not calculated from Einstein's equations.                                                                                                                                                                        |
+| The last hole's spin           | **Approximation** | 0.69 of the most that is possible (Healy and Lousto). Its shadow agrees with Kerr's within 4 % in size. Single sides are off by up to 12 %.                                                                                                                                                                                                                                                                                   |
+| How two holes become one       | **Choice**        | After the peak the two centres close up smoothly, within a time that suits the wave.                                                                                                                                                                                                                                                                                                                                          |
+| Loss of mass                   | **Approximation** | The energy of the ℓ = 2 wave, 3.7 % during the run. The rest of the 4.8 % went in the long time before, so the run starts with 98.8 %. It passes you like a round shell of light. The real wave is stronger along the axis.                                                                                                                                                                                                   |
+| No recoil                      | **Exact**         | Two equal holes without spin are symmetric, so the last one stays where it is.                                                                                                                                                                                                                                                                                                                                                |
+| You                            | **Choice**        | You hover with engines on. Without them you would fall in within about half an hour from the default place. You move without delay or colour shift, so there is no view boost here.                                                                                                                                                                                                                                           |
+| Nothing nearer than 25 M       | **Choice**        | There the wave has yet to form.                                                                                                                                                                                                                                                                                                                                                                                               |
+| Stars and Milky Way            | **Choice**        | Made up, like in the other worlds. The telescope shows fainter ones too.                                                                                                                                                                                                                                                                                                                                                      |
 
 ## Checked
 

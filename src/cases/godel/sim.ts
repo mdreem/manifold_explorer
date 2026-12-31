@@ -186,7 +186,9 @@ export class GodelSim implements Simulation<GodelKnobs> {
   status(): string {
     const { k } = this;
     if (k.rotation === 0) return "no rotation: ordinary flat space";
-    const edge = `you see ${edgeOf(k).toFixed(edgeOf(k) < 100 ? 1 : 0)} m far`;
+    // By a ruler. The coordinate radius of the edge is R.
+    const far = edgeOf(k) * Math.asinh(1);
+    const edge = `you see ${far.toFixed(far < 100 ? 1 : 0)} m far`;
     return this.twice ? `${edge} · one traveller, twice` : edge;
   }
 

@@ -23,7 +23,7 @@ export const twoHolesMerge: Tour = {
         "The round window is a telescope that looks at stars beside the holes. Now time runs, five times as fast as it would. The wave makes every star go round a small loop. The yellow bar is a third of the full Moon.",
       more: {
         concept: "Gravitational wave",
-        text: "A ripple in the shape of space that travels at the speed of light. It stretches one direction while it squeezes the other, and then the other way round. On the Earth such waves change lengths by one part in 10²¹. Here, close by, it is a quarter of a percent.",
+        text: "A ripple in the shape of space that travels at the speed of light. It stretches one direction while it squeezes the other, and then the other way round. On the Earth such waves change lengths by one part in 10²¹. Here, close by, it is about a third of a percent.",
         doc: "gravitational-wave.md#how-it-works",
       },
       knobs: { telescope: true, timeScale: 5 },
@@ -68,7 +68,7 @@ export const twoHolesMerge: Tour = {
     },
     {
       caption:
-        "The stars are still, but a little off from where they began. That lasting shift is the wave's memory.",
+        "The stars are a little off from where they began. A small part of that lasts because of the wave itself: its memory. Most is the lost mass, and it goes on for a while.",
       more: {
         concept: "Gravitational-wave memory",
         text: "Two things that float at rest are at rest again after the wave, but at another distance. The wave's own energy does this. No detector has seen it for certain so far.",

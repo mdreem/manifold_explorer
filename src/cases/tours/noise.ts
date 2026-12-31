@@ -19,7 +19,7 @@ export const lumpySpace: Tour = {
         text: "Dark matter shows itself only by its gravity. It stretches the galaxies behind it by about 1 %. In a single one nobody can tell, but from the average of millions astronomers draw maps of the dark matter.",
         doc: "concepts.md#gravity",
       },
-      knobs: { strength: -4 },
+      knobs: { strength: -5 },
       tween: 6,
       seconds: 7,
     },

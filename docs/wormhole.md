@@ -57,6 +57,7 @@ You see all of the other universe in a ball that hangs in this one.
 | Outline of the planet           | **Approximation** | Near the planet, space is replaced by a cone that touches it. Compared with a true ball in the tests.                  |
 | Air                             | **Approximation** | Scattered once, only by gas, no haze. Three times as deep as the real one, so that a small planet shows it.            |
 | The planet's looks              | **Estimate**      | Measured maps, but the light is that of an ordinary renderer. The clouds drift at a chosen speed.                      |
+| Colours in motion               | **Approximation** | Nebula, band and planet shift as if they were light of 6500 K, even the cities' lamps. The checked sky does not shift. |
 | Skies                           | **Choice**        | Random stars and a painted nebula, so that you know which side you are on.                                             |
 
 **It looks odd, but is right:** at 0.99 c the planet stays a dot for most of the way. When it does look large

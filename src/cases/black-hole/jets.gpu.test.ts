@@ -170,7 +170,7 @@ describe.runIf(hasGpu)("black hole: the jets in the shader", () => {
     it(`carry knots as in a brute-force trace, ${name}`, async () => {
       const sim = knotsAt(r, (degrees * Math.PI) / 180, spin, more);
       // As long an exposure as the view needs, so that the difference is one that would be seen.
-      const longer = r > 1000 ? (r / 300) ** 3 : 1;
+      const longer = r > 1000 ? 5 * (r / 300) ** 3 : r === 200 ? 5 : 1;
       const [shader, exact] = [await jetLight(sim, code), byHand(sim)].map((light) =>
         Array.from(light, (x) => x * longer),
       );

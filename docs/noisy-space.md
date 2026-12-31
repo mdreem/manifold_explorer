@@ -33,7 +33,7 @@ at your height as a landscape (`src/cases/noise/landscape.ts`), or from above.
 
 - **Valleys (blue)** are where gravity is deep: clocks run slower by e^Φ, and there is more room than it looks from outside, since lengths are e^(−Φ) times as long. On **hills (orange)** it is the other way round.
 - **Heights** are in proportion within one picture. From weak to strong noise they grow far less than Φ does, or nothing would be seen of weak noise. The numbers below the map say how much slower and faster clocks run in the deepest dip and on the highest bump.
-- **It is not a rubber sheet.** Light does not roll down the slopes. It turns towards deeper ground because it is slower there, as in glass, and its bending is twice what the slope would do to something slow.
+- **It is not a rubber sheet.** Light does not roll down the slopes. It turns towards deeper ground because it is slower there, as in glass, and its bending is twice what Newton's gravity would do to something as fast as light.
 - **At each point space is stretched the same in all directions** (_conformally flat_). So small shapes keep their angles, and one number is enough.
 
 **Lumps in the view itself.** "Show the lumps" lays coloured fog over the picture: blue in dips, orange in bumps, where Φ is far from 0 compared with how strong the noise is (`src/noise/wgsl/fog.wgsl`). It is
@@ -62,6 +62,7 @@ The landscape is filled by hand, triangle by triangle, on the processor. A canva
 | A ball with a soft edge                 | **Choice**        | So that there is something to look at from outside, and an end to each ray.                                                                                                                         |
 | Slope between the points of the texture | **Approximation** | 2 % off (root mean square).                                                                                                                                                                         |
 | Rays that go round and round            | **Approximation** | Given up after 400 steps and drawn black. Only in very strong noise.                                                                                                                                |
+| The sun that lights the wall            | **Choice**        | A point. The real one is half a degree wide, which would blur the bright lines by about a hundredth of the wall's distance.                                                                         |
 | Colour                                  | **Exact**         | Light arrives e^(−Φ) times bluer. Changes in brightness are toned down as in the other worlds.                                                                                                      |
 | Earth, wall, galaxies                   | **Choice**        | The Earth is evenly lit and as large as a lump. The galaxies are made up.                                                                                                                           |
 

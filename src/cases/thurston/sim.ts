@@ -33,6 +33,10 @@ const FAR_UP = 8;
 const latticeOf = ({ geom, cell }: ThurstonKnobs): Lattice =>
   geom === "nil" ? nilLattice(cell) : solLattice(cell);
 
+/** The ball's radius: as asked for, but no larger than fits into the box, with room for the ship beside it. */
+export const ballOf = (k: ThurstonKnobs): number =>
+  Math.min(k.ball, 0.4 * k.cell, 0.4 * latticeOf(k).height);
+
 /** A ship in a closed Nil or Sol manifold. It flies along geodesics, parallel to itself. */
 export class ThurstonSim implements Simulation<ThurstonKnobs> {
   k: ThurstonKnobs = defaultsOf(THURSTON_KNOBS);
@@ -75,7 +79,7 @@ export class ThurstonSim implements Simulation<ThurstonKnobs> {
   /** Off to one side of the ball and a little above it, looking at it. */
   reset(): void {
     const c = 0.3 * this.k.cell;
-    this._position = [c, -c, 0.4 * this.k.ball];
+    this._position = [c, -c, 0.4 * ballOf(this.k)];
     // Near the origin the frame is close to the coordinate axes, so this points at the ball.
     const back = norm3(this._position);
     const up = norm3(cross3(back, cross3([0, 0, 1], back)));

@@ -27,7 +27,7 @@ export const ownPast: Tour = {
     },
     {
       caption:
-        "You see only 10 m far now. What looks like more floor behind that is the same floor again. The red and dark band at the horizon is you, seen from behind.",
+        "You see only 9 m far now. What looks like more floor behind that is the same floor again. The red and dark band at the horizon is you, seen from behind.",
       more: {
         concept: "Magnetic geodesic",
         text: "The rotation acts on light as a magnet does on an electron: it makes it go in circles. So no light from more than one circle's width away ever gets to you, and your own light comes back to you from behind.",

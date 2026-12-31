@@ -23,8 +23,18 @@ import { wallPath } from "./knots";
 export const JET_P = 0.75;
 /** The light is a power law in frequency, F_ν ∝ ν^−α. M87's jet has 0.7 to 1 up to visible light. */
 export const JET_ALPHA = 0.7;
-/** Extra brightening ∝ r^q, fitted: with it the light per length falls as z^−1.8, as in M87. */
-const REHEATING = 1.2;
+/** The Lorentz factor that the plasma is held below, if not chosen: within 100 M simulated jets are no faster. */
+export const JET_GAMMA = 3;
+/**
+ * Below this radius (M) the jet is still filling up with plasma: density × 1 − exp(−r² / 2 r₀²), as Broderick
+ * & Loeb 2009 (arXiv:0812.0366, eq. 13) have it for M87.
+ */
+const FILLED = 10;
+/**
+ * The light also fades as r^−q, fitted: with it M87's jet, seen from 17° off its axis and held below a Lorentz
+ * factor of 3, falls off as z^−1.8 along its length, as observed (quoted by Broderick & Loeb 2009).
+ */
+const FADING = 0.5;
 /**
  * The jet's light fades out at this radius (M). Near the hole that is where the scene ends. M87's jet
  * keeps this shape out to about 4·10⁵ M (Nakamura et al. 2018, arXiv:1810.09963), and Zhang et al. 2026
@@ -201,7 +211,7 @@ export function wallNorm2(a: number, r: number, u: Vec4, v: Vec4 = u): number {
 
 /**
  * Light given off per length by the wall's plasma, seen across the field in its own frame: n b^(1+α)
- * with electrons n ∝ b² (Broderick & Loeb 2009), times the fitted r^q and a fade-out. Scaled so that
+ * with electrons n ∝ b² that fill it up (Broderick & Loeb 2009), times the fitted r^−q and a fade-out. Scaled so that
  * at 10 M it is the jet's power, relative to that of a hole with spin 0.94.
  */
 export function wallEmission(
@@ -210,7 +220,9 @@ export function wallEmission(
   reach = JET_REACH,
 ): (r: number) => number {
   const raw = (r: number) =>
-    Math.pow(wallNorm2(a, r, plasma(r).b), (3 + JET_ALPHA) / 2) * Math.pow(r / 10, REHEATING);
+    Math.pow(wallNorm2(a, r, plasma(r).b), (3 + JET_ALPHA) / 2) *
+    -Math.expm1(-0.5 * (r / FILLED) ** 2) *
+    Math.pow(r / 10, -FADING);
   const scale = jetPower(a) / jetPower(0.94) / raw(10);
   return (r) => scale * raw(r) * Math.exp(-((r / reach) ** 2));
 }

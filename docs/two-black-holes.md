@@ -38,10 +38,12 @@ pass from one to the other as often as it likes. The shadows get eyebrows, and t
   hole and went into the right one. Outside it is a thinner one of the left hole, then one of the right, and so on.
   "Colour the shadows" shows which is which.
 - **Only on some edges.** Seen from the side, the middle part of the outer edges is a fractal. Light that also circles about the
-  line through the holes may lack the choice between them, and there edges are smooth.
-- **Three ranges of distance**, for equal masses, in units of one of them. Above √(32/27) ≈ 1.09 each
-  hole has its own light orbits. Between 4/√27 ≈ 0.77 and 1.09 there is an orbit between the holes in which light stays
-  even if it is disturbed, and nearby the shadow becomes wildly chaotic. Below 0.77 light can only circle both.
+  line through the holes may lack the choice between them, and there edges are smooth. That needs a distance above about 1.2; closer
+  together, all edges are fractal ([Daza et al. 2018](sources.md#daza2018)).
+- **Three ranges of distance**, for equal masses, in units of one of them. They are about light that circles the line through the
+  holes. Above √(32/27) ≈ 1.09 its only circles are one at each hole. Between 4/√27 ≈ 0.77 and 1.09 there are two more half-way
+  between the holes. In the smaller one light stays even if it is disturbed, and nearby the shadow becomes wildly chaotic. Below 0.77
+  only two circles half-way are left. Light that stays in a plane with both holes can go round just one of them at every distance.
 - **Almost at a horizon** the whole sky shrinks to a small bright spot straight above.
 
 ## Exact and estimated

@@ -1,3 +1,4 @@
+import { JET_GAMMA } from "../../bh/jet";
 import type { KnobDef } from "../../shell/case";
 import type { KnobsOf } from "../../shell/knobs";
 import { effectKnob } from "../effects";
@@ -315,7 +316,7 @@ export const BH_KNOBS = [
     min: 1.5,
     max: 10,
     step: 0.1,
-    default: 3,
+    default: JET_GAMMA,
   },
   {
     kind: "select",
@@ -397,7 +398,7 @@ export const BH_KNOBS = [
   {
     kind: "number",
     key: "stepScale",
-    hint: "Step length as a fraction of the distance from the centre (up to 3× that far out, where gravity is weak). Smaller is slower and more accurate.",
+    hint: "Step length as a fraction of the distance from the centre (up to 3× that far out, where gravity is weak). Smaller is slower and more accurate, but needs a larger step budget.",
     folder: "Quality",
     label: "Step size (× r)",
     min: 0.01,

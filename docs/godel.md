@@ -13,7 +13,7 @@ make one property visible.
   with x = r/R (`src/godel/geometry.ts`). Space itself is a hyperbolic plane times a line. What is odd is the first bracket:
   clocks at rest can not be set to agree all the way round a loop. The rotation sets the one length, R = √2 c/Ω.
 - **Light goes round.** The bracket acts on light as a magnetic field does on a charge. From above its paths are circles, and
-  none gets further from where it started than R. This is the _edge of sight_. It is no wall: everybody has their own,
+  none gets further from where it started than r = R. By a ruler that is R asinh 1 = 0.88 R, 8.9 m at the first setting. This is the _edge of sight_. It is no wall: everybody has their own,
   and is in the middle of it.
 - **The place is a group.** Spacetime here is SU(1,1), unrolled, times a line. Its points can be multiplied, and that moves
   all of spacetime along without changing it. So the view from anywhere is the one from the middle, for
@@ -21,8 +21,8 @@ make one property visible.
 - **Rays become straight.** In the angle h that light has gone round, a level ray lies at R tan h along a line.
   Whether it meets a ball or a person is the question of a line and a disc (`src/godel/wgsl/garden.wgsl`). After each half turn it begins again,
   which gives the copies.
-- **The way into the past** (`src/godel/trip.ts`). On a circle larger than R, going round against the clocks' disagreement
-  gains more time than the walk takes. The loop has a radius of 2R. With a speed-up at the start and a slow-down at the end it brings the
+- **The way into the past** (`src/godel/trip.ts`). On a circle with r > R, going round against the clocks' disagreement
+  gains more time than the walk takes. The loop lies at r = 2R (1.44 R by a ruler). With a speed-up at the start and a slow-down at the end it brings the
   traveller back 1.8 R/c before they leave: 6 s at the first setting. For their own clock over a minute passes.
 - **People are traced too** (`src/people/traced.ts`). A person is a few thousand triangles in a tree of boxes (a _BVH_). The tree is built
   once, and for each picture of the walk only the boxes are fitted again. The same Rocketbox people walk in the other worlds.
@@ -49,7 +49,7 @@ make one property visible.
 | Inside a person, rays are straight           | **Approximation** | A chord replaces the arc over less than a metre.                                                                                                             |
 | One pose for the whole body                  | **Approximation** | Light from a far hand is a little older than from a near one. Only the pose ignores this. The place and speed of a walking person do not.                    |
 | You have always stood where you are now      | **Approximation** | Your copies and the clocks do not show that you have just moved, and walking about has no effect on light. The [view boost](near-light-speed.md) shows that. |
-| The Earth drifts, but is drawn as if at rest | **Approximation** | It moves at less than a tenth of the speed of light here.                                                                                                    |
+| The Earth drifts, but is drawn as if at rest | **Approximation** | It moves at about a tenth of the speed of light here, at most 0.13 c.                                                                                        |
 | Lamps                                        | **Choice**        | The Earth has a sun of its own, people have a soft light from above, and floor, lanterns and stars glow. Light from one lamp would itself go in circles.     |
 | Stars on level sheets, floor, lanterns       | **Choice**        | They weigh nothing. Two lanterns are left out where they would stand in the way.                                                                             |
 | The traveller stands like you                | **Choice**        | Only your avatar has a recording of standing still, so the traveller borrows it.                                                                             |

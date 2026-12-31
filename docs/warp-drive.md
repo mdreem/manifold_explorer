@@ -22,11 +22,13 @@ are past, and a second, dark image of the bubble that runs backwards.
   colour from both ends of a ray, without following it. On board, light from straight ahead
   arrives with 1 + v times its frequency, light from exactly sideways is unchanged, and light from behind has 1 − v.
   From v = 1 on, that is nothing: stars within arccos(1/v) of straight behind never reach the ship. At
-  2 c this cone is 60° wide on each side.
+  2 c this cone is 60° wide on each side. There is no hole in the picture, because aberration spreads the other stars over
+  the rear. But their light is so red and faint there that the middle looks black.
 - **Each pixel follows its ray back** (`src/warp/wgsl/trace.wgsl`), but only through the wall, with
   steps that suit its thickness. Outside, rays are straight, so stars, beacons and grid are found
   by formula.
-- **A horizon** lies where the river runs at the speed of light. Rays that lead back to it hang there and redden without
+- **A horizon** lies, on the line of flight, where the river runs at the speed of light. Elsewhere on that sphere light can still cross, but
+  nobody can stand still beyond it. Rays that lead back to it hang there and redden without
   end. They are drawn black. On board it also limits how far out you can go: beyond, no engine keeps up.
 
 - **Where it arrives,** v changes with time (`src/warp/arrival.ts`). Alcubierre's metric allows any course, so the rays follow the same
@@ -59,8 +61,8 @@ are past, and a second, dark image of the bubble that runs backwards.
   as its turn comes. Each picture is exactly what the view from outside shows at that place, so
   switching between the two keeps the moment. The camera is so far behind the bubble that the ship is seen straight sideways, and there its light has its own colour at any speed (`placeAbreast`). For the view of
   one observer who keeps up below light speed, set "Observer boost" along the flight to the same speed.
-- **The front wall is a strong lens** for anybody on board who is not exactly in the middle: it can enlarge what is ahead about
-  five times. That is why the view on board starts from the exact middle, and the ship is
+- **The front wall is a strong lens** for anybody on board who is not exactly in the middle: it can enlarge what is ahead several
+  times, and without limit from some places further out. That is why the view on board starts from the exact middle, and the ship is
   drawn a little ahead of it and below.
 - **A sharp wall bends light over a shorter way.** Turn σ up to see the bubble's outline.
 
@@ -79,7 +81,7 @@ are past, and a second, dark image of the bubble that runs backwards.
 | Size of the ship                   | **Choice**        | Off board it is drawn 2.7 times as large as on board, and in the middle, so that it can be seen.                                                                                                                                                                         |
 | Brightness                         | **Choice**        | Toned down to its eighth root. "Full change in brightness" shows all of it: white ahead, black behind.                                                                                                                                                                   |
 | Colours of stars, beacons and grid | **Approximation** | Shifted as black bodies.                                                                                                                                                                                                                                                 |
-| No matter and no glow in the wall  | **Choice**        | A bubble near light speed in air would glow brighter than a terawatt, by the shock ahead of it (Fell and Loeb).                                                                                                                                                          |
+| No matter and no glow in the wall  | **Choice**        | A bubble faster than about a tenth of light speed in air would glow brighter than a terawatt, by the shock ahead of it (Fell and Loeb).                                                                                                                                  |
 
 ## Checked
 
