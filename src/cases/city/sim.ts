@@ -4,7 +4,7 @@ import { EYE, keepOut } from "../../city/walk";
 import { type Axes3, gammaOf, lineAboard, passerBy } from "../../relativity/observer";
 import type { LightBoost } from "../../math/boost";
 import type { V3 } from "../../relativity/worldline";
-import type { SpeedReadout } from "../../shell/case";
+import type { Course, SpeedReadout } from "../../shell/case";
 import { type ControlSet, FLY_LINES } from "../../shell/controls";
 import { substeps } from "../../shell/substeps";
 import type { InputFrame } from "../../shell/input";
@@ -12,7 +12,6 @@ import { defaultsOf } from "../../shell/knobs";
 import { easeVelocity } from "../../shell/motion";
 import type { Simulation } from "../../shell/split-world";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
-import { clockText } from "../../city/clock";
 import { cityReadout } from "../speed-readout";
 import { CITY_KNOBS, type CityKnobs } from "./knobs";
 import { Twins } from "./twins";
@@ -261,9 +260,13 @@ export class CitySim implements Simulation<CityKnobs> {
   }
 
   status(): string {
-    if (this.twins) return `Your clock: ${clockText(this.trip.readings().own)} s`;
+    if (this.twins) return this.trip.status();
     if (this.flying) return `Flying, ${this._eye[1].toFixed(0)} m up`;
     return Math.hypot(...this.ownVelocity()) < 0.005 ? "Standing still" : "Walking";
+  }
+
+  course(): Course | undefined {
+    return this.twins?.course();
   }
 
   speed(): SpeedReadout {

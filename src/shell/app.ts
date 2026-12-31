@@ -640,7 +640,7 @@ export class App {
 
   private updateHud({ entry, instance }: Running, dt: number, input: InputFrame, moved: boolean) {
     const mapped = isMapped(instance);
-    this.hud.setStatus(instance.status?.() ?? "", instance.progress?.());
+    this.hud.setStatus(instance.status?.() ?? "", instance.progress?.(), instance.course?.());
     this.hud.setSpeed(instance.speed?.());
     this.hud.setObjective(entry.id, entry.challenges ?? []);
     const controls = instance.controls();

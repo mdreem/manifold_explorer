@@ -23,7 +23,7 @@ export const twinParadox: Tour = {
     },
     {
       caption:
-        "Off you go, looking back, in slow motion. Home's clock turns reddish and goes at half the pace of yours: its light has further and further to go to catch up with you.",
+        "Off you go, looking back, in slow motion. Home's clock turns reddish and goes at half the pace of yours: its light has further and further to go to catch up with you. Grey is what would be too dark to see.",
       more: {
         concept: "Doppler factor",
         text: "At 0.6 c each second of home's clock takes two of yours to be seen: √((1 + 0.6) / (1 − 0.6)) = 2. Coming back it is the other way round, two of theirs in one of yours. This is what you see. How fast the clock really goes is another question, because light needs time to get here.",

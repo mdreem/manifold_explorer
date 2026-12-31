@@ -128,6 +128,34 @@ describe("city simulation", () => {
     expect(reckoned).toBeCloseTo(seen, 9);
   });
 
+  it("tells how far the trip is by the watcher's own clock", () => {
+    for (const [seat, way, end] of [
+      ["travel", "On the way", "Together again: you 8.1 s, your twin 10.0 s"],
+      ["home", "Your twin is on the way", "Together again: you 10.0 s, your twin 8.1 s"],
+    ] as const) {
+      const sim = new CitySim();
+      const k = knobs({ twins: seat, c: 10, timeScale: 1 });
+      run(sim, 0.5, IDLE_INPUT, k);
+      expect(sim.course()!.at).toBe(0);
+      expect(sim.status()).toBe("Together, about to part");
+      const [start, turn, home] = sim.course()!.stops;
+      expect([start.at, home.at]).toEqual([0, 1]);
+      expect(turn.at).toBeCloseTo(0.5, 9);
+      run(sim, 3, IDLE_INPUT, k);
+      expect(sim.course()!.at).toBeLessThan(turn.at);
+      expect(sim.status()).toContain(`${way} out · your clock 2.5 s`);
+      run(sim, 3, IDLE_INPUT, k);
+      expect(sim.course()!.at).toBeGreaterThan(turn.at);
+      expect(sim.status()).toContain(`${way} back`);
+      run(sim, 6, IDLE_INPUT, k);
+      expect(sim.course()!.at).toBe(1);
+      expect(sim.status()).toBe(end);
+    }
+    const walking = new CitySim();
+    run(walking, 1, IDLE_INPUT, knobs());
+    expect(walking.course()).toBeUndefined();
+  });
+
   it("starts the trip again on request, and stands still when time does", () => {
     const sim = new CitySim();
     const k = knobs({ twins: "travel", c: 10, timeScale: 1 });

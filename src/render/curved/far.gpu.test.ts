@@ -22,7 +22,7 @@ ${body}
 }`,
     curvedSnippets,
   );
-  const frame = new Float32Array(56);
+  const frame = new Float32Array(60);
   frame.set([1, 1, 1, 0], 16);
   frame.set(lamp, 24);
   frame.set([1, 1, 1, kind], 28);

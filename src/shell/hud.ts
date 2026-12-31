@@ -3,7 +3,7 @@ import { openModal } from "./modal";
 import { prefs } from "./prefs";
 import { capsFor, keyLabel } from "./bindings";
 import { type About, type ControlLine, type ControlSet, MODE_LABEL } from "./controls";
-import type { Challenge, SpeedReadout } from "./case";
+import type { Challenge, Course, SpeedReadout } from "./case";
 import { creditLine } from "./credits";
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -21,6 +21,21 @@ function caps(keys: readonly string[]): HTMLElement {
   const span = el("span", "caps");
   for (const k of keys) span.append(el("kbd", undefined, k));
   return span;
+}
+
+/** A bar filled up to where you are, with the stops of the way marked and named below it. */
+function courseBar({ stops }: Course, along: string): HTMLElement {
+  const bar = el("div", "course");
+  bar.setAttribute("aria-hidden", "true");
+  const fill = el("div", "course-fill");
+  fill.style.width = along;
+  bar.append(fill);
+  for (const { at, label } of stops) {
+    const stop = el("div", "course-stop", label);
+    stop.style.left = `${100 * at}%`;
+    bar.append(stop);
+  }
+  return bar;
 }
 
 /**
@@ -108,10 +123,11 @@ export class Hud {
   }
 
   private statusKey = "";
-  /** The case's live readout at the bottom of the view, with an optional progress ring. */
-  setStatus(text: string, progress?: number): void {
+  /** The case's live readout at the bottom of the view, with a progress ring or a bar if it has one. */
+  setStatus(text: string, progress?: number, course?: Course): void {
     const p = progress === undefined ? -1 : Math.round(Math.min(1, Math.max(0, progress)) * 50);
-    const key = `${p}|${text}`;
+    const along = course && `${(100 * Math.min(1, Math.max(0, course.at))).toFixed(1)}%`;
+    const key = `${p}|${along}|${text}`;
     if (key === this.statusKey) return;
     this.statusKey = key;
     const s = this.ui.status;
@@ -139,6 +155,8 @@ export class Hud {
       s.append(svg);
     }
     s.append(text);
+    if (course && along) s.append(courseBar(course, along));
+    s.classList.toggle("on-course", course !== undefined);
     s.hidden = text === "";
   }
 
