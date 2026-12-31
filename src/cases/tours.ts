@@ -1,4 +1,5 @@
 import type { Tour } from "../shell/case";
+import { twinParadox } from "./tours/twins";
 import * as flights from "./wormhole/flights";
 
 /**
@@ -473,6 +474,7 @@ export const tours: readonly Tour[] = [
       },
     ],
   },
+  twinParadox,
   {
     id: "past-light-speed",
     thumb: "tour-past-light-speed",

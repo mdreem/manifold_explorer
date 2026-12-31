@@ -101,6 +101,10 @@ most: once you know them, much of the code reads easily. Each of them has an [ar
 - **★ [Aberration](articles/aberration.md).** Light seems to come from further ahead when you move, as rain does.
 - **Doppler factor.** By how much the frequency of light grows or shrinks. Brightness per wavelength goes with
   its fifth power.
+- **Proper time.** What a clock shows that goes along: the length of its way through spacetime. Of all ways between two meetings
+  the one without any push takes the longest, which is all there is to the twin paradox. → _Relativistic city_, "Twins' trip"
+- **Relativity of simultaneity.** Which far-off moments are "now" depends on how you move. → the violet line on the map of the twins' trip
+- **Minkowski diagram.** A map with time as one direction and light at 45°. → the same map
 - **Penrose–Terrell rotation.** A fast thing looks turned, not flattened.
 - **Rapidity.** The measure of speed that simply adds up. At the speed of light it is infinite.
 - **Proper acceleration.** The push that you feel in your seat. Kept constant, it adds the same rapidity in each second of

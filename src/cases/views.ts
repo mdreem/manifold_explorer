@@ -250,6 +250,13 @@ export const views: readonly StartView[] = [
     thumb: "view-fast-cars",
   },
   {
+    caseId: "city",
+    title: "The twin paradox",
+    blurb: "Drive up the street and back at 0.8 c, and come home younger than your twin.",
+    params: { twins: "travel", tripSpeed: "0.8", map: "1" },
+    thumb: "view-twins",
+  },
+  {
     caseId: "warp",
     title: "Faster than its own light",
     blurb:

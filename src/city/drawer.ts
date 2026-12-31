@@ -12,6 +12,7 @@ import type { ShadowPart } from "../render/curved/sun-shadows";
 import type { Gpu } from "../shell/case";
 import type { MaterialsLoader } from "../scenery/materials";
 import { CORNERS, ROWS, buildingMeshes, towerMeshes } from "./building";
+import { homeClockMeshes, roofClockMeshes, streetClockMeshes } from "./clock";
 import { benchMeshes, binMeshes, fountainMeshes, lampMeshes, signalMeshes } from "./furniture";
 import { type BlockKind, markingMeshes, tileMeshes } from "./street";
 import { VEHICLES, vehicleMeshes } from "./vehicle";
@@ -46,6 +47,9 @@ const KINDS = {
   bench: { make: benchMeshes, limits: [25], size: 2 },
   bin: { make: binMeshes, limits: [25], size: 2 },
   fountain: { make: fountainMeshes, limits: [60], size: 9 },
+  "clock-home": { make: homeClockMeshes, limits: [40], size: 6 },
+  "clock-street": { make: streetClockMeshes, limits: [30], size: 4 },
+  "clock-roof": { make: roofClockMeshes, limits: [30], size: 3 },
 } as Readonly<Record<string, Detail & { make(): TexturedMeshData[] }>>;
 
 /** The things to draw this frame, by kind. */
