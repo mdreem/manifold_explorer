@@ -11,7 +11,7 @@ import { antipodalLamp, fillingS3, roundS3 } from "./tours/s3-flight";
 import { bowlFlatPlanet } from "./tours/s3-world";
 import { nilAndSol } from "./tours/thurston";
 import { endlessFloor } from "./tours/torus-floor";
-import { twinParadox } from "./tours/twins";
+import { twinParadox, twinsNow } from "./tours/twins";
 import { twoBlackHoles } from "./tours/two-black-holes";
 import { pastLightSpeed } from "./tours/warp";
 import { twoHolesMerge } from "./tours/waves";
@@ -36,6 +36,7 @@ export const tours: readonly Tour[] = [
   nilAndSol,
   streetNearLightSpeed,
   twinParadox,
+  twinsNow,
   roundABlackHole,
   intoABlackHole,
   discsAndJets,

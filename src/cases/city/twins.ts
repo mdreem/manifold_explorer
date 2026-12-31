@@ -16,6 +16,10 @@ const TWIN: V3 = [PITCH / 2 - 1.7, 0, 56.4];
 const CLOCK: V3 = [PITCH / 2, 0, 57.4];
 /** How far the clocks along the street are from its middle (m): between the cars that drive and park. */
 const ASIDE = 3.5;
+/** The clock at the turn stands before the traveller, near enough to show hardly any delay (m). */
+const AT_TURN = { beyond: 3, aside: 1.2 } as const;
+/** Coming home younger by this much (s) is a challenge. */
+const MUCH = 5;
 /** The twins wait this long before they part (s). */
 const BEFORE = 1;
 
@@ -99,7 +103,10 @@ export class Twins {
     const turned = this._seat === "travel" ? 0 : this.lightFrom(this.road(turn.away));
     if (passed(turn.home + turned)) this.reached.push("turned");
     // When both clocks have stopped in the picture too.
-    if (passed(home + this.lightFrom(CLOCK, eyes(START)))) this.reached.push("reunited");
+    if (passed(home + this.lightFrom(CLOCK, eyes(START)))) {
+      this.reached.push("reunited");
+      if (home - this._trip.own >= MUCH) this.reached.push("younger");
+    }
     return this._home - before;
   }
 
@@ -142,6 +149,23 @@ export class Twins {
     };
   }
 
+  /**
+   * How fast each twin sees the other's clock go: slow for some of their own seconds, then fast for the
+   * rest. Turning and starting take a moment, so the paces are averages over each part.
+   */
+  sights(): Record<Seat, readonly { readonly lasts: number; readonly shows: number }[]> {
+    const { turn, home, own } = this._trip;
+    const parts = (whole: number, slow: number, all: number, seen: number) => [
+      { lasts: slow, shows: seen },
+      { lasts: whole - slow, shows: all - seen },
+    ];
+    // As if both clocks were where the twins part, so that nothing is late at the start and the end.
+    return {
+      travel: parts(own, turn.own, home, turn.home - turn.away),
+      home: parts(home, turn.home + turn.away, own, turn.own),
+    };
+  }
+
   /** How far the trip is, by the clock of whoever watches. */
   course(): Course {
     const { own, turn, home } = this._trip;
@@ -177,14 +201,15 @@ export class Twins {
 
   readonly homeClock: V3 = CLOCK;
 
-  /** The clocks along the street, one for each second that light needs from home, and one at the turn. */
+  /** The clocks along the street, one for each second that light needs from home, and one before you at the turn. */
   streetClocks(): V3[] {
     const far = this._trip.turn.away;
     const places = Array.from({ length: Math.ceil(far - 0.3) - 1 }, (_, i) => i + 1);
-    return [...places, far].map((away) => {
-      const [x, y, z] = this.road(away);
-      return [x + ASIDE, y, z];
-    });
+    const [x, y, z] = this.road(far);
+    return [
+      ...places.map((away): V3 => [x + ASIDE, y, this.road(away)[2]]),
+      [x + AT_TURN.aside, y, z - AT_TURN.beyond],
+    ];
   }
 
   /** The twin at home as the traveller sees them, with the seconds that they have stood there. */

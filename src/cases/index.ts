@@ -101,6 +101,7 @@ export const cases: readonly CaseEntry[] = [
       { id: "fast", text: "Pass 0.9 c." },
       { id: "turned", text: "Set off on the Twins' trip and reach the turn." },
       { id: "reunited", text: "Come home from the Twins' trip younger than your twin." },
+      { id: "younger", text: "Come home from the Twins' trip at least 5 seconds younger." },
       { id: "flew", text: "Take off with F and see the city from above." },
     ],
     create: async () => (await import("./city/city-case")).cityCase(),

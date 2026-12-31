@@ -1,0 +1,47 @@
+> open #case=beta
+  · beta create
+  · beta#1 init
+  · beta#1 knobs {"size":1}
+  · replace #case=beta
+  · beta#1 move 0,0,0 look 0,0,0
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta
+  status: at 0.0
+  objective: ○ Go deep
+  map: shown
+  panel: Beta
+  toolbar: Worlds About Map* Restart Compare Share Controls*
+  body: map-open
+  legend: open
+> press g
+  · beta#1 keys gallery
+  gallery: Choose a world
+> click "Asking tour" in gallery
+  · alpha create
+  · alpha#2 init
+  · alpha#2 knobs {"size":1,"scene":"plain"}
+  · beta#1 dispose
+  · push #case=alpha, leaving "Beta · Manifold Explorer"
+  · alpha#2 reset
+  · alpha#2 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  gallery: —
+  tour: Asking tour · Step 1 of 3 / Which? [This | That | I'll take over]
+  objective: ○ Go far
+  map: —
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  body: touring stage-clear no-speed
+> wait 30 s
+> click "That" in tour
+  tour: Asking tour · Step 2 of 3 / Your guess: That [‹ Back | Next › | I'll take over]
+> wait 1 s
+> click "Next ›" in tour
+  tour: Asking tour · Step 3 of 3 / Done. / Your turn: Go far [‹ Back | Explore this world | Next tour: Broken tour | Back to where I was]
+  body: touring no-speed
+> click "Explore this world" in tour
+  tour: —
+  body: —

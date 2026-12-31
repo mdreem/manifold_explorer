@@ -27,7 +27,7 @@
   gallery: —
   tour: First tour · Step 1 of 4 / Go. [Next › | I'll take over]
   status: at 0.1
-  body: touring
+  body: touring stage-clear
 > (alpha: achieve "back")
   status: at 0.2
 > click "I'll take over" in tour

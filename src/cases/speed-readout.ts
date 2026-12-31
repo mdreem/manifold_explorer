@@ -21,13 +21,13 @@ const back = ([x, y, z]: V3): V3 => [-x, -y, -z];
 const boostRow = (beta: number): Row => ["View boost", `${beta.toFixed(2).replace("-", "−")} c`];
 const gammaRow = (gamma: number): Row => ["Time dilation γ", gamma.toFixed(gamma < 100 ? 2 : 0)];
 
-/** Frequency of light from straight ahead, compared with what someone at rest sees. */
+/** Frequency of light from the middle of the picture, compared with what someone at rest sees. */
 export function lightRow(view: V3, aberration = true): Row {
   // Without aberration, what is straight ahead in the picture is so for someone at rest too.
   const doppler = aberration ? dopplerSeen(view, AHEAD) : 1 / dopplerSeen(back(view), AHEAD);
   const times = doppler.toFixed(2);
   const change = times === "1.00" ? "" : doppler > 1 ? " (bluer)" : " (redder)";
-  return ["Light ahead", `×${times}${change}`];
+  return ["Light where you look", `×${times}${change}`];
 }
 
 /** `view`: velocity of the boosted observer in camera axes (units of c), if not the usual one. */

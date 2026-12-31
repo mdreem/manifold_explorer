@@ -32,7 +32,7 @@
   map: shown
   panel: Beta
   toolbar: Worlds About Map* Restart Compare Share Controls*
-  body: touring map-open
+  body: touring map-open stage-clear
 > click "Closer look: Beta" in tour
   tour: Second tour · Step 1 of 2 / Beta, and that is all. / The second letter. Read more [Closer look: Beta | Next › | I'll take over]
 > wait 20 s
@@ -40,4 +40,5 @@
   tour: Second tour · Step 1 of 2 / Beta, and that is all. [Closer look: Beta | Next › | I'll take over]
 > wait 2 s
 > wait 3 s
-  tour: Second tour · Step 2 of 2 / Really. / Your turn: Go deep [‹ Back | Explore this world | Next tour: Broken tour | Back to where I was]
+  tour: Second tour · Step 2 of 2 / Really. / Your turn: Go deep [‹ Back | Explore this world | Next tour: Asking tour | Back to where I was]
+  body: touring map-open

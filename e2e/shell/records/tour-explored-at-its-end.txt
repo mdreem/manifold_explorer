@@ -32,9 +32,10 @@
   map: shown
   panel: Beta
   toolbar: Worlds About Map* Restart Compare Share Controls*
-  body: touring map-open
+  body: touring map-open stage-clear
 > click "Next ›" in tour
-  tour: Second tour · Step 2 of 2 / Really. / Your turn: Go deep [‹ Back | Explore this world | Next tour: Broken tour | Back to where I was]
+  tour: Second tour · Step 2 of 2 / Really. / Your turn: Go deep [‹ Back | Explore this world | Next tour: Asking tour | Back to where I was]
+  body: touring map-open
 > click "Explore this world" in tour
   tour: —
   body: map-open

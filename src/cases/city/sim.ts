@@ -43,7 +43,7 @@ const FLYING: ControlSet = {
 };
 
 const TRAVELLING: ControlSet = {
-  mode: "walk",
+  mode: "ride",
   lines: [{ pointer: true, label: "look" }],
 };
 

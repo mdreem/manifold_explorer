@@ -996,6 +996,14 @@ body.touring #status {
 #tour {
   bottom: 10px;
 }
+/* A tour steers by itself, so how to steer can wait. */
+body.touring #legend,
+body.no-speed #speed {
+  display: none;
+}
+.tour-guess {
+  color: #f0d78a;
+}
 body.touring #touch-buttons {
   bottom: calc(var(--tour-h, 140px) + 24px);
 }
@@ -1034,12 +1042,12 @@ body.map-open #status {
   /* On phones the map is a bottom sheet, and the status line sits above it. */
   #diagram {
     left: 10px;
-    right: 10px;
-    width: auto;
+    /* Not "left and right": a canvas would then take its width from its own picture. */
+    width: calc(100% - 20px);
     height: 42vh;
   }
   #diagram.large {
-    width: auto;
+    width: calc(100% - 20px);
     height: 72vh;
   }
   body.map-open #status {
@@ -1055,6 +1063,24 @@ body.map-open #status {
     transform: translateX(-50%);
     width: calc(100% - 24px);
     bottom: calc(42vh + 20px);
+  }
+  /* A tour with a map: the picture above, then the words, then the map, none behind another. */
+  body.touring.map-open #view {
+    position: relative;
+    top: 48px;
+    height: calc(50% - 48px);
+  }
+  body.stage-clear #panel {
+    display: none;
+  }
+  body.touring.map-open #diagram:not(.large) {
+    height: 26vh;
+  }
+  body.touring.map-open #tour {
+    bottom: calc(26vh + 16px);
+  }
+  body.touring #touch-buttons {
+    display: none;
   }
 }
 

@@ -3,7 +3,6 @@
   · beta#1 init
   · beta#1 knobs {"size":4}
   · replace #case=beta&size=4
-  · beta#1 move 0,0,0 look 0,0,0
   title: Beta · Manifold Explorer
   view: 3D view: About Beta
   address: #case=beta&size=4

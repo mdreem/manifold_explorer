@@ -46,7 +46,9 @@ async function play(tour: Tour): Promise<Played[]> {
       run.observe(reached);
       arrived ||= step.until !== undefined && reached.includes(step.until);
       news.push(...(world.events?.() ?? []));
-      done = now.done || (run.isLast && t > 10);
+      // Somebody answers a question after a while.
+      const answered = step.ask !== undefined && t > 5;
+      done = now.done || answered || (run.isLast && t > 10);
     }
     return { caption: step.caption, arrived, news };
   });

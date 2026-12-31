@@ -37,7 +37,7 @@
   status: at 0.1
   panes: —
   toolbar: Worlds About Map Restart Compare Share Controls*
-  body: touring
+  body: touring stage-clear
 > click "I'll take over" in tour
   · alpha#3 move 0,0,0 look 0,0,0
   tour: —

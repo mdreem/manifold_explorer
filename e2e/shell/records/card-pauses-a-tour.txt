@@ -27,14 +27,12 @@
   gallery: —
   tour: First tour · Step 1 of 4 / Go. [Next › | I'll take over]
   status: at 0.1
-  body: touring
+  body: touring stage-clear
 > press i
   · alpha#2 keys about
-  · alpha#2 move 0,0,0 look 0,0,0
   about: About Alpha
 > wait 5 s
 > press Escape
-  · alpha#2 move 0,0,1 look 0,0,0
   about: —
   status: at 0.2
 > wait 0.5 s
@@ -46,7 +44,7 @@
   status: at 0.8
   map: shown
   toolbar: Worlds About Map* Restart Compare Share Controls*
-  body: touring map-open
+  body: touring map-open stage-clear
 > press h
   · alpha#2 keys hideHelp
   status: at 0.9

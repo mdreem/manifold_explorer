@@ -112,6 +112,40 @@ describe("city simulation", () => {
     expect(speedOf(sim)).toBeGreaterThan(0.3);
   });
 
+  it("knows when you come home much younger", () => {
+    const sim = new CitySim();
+    run(sim, 12, IDLE_INPUT, knobs({ twins: "travel", c: 10, timeScale: 1, tripSpeed: 0.95 }));
+    expect(sim.achieved()).toEqual(["turned", "reunited", "younger"]);
+  });
+
+  it("adds up what each twin saw to what the other one lived through", () => {
+    const sim = new CitySim();
+    run(sim, 1, IDLE_INPUT, knobs({ twins: "travel", c: 10, timeScale: 1 }));
+    const { trip } = sim.twins!;
+    const { travel, home } = sim.twins!.sights();
+    const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+    for (const [parts, own, other] of [
+      [travel, trip.own, trip.home],
+      [home, trip.home, trip.own],
+    ] as const) {
+      expect(sum(parts.map((p) => p.lasts))).toBeCloseTo(own, 9);
+      expect(sum(parts.map((p) => p.shows))).toBeCloseTo(other, 9);
+      expect(parts[0].shows / parts[0].lasts).toBeCloseTo(0.5, 1);
+      expect(parts[1].shows / parts[1].lasts).toBeCloseTo(2, 0);
+    }
+  });
+
+  it("has a clock at the turn that you can read there, ahead of yours", () => {
+    const sim = new CitySim();
+    const k = knobs({ twins: "travel", c: 10, timeScale: 0 });
+    sim.update(0, IDLE_INPUT, k);
+    expect(sim.setPose("32_1.65_53_0.12_0_0_0_5")).toBe(true);
+    const twins = sim.twins!;
+    const last = twins.streetClocks().at(-1)!;
+    expect(last[2]).toBeLessThan(sim.eye[2] - 2);
+    expect(twins.cityClock(last) - twins.readings().own).toBeGreaterThan(0.4);
+  });
+
   it("shows the twin at home the turn only when its light gets there", () => {
     const sim = new CitySim();
     const k = knobs({ twins: "home", c: 10, timeScale: 1 });

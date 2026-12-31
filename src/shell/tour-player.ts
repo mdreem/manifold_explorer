@@ -23,6 +23,8 @@ export interface TourHooks {
   /** What the end card offers. */
   endCard(tour: Tour): { challenge?: string; next?: Tour; canGoBack: boolean };
   startTour(tour: Tour): void;
+  /** Folds the panel away while the tour tells its story, and gives it back for its last step. */
+  clearStage(on: boolean): void;
   /** Back to the world and view the viewer had before the tour. */
   goBack(): void;
 }
@@ -71,6 +73,7 @@ export class TourPlayer {
     if (document.pointerLockElement) document.exitPointerLock();
     this.run = new TourRun(tour, (k) => this.hooks.current(k));
     this.places = [];
+    document.body.classList.toggle("no-speed", tour.hideSpeed === true);
     this.enter(0);
   }
 
@@ -78,6 +81,8 @@ export class TourPlayer {
     this.run = undefined;
     this.reading = false;
     this.box.hidden = true;
+    document.body.classList.remove("no-speed");
+    this.hooks.clearStage(false);
   }
 
   /** Milestones the world reported this frame (they end steps that wait for them). */
@@ -88,6 +93,7 @@ export class TourPlayer {
   private enter(i: number): void {
     const run = this.run!;
     this.places[i] = this.hooks.place();
+    this.hooks.clearStage(i < run.tour.steps.length - 1);
     const now = run.enter(i);
     const { at } = run.stepDef;
     if (at !== undefined) this.hooks.cutTo(at, now);
@@ -135,7 +141,14 @@ export class TourPlayer {
     const buttons = document.createElement("div");
     buttons.className = "tour-buttons";
     if (i > 0) buttons.append(button("‹ Back", () => this.back(i - 1)));
-    box.append(head, track, text);
+    box.append(head, track);
+    if (s.recall && run.answer) {
+      const guess = document.createElement("p");
+      guess.className = "tour-guess";
+      guess.textContent = `Your guess: ${run.answer}`;
+      box.append(guess);
+    }
+    box.append(text);
     if (s.more) box.append(...this.closerLook(s.more));
     if (run.isLast) {
       const end = this.hooks.endCard(tour);
@@ -158,6 +171,19 @@ export class TourPlayer {
           }),
         );
       }
+    } else if (s.ask) {
+      for (const answer of s.ask)
+        buttons.append(
+          button(
+            answer,
+            () => {
+              run.answer = answer;
+              this.enter(i + 1);
+            },
+            true,
+          ),
+        );
+      buttons.append(button("I'll take over", () => this.hooks.leave("takeOver")));
     } else {
       buttons.append(button("Next ›", () => this.enter(i + 1), true));
       buttons.append(button("I'll take over", () => this.hooks.leave("takeOver")));

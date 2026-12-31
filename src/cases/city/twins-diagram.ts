@@ -1,6 +1,7 @@
 import { clockText } from "../../city/clock";
 import { homeByTraveller } from "../../relativity/round-trip";
 import type { DiagramContext } from "../../shell/case";
+import type { CityKnobs } from "./knobs";
 import type { Twins } from "./twins";
 
 const HOME = "#ffb454";
@@ -8,22 +9,113 @@ const TRAVELLER = "#7fd0ff";
 const LIGHT = "#fff27a";
 const NOW = "#c79bff";
 const PALE = "#9aa6c0";
+const RED = "#e8836b";
+const BLUE = "#8fb3ff";
 
 type Point = readonly [away: number, home: number];
 
 /**
- * The twins' trip in space and time (a Minkowski diagram): time by the clocks at home goes up and
- * distance from home to the right, in seconds and light-seconds of the same length, so light goes at
- * 45°. Beside it are the clocks as whichever twin you are has them.
+ * The map of the twins' trip. It can show the clocks alone, the ways through space and time as well (a
+ * Minkowski diagram), what is "now" for you on top, or how fast each twin saw the other's clock go.
+ *
+ * In the diagram time by the clocks at home goes up and distance from home to the right, in seconds and
+ * light-seconds of the same length, so light goes at 45°. Beside it are the clocks as whichever twin
+ * you are has them.
  */
-export function drawTrip({ ctx, width, height }: DiagramContext, twins: Twins): void {
-  const size = Math.max(0.8, Math.min(1.7, height / 340, width / 440));
-  const right = Math.min(205 * size, 0.5 * width);
+export function drawTrip(d: DiagramContext, twins: Twins, show: CityKnobs["tripMap"]): void {
+  const { ctx, width, height } = d;
   ctx.save();
   ctx.lineCap = "round";
-  drawWays(ctx, width - right, height, size, twins);
-  drawClocks(ctx, width - right, size, twins);
+  if (show === "clocks") drawClocksAlone(d, twins);
+  else if (show === "seen") drawSights(d, twins);
+  else {
+    const size = Math.max(0.8, Math.min(1.7, height / 340, width / 440));
+    const right = Math.min(205 * size, 0.5 * width);
+    drawWays(ctx, width - right, height, size, twins, show === "now");
+    drawClocks(ctx, width - right, height, size, twins, show === "now");
+  }
   ctx.restore();
+}
+
+/** The two clocks as large as they fit, side by side or one above the other. */
+function drawClocksAlone({ ctx, width, height }: DiagramContext, twins: Twins): void {
+  const { own, seen } = twins.readings();
+  const { colours, pace } = lookOf(twins);
+  const beside = width > 1.7 * height;
+  const [w, h] = beside ? [width / 2, height] : [width, height / 2];
+  const size = Math.min(w / 180, h / 130);
+  const clocks = [
+    ["Your clock", own, colours.own, ""],
+    ["Your twin's, as you see it", seen, colours.other, pace && `${pace} your pace`],
+  ] as const;
+  clocks.forEach(([label, value, colour, note], i) => {
+    const [x, y] = beside ? [i * w, 0] : [0, i * h];
+    const middle = x + w / 2;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#c8d0e0";
+    ctx.font = font(size, 12.5);
+    ctx.fillText(label, middle, y + h / 2 - 34 * size);
+    ctx.fillStyle = colour;
+    ctx.font = font(size, 52, "600");
+    ctx.fillText(clockText(value), middle, y + h / 2 + 18 * size);
+    ctx.font = font(size, 13);
+    ctx.fillText(note, middle, y + h / 2 + 42 * size);
+  });
+}
+
+/** How fast each twin saw the other's clock go: a bar for each twin, as long as they lived through. */
+function drawSights({ ctx, width, height }: DiagramContext, twins: Twins): void {
+  const sights = twins.sights();
+  const size = Math.max(0.75, Math.min(1.7, height / 250, width / 420));
+  const left = 12 * size;
+  const scale = (width - 2 * left) / twins.trip.home;
+  const rows = [
+    ["travel", "The traveller saw the clock at home go", TRAVELLER],
+    ["home", "The twin at home saw the traveller's clock go", HOME],
+  ] as const;
+  const round = (x: number): string => String(Math.round(x));
+  rows.forEach(([seat, title, colour], i) => {
+    const y = ((i + 0.5) * height) / 2 - 42 * size;
+    ctx.textAlign = "left";
+    ctx.font = font(size, 12);
+    ctx.fillStyle = colour;
+    ctx.fillText(title, left, y + 12 * size);
+    let x = left;
+    sights[seat].forEach(({ lasts }, part) => {
+      const w = lasts * scale;
+      ctx.fillStyle = part ? BLUE : RED;
+      ctx.fillRect(x, y + 20 * size, w - 2, 24 * size);
+      ctx.fillStyle = "#0a0d16";
+      ctx.textAlign = "center";
+      ctx.font = font(size, 12, "600");
+      ctx.fillText(part ? "fast" : "slow", x + w / 2, y + 36 * size);
+      ctx.fillStyle = "#c8d0e0";
+      ctx.font = font(size, 11);
+      ctx.fillText(`${round(lasts)} s`, x + w / 2, y + 57 * size);
+      x += w;
+    });
+    const [slow, fast] = sights[seat].map((p) => round(p.shows));
+    ctx.textAlign = "left";
+    ctx.font = font(size, 12);
+    ctx.fillStyle = "#e6ecfa";
+    const all = round(sights[seat].reduce((sum, p) => sum + p.shows, 0));
+    ctx.fillText(`Seconds seen to pass: ${slow} + ${fast} = ${all}`, left, y + 76 * size);
+  });
+}
+
+/** The colours of both clocks, and how fast the other one is seen to go against yours. */
+function lookOf(twins: Twins) {
+  const travelling = twins.seat === "travel";
+  const { trip } = twins;
+  const under = twins.home > 0 && twins.home < trip.home;
+  const speed = travelling ? twins.traveller.speed : twins.car().moment.speed;
+  // While the speed changes, so does the pace: a number would only flicker.
+  const even = Math.abs(speed) > trip.speed - 1e-6;
+  const doppler = Math.sqrt((1 - speed) / (1 + speed));
+  return {
+    colours: travelling ? { own: TRAVELLER, other: HOME } : { own: HOME, other: TRAVELLER },
+    pace: under && even ? `×${doppler.toFixed(2)}` : "",
+  };
 }
 
 const font = (size: number, px: number, weight = ""): string =>
@@ -35,6 +127,7 @@ function drawWays(
   height: number,
   size: number,
   twins: Twins,
+  withNow: boolean,
 ): void {
   const { trip } = twins;
   const far = trip.turn.away;
@@ -106,7 +199,7 @@ function drawWays(
     const m = twins.traveller;
     if (twins.seat === "travel") {
       const you: Point = [m.away, m.home];
-      line([[0, homeByTraveller(m)], you], NOW, 2, [5 * size, 5 * size]); // prettier-ignore
+      if (withNow) line([[0, homeByTraveller(m)], you], NOW, 2, [5 * size, 5 * size]); // prettier-ignore
       // It comes from the clock, which stands a little behind the start.
       const behind = twins.clockBehind;
       const sent = m.home - m.away - behind;
@@ -116,34 +209,40 @@ function drawWays(
     } else {
       const seen = twins.car().moment;
       const you: Point = [0, twins.home];
-      line([you, [m.away, m.home]], NOW, 2, [5 * size, 5 * size]);
+      if (withNow) line([you, [m.away, m.home]], NOW, 2, [5 * size, 5 * size]);
       line([[seen.away, seen.home], you], LIGHT, 2);
       dot(you, "#ffffff", 5);
     }
   }
 }
 
-function drawClocks(ctx: CanvasRenderingContext2D, x: number, size: number, twins: Twins): void {
+function drawClocks(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  height: number,
+  size: number,
+  twins: Twins,
+  withNow: boolean,
+): void {
   const { own, seen, reckoned } = twins.readings();
+  const { colours, pace } = lookOf(twins);
   const travelling = twins.seat === "travel";
   const { trip } = twins;
-  const under = twins.home > 0 && twins.home < trip.home;
-  // How fast the other clock goes, against yours.
-  const speed = travelling ? twins.traveller.speed : twins.car().moment.speed;
   const { speed: v, away } = twins.traveller;
+  const under = twins.home > 0 && twins.home < trip.home;
   const turning = travelling && away > trip.turn.away / 2 && Math.abs(v) < trip.speed - 1e-6;
-  const doppler = Math.sqrt((1 - speed) / (1 + speed));
-  const pace = (times: number): string => (under ? `×${times.toFixed(2)}` : "");
-  const [yours, theirs] = travelling ? [TRAVELLER, HOME] : [HOME, TRAVELLER];
+  // Where the map is low, the clocks move together and the key below them is left out.
+  const step = Math.min(64 * size, (height - 6 * size) / (withNow ? 3 : 2));
 
   const row = (
-    y: number,
+    i: number,
     label: string,
     mark: string | undefined,
     value: number,
     colour: string,
     rate: string,
   ): void => {
+    const y = i * step + Math.min(36 * size, step - 40 * size);
     ctx.textAlign = "left";
     ctx.font = font(size, 11.5);
     ctx.fillStyle = "#c8d0e0";
@@ -162,20 +261,25 @@ function drawClocks(ctx: CanvasRenderingContext2D, x: number, size: number, twin
     ctx.font = font(size, 13);
     ctx.fillText(`s  ${rate}`, x + wide + 6 * size, y + 34 * size);
   };
-  row(36 * size, "Your clock", undefined, own, yours, "");
-  row(100 * size, "Your twin's, as you see it", LIGHT, seen, theirs, pace(doppler));
-  const leaps = turning ? "leaps ahead" : pace(Math.sqrt(1 - v * v));
-  row(164 * size, "Your twin's now, by reckoning", NOW, reckoned, theirs, leaps);
+  row(0, "Your clock", undefined, own, colours.own, "");
+  row(1, "Your twin's, as you see it", LIGHT, seen, colours.other, pace);
+  if (withNow) {
+    const even = under ? `×${Math.sqrt(1 - v * v).toFixed(2)}` : "";
+    const rate = turning ? "leaps ahead" : even;
+    row(2, "Your twin's “now”, for you", NOW, reckoned, colours.other, rate);
+  }
 
   ctx.font = font(size, 11);
-  const lines: readonly (readonly [string, string])[] = [
+  const lines: (readonly [string, string])[] = [
     [HOME, "stays at home"],
     [TRAVELLER, "travels"],
     [LIGHT, "light that gets to you now"],
-    [NOW, "what is “now” for you"],
   ];
+  if (withNow) lines.push([NOW, "what is “now” for you"]);
+  const top = (withNow ? 236 : 172) * size;
+  if (top + 16 * lines.length * size > height) return;
   lines.forEach(([colour, text], i) => {
-    const y = (236 + 16 * i) * size;
+    const y = top + 16 * i * size;
     ctx.fillStyle = colour;
     ctx.fillRect(x, y - 8 * size, 9 * size, 9 * size);
     ctx.fillStyle = "#c8d0e0";

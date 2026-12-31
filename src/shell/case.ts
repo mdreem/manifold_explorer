@@ -292,6 +292,10 @@ export interface TourStep {
   readonly caption: string;
   /** A closer look. While it is open, the tour and its world hold still. */
   readonly more?: TourDetail;
+  /** Answers to the caption's question, as buttons. The tour waits until the viewer picks one. */
+  readonly ask?: readonly string[];
+  /** Reminds the viewer of the answer that they picked before. */
+  readonly recall?: boolean;
   /**
    * A cut, as in a film: the step begins at this pose (tagged, as `at` in a link). Its knobs
    * change at once then, without a glide.
@@ -325,6 +329,10 @@ export interface Tour {
   readonly caseId: string;
   readonly params?: Record<string, string>;
   readonly steps: readonly TourStep[];
+  /** The numbers in the speed box would only distract from this tour. */
+  readonly hideSpeed?: boolean;
+  /** The challenge (its id) that the end card offers first. */
+  readonly yourTurn?: string;
   /** Its picture in public/thumbs/ (without .jpg): a moment from the tour. */
   readonly thumb?: string;
 }

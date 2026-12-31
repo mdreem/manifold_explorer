@@ -35,7 +35,7 @@
   map: —
   panel: Alpha
   toolbar: Worlds About Map Restart Compare Share Controls*
-  body: touring
+  body: touring stage-clear
 > click "Next ›" in tour
   · alpha#2 move 0,0,0 look 0,0,0
   · alpha#2 knobs {"size":3.1,"scene":"plain"}
@@ -62,6 +62,7 @@
 > click "Next ›" in tour
   · alpha#2 move 0,0,0 look 0,0,0
   tour: First tour · Step 4 of 4 / The end. / Your turn: Go far [‹ Back | Explore this world | Next tour: Second tour | Back to where I was]
+  body: touring
 > click "Next tour: Second tour" in tour
   · beta create
   · beta#3 init
@@ -79,9 +80,10 @@
   map: shown
   panel: Beta
   toolbar: Worlds About Map* Restart Compare Share Controls*
-  body: touring map-open
+  body: touring map-open stage-clear
 > click "Next ›" in tour
-  tour: Second tour · Step 2 of 2 / Really. / Your turn: Go deep [‹ Back | Explore this world | Next tour: Broken tour | Back to where I was]
+  tour: Second tour · Step 2 of 2 / Really. / Your turn: Go deep [‹ Back | Explore this world | Next tour: Asking tour | Back to where I was]
+  body: touring map-open
 > click "Back to where I was" in tour
   · beta#3 pose 0.0
   · replace #case=beta&at=p1_0.0

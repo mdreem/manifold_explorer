@@ -90,8 +90,9 @@ With fast cars and no light delay you see contraction alone, the picture that mo
 ## The twins' trip
 
 **What.** One twin waits under a clock, the other drives up the street and back at 0.6 c and comes home
-younger: 10 seconds at home, 8.2 on the road. "Twins' trip" in the panel lets you be either of them, and the
-tour "The twin paradox" shows both.
+younger: 10 seconds at home, 8.2 on the road. "Twins' trip" in the panel lets you be either of them. Two tours
+show it: "The twin paradox" asks who will be younger, lets you guess, and finds the answer from both seats. "What is “now” at home?"
+is for those who then ask what became of "moving clocks go slow".
 
 **Why here.** The paradox is about clocks, and this city already shows clocks as they would be seen: late, shifted, at the pace of the
 Doppler factor. With light at 10 m/s a trip fits into a street and takes seconds, and nothing has to be exaggerated.
@@ -99,12 +100,15 @@ Doppler factor. With light at 10 m/s a trip fits into a street and takes seconds
 **What helps to see it:**
 
 - **Clocks along the street**, one for each second that light needs from home, all in agreement with home's. The traveller can
-  compare their own clock with each of them on the spot, with no light delay to argue about.
+  compare their own clock with each of them on the spot, with no light delay to argue about. The one at the turn stands
+  three metres before you when you stop there, so that you can read it: it is 0.35 s late.
 - **A clock on the roof of the car**, for the twin who stays.
 - **The map** becomes a spacetime diagram: both ways with a mark per second, the light that arrives now (yellow) and
   what is "now" for you (violet). Beside it stand your own clock, the other's as you see it, and the other's as
-  you reckon it, with their paces.
+  you reckon it, with their paces. "The map shows" picks less: only the clocks, or the ways without "now". Or it shows what each
+  twin saw: the other's clock slow, then fast, and for how long.
 - **A bar at the bottom** with the start, the turn and the end, filled by your own clock. In the tour the bar of the tour takes its place.
+- **Reading first**: the trip waits while the card of the world is open, and in the tours nothing moves while there is much to read.
 - **Speed of time**: at 0 everything stands still, for example at the turn.
 
 **How it works** (`src/relativity/round-trip.ts`). The way is made of stretches of even speed and of even push, straight lines and

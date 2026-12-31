@@ -187,6 +187,15 @@ describe("tours", () => {
     await v.click("tour", "Next ›");
     await v.click("tour", "Back to where I was");
   });
+  visit("a tour asks, waits, and remembers the answer", "#case=beta", async (v) => {
+    await v.press("g");
+    await v.click("gallery", "Asking tour");
+    await v.wait(30);
+    await v.click("tour", "That");
+    await v.wait(1);
+    await v.click("tour", "Next ›");
+    await v.click("tour", "Explore this world");
+  });
   visit("a closer look holds a tour and its world", "#case=alpha", async (v) => {
     await v.press("g");
     await v.click("gallery", "Second tour");

@@ -257,6 +257,19 @@ const tours: readonly Tour[] = [
       { caption: "Really." },
     ],
   },
+  {
+    id: "asking",
+    title: "Asking tour",
+    blurb: "",
+    caseId: "alpha",
+    hideSpeed: true,
+    yourTurn: "far",
+    steps: [
+      { caption: "Which?", ask: ["This", "That"] },
+      { caption: "It was that.", recall: true },
+      { caption: "Done." },
+    ],
+  },
   { id: "third", title: "Broken tour", blurb: "", caseId: "broken", steps: [{ caption: "No." }] },
 ];
 
@@ -294,7 +307,9 @@ function see(): Record<string, string> {
     "frame rate": shown("fps") ? "shown" : "",
     panel: byId("panel").querySelector(".tp-rotv_t")?.textContent ?? "",
     toolbar,
-    body: ["touring", "map-open"].filter((c) => body.contains(c)).join(" "),
+    body: ["touring", "map-open", "stage-clear", "no-speed"]
+      .filter((c) => body.contains(c))
+      .join(" "),
     legend: byId("legend").classList.contains("collapsed") ? "folded" : "open",
   };
 }
