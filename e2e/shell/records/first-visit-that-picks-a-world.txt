@@ -20,7 +20,6 @@
   · beta#2 knobs {"size":1}
   · alpha#1 dispose
   · push #case=beta, leaving "Alpha · Manifold Explorer"
-  · beta#2 move 0,0,0 look 0,0,0
   title: Beta · Manifold Explorer
   view: 3D view: About Beta
   address: #case=beta
@@ -33,6 +32,7 @@
   body: map-open
 > click "Start exploring" in about
   · mouse captured
+  · beta#2 move 0,0,0 look 0,0,0
   about: —
 > press i
   · beta#2 keys about

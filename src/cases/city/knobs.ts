@@ -107,6 +107,21 @@ export const CITY_KNOBS = [
     step: 0.05,
     default: 0.3,
   },
+  {
+    kind: "select",
+    key: "tripMap",
+    basic: true,
+    hint: "What the map (M) shows: only the clocks, also the ways of both twins through space and time, also what is “now” for you, or how fast each twin saw the other's clock go.",
+    label: "The map shows",
+    visible: onTrip,
+    options: {
+      "The clocks": "clocks",
+      "And the ways": "ways",
+      "And your “now”": "now",
+      "What each saw": "seen",
+    },
+    default: "now",
+  },
   { kind: "button", key: "part", label: "Start the trip again", basic: true, visible: onTrip },
   effectKnob(
     "doppler",

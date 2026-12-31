@@ -249,7 +249,7 @@ export class CityView implements View<CitySim> {
   }
 
   diagram(sim: CitySim, d: DiagramContext): void {
-    if (sim.twins) return drawTrip(d, sim.twins);
+    if (sim.twins) return drawTrip(d, sim.twins, sim.k.tripMap);
     const { eye, axes, bent, fovY } = cameraOf(sim, d.aspect);
     const [x, y, z] = bent.u;
     drawCityMap(d, {

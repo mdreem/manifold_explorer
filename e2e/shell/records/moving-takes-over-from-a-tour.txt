@@ -27,7 +27,7 @@
   gallery: —
   tour: First tour · Step 1 of 4 / Go. [Next › | I'll take over]
   status: at 0.1
-  body: touring
+  body: touring stage-clear
 > hold ArrowLeft for 0.2 s
   · alpha#2 move 0,0,1 look -1.6,0,0
   · alpha#2 move 0,0,1 look 0,0,0

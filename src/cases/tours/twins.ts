@@ -7,28 +7,35 @@ const watching = (yaw: number, pitch: number, home: number): string =>
 const BACK = 3.1416;
 const AHEAD = 0.12;
 const FROM_HOME = 0.12;
+/** The turn, by the clocks at home. */
+const TURN = 5;
 
+/**
+ * The story is a question and its answer. What moves has few words, and what has many words stands still:
+ * nobody can read and watch at the same time.
+ */
 export const twinParadox: Tour = {
   id: "twin-paradox",
   thumb: "tour-twin-paradox",
   title: "The twin paradox",
-  blurb: "Leave your twin, drive off near light speed, and come home younger. See where time went.",
+  blurb: "Leave your twin, drive off near light speed and come back. Who is younger, and why?",
   caseId: "city",
-  params: { twins: "travel", timeScale: "0", crowd: "3", map: "1" },
+  params: { twins: "travel", timeScale: "0", crowd: "3", map: "1", tripMap: "clocks" },
+  hideSpeed: true,
+  yourTurn: "younger",
   steps: [
     {
       caption:
-        "A city where light goes only 10 metres a second. In red is your twin, who stays here under the clock. You are about to drive up the street at 0.6 c, and back.",
+        "This is your twin, under a clock. In this city light goes only 10 metres a second. You will drive up the street at 0.6 of its speed, and come back.",
       at: watching(BACK, 0.12, 0),
     },
     {
       caption:
-        "Off you go, looking back, in slow motion. Home's clock turns reddish and goes at half the pace of yours: its light has further and further to go to catch up with you. Grey is what would be too dark to see.",
-      more: {
-        concept: "Doppler factor",
-        text: "At 0.6 c each second of home's clock takes two of yours to be seen: √((1 + 0.6) / (1 − 0.6)) = 2. Coming back it is the other way round, two of theirs in one of yours. This is what you see. How fast the clock really goes is another question, because light needs time to get here.",
-        doc: "concepts.md#light-speed",
-      },
+        "Moving clocks go slow. Your twin says that you move, so your clock is the slow one. But you can say that the street moves, and your twin's is. Who will be younger when you meet again?",
+      ask: ["Me", "My twin", "Neither"],
+    },
+    {
+      caption: "Off you go, in slow motion. Watch the clock at home, and yours below.",
       knobs: { timeScale: 0.3 },
       tween: 0,
       seconds: 25,
@@ -36,78 +43,131 @@ export const twinParadox: Tour = {
     },
     {
       caption:
-        "Stop at the turn. You have lived through 4 seconds, and have seen less than 2 of home's. On the map, time goes up and distance to the right. The yellow line is the light that gets to you now.",
+        "Stop, half way. You have lived through 4 seconds, and have seen less than 2 of your twin's. But the clock at home is far away now, and its light is old when it gets to you.",
+      knobs: { timeScale: 0 },
+      tween: 0,
+      more: {
+        concept: "Doppler factor",
+        text: "At 0.6 c each second of home's clock takes two of yours to be seen: √((1 + 0.6) / (1 − 0.6)) = 2. Coming back it is the other way round, two of theirs in one of yours. It also shifts the colours: red on the way out, blue on the way back. Where it is grey, you would see nothing at all.",
+        doc: "concepts.md#light-speed",
+      },
+    },
+    {
+      caption:
+        "So turn round and look at the clock right in front of you. It is set like the one at home, and its light has only a few steps to go. It is already ahead of yours.",
+      at: watching(AHEAD, 0.24, TURN),
+    },
+    {
+      caption: "Now back home. Watch your twin's clock.",
+      at: watching(BACK, 0.12, TURN),
+      knobs: { timeScale: 0.3 },
+      seconds: 25,
+      until: "reunited",
+    },
+    {
+      caption:
+        "Together again. The clock at home says 10 seconds, yours about 8. It is right beside you, so no light is late: you are 2 seconds younger.",
+      recall: true,
       knobs: { timeScale: 0 },
       tween: 0,
     },
     {
       caption:
-        "Back home. Now you drive into the light that is on its way to you, so home's clock turns blue and goes at twice your pace.",
-      knobs: { timeScale: 0.3 },
+        "But why you? Your twin also saw someone drive away and come back. Take their place, and look for what is different.",
+      at: watching(FROM_HOME, 0.03, 0),
+      knobs: { twins: "home", timeScale: 0 },
+    },
+    {
+      caption: "The traveller's clock is on the roof of the car.",
+      knobs: { timeScale: 0.4 },
+      tween: 0,
+      seconds: 35,
+      until: "turned",
+    },
+    {
+      caption:
+        "Only now do you see the car turn, after 8 of your 10 seconds. It turned at 5, but that light took 3 seconds to get to you.",
+      knobs: { timeScale: 0 },
+      tween: 0,
+    },
+    {
+      caption: "And here it comes, fast.",
+      knobs: { timeScale: 0.2 },
       tween: 0,
       seconds: 25,
       until: "reunited",
     },
     {
       caption:
-        "Together again. Home's clock says 10 seconds, yours about 8. No light is on its way any more, so this is no trick of what you see: you are 2 seconds younger.",
-      knobs: { timeScale: 0 },
+        "That is the difference. The traveller turned, and saw your clock go fast from then on, for half of the trip. You had to wait until you saw the turn, so for you the fast part was short.",
+      knobs: { timeScale: 0, tripMap: "seen" },
       tween: 0,
     },
     {
       caption:
-        "The same trip, looking ahead. All clocks in the street agree with home's. Compare each with yours as you pass it: every one is further ahead of you than the one before.",
-      at: watching(AHEAD, 0.06, -0.6),
-      knobs: { timeScale: 0.2 },
-      seconds: 35,
-      until: "turned",
+        "The same as a map: time goes up, distance to the right. The one who stays goes straight, the traveller takes a detour. In space a detour is longer. In space and time it takes less time.",
+      more: {
+        concept: "Proper time",
+        text: "What a clock shows along its own way. It is the length of that way in spacetime, with a minus sign in Pythagoras' law: τ² = t² − x²/c². The minus is why a detour makes it shorter. All of special relativity is in that one sign.",
+        doc: "near-light-speed.md#the-twins-trip",
+      },
+      knobs: { twins: "travel", timeScale: 0.3, tripMap: "ways" },
+      tween: 0,
     },
+  ],
+};
+
+/** The second part, for those who ask what happened to "moving clocks go slow". */
+export const twinsNow: Tour = {
+  id: "twins-now",
+  thumb: "tour-twins-now",
+  title: "What is “now” at home?",
+  blurb:
+    "The twin paradox, part two: moving clocks do go slow, for both twins. Where is the catch?",
+  caseId: "city",
+  params: { twins: "travel", timeScale: "0", crowd: "3", map: "1", tripMap: "ways" },
+  hideSpeed: true,
+  yourTurn: "younger",
+  steps: [
     {
       caption:
-        "But for you it is the street that moves, so its clocks should go slow, not yours. They do! Just before the turn, what is “now” for you (violet) meets home at only about 3 seconds.",
+        "You are on the twins' trip again, just before the turn. On the map, time goes up and distance to the right. The white dot is you, the yellow line is the light that gets to you now.",
       at: watching(BACK, 0.05, 4.65),
-      knobs: { timeScale: 0 },
     },
     {
       caption:
-        "Just after the turn, it meets home at about 7. Nothing happened to the clock there. You changed your motion, and with it which moments at home you call “now”. Your twin never does that.",
+        "Your clock says 3.7. What does the one at home say right now? You can't see that: what you see left home long ago. You have to work it out.",
+    },
+    {
+      caption:
+        "The violet line joins all that happens “now” for you. It meets home at 3 seconds. For you the street moves, so the clock there goes slow, just as it should.",
+      knobs: { tripMap: "now" },
+    },
+    {
+      caption:
+        "But were the clocks in the street not ahead of yours? They are. For you they are not set alike: the further up the street, the further ahead. So each goes slow, and yet you meet ever later ones.",
+    },
+    {
+      caption:
+        "Now just after the turn. The line tilts the other way, and meets home at 7. Nothing happened to the clock there. You changed how you move, and with it what you call “now”.",
       more: {
         concept: "Relativity of simultaneity",
         text: "Whether two events far apart happen at the same moment depends on how you move. So “now, at home” is no fact that you could look up, but a line that you draw. Turning round tilts the line, and it sweeps over about 4 seconds of home's time.",
         doc: "near-light-speed.md#the-twins-trip",
       },
       at: watching(BACK, 0.05, 5.35),
-      knobs: { timeScale: 0 },
     },
     {
-      caption:
-        "Now you are the twin who stays. The other one's clock is on the roof of the car. It also turns red and goes at half pace, so up to here you both see the same.",
-      at: watching(FROM_HOME, 0.03, -0.3),
-      knobs: { twins: "home", timeScale: 0.3 },
-      seconds: 35,
-      until: "turned",
-    },
-    {
-      caption:
-        "Only now do you see the car turn, after 8 of your 10 seconds. Its fast, blue way back takes just the last 2.",
+      caption: "On the way back it goes slow for you again. Watch the violet line.",
+      knobs: { timeScale: 0.3 },
+      tween: 0,
       seconds: 25,
       until: "reunited",
     },
     {
       caption:
-        "That is the difference. The traveller saw half pace for 4 seconds and double pace for 4: 2 + 8 = 10. You saw half pace for 8 and double pace for 2: 4 + 4 = 8.",
+        "So for you, 3 seconds went by at home before the turn, 3 after it, and 4 while you turned: 10 in all. Your twin never turned. For them your clock simply went slow all the time, and shows 8.",
       knobs: { timeScale: 0 },
-      tween: 0,
-    },
-    {
-      caption:
-        "In space, the straight way is the shortest. In space and time it is the other way round: the straight way takes the most time, and every detour less. Try 0.95 c, and start the trip again.",
-      more: {
-        concept: "Proper time",
-        text: "What a clock shows along its own way. It is the length of that way in spacetime, with a minus sign in Pythagoras' law: τ² = t² − x²/c². The minus is why a detour makes it shorter. All of special relativity is in that one sign.",
-        doc: "near-light-speed.md#the-twins-trip",
-      },
-      knobs: { twins: "travel", timeScale: 0.3 },
       tween: 0,
     },
   ],

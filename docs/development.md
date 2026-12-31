@@ -37,7 +37,9 @@ follows all rays. For the [two black holes](two-black-holes.md), use a slow free
 world is built. A change to a world also changes [its page](README.md#keeping-this-true). A named
 starting view is a link with a name, in `src/cases/views.ts`. A tour goes into the file of its world in
 `src/cases/tours/` and into the list in `src/cases/tours.ts`. `tours.play.test.ts` plays every tour without a picture and fails if a step waits for
-something that never comes. A new world names its class or subclass, one of those in
+something that never comes. Nobody can read and watch at once, so a step in which something happens has a few words, and
+the explanation comes in the next one, with time standing still. A step can ask a question (`ask`), and a later one
+remind the viewer of their answer (`recall`). A new world names its class or subclass, one of those in
 `src/cases/classes.ts`, and the gallery places it and its views from that.
 
 ## Deploy

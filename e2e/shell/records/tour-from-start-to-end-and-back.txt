@@ -39,7 +39,7 @@
   map: —
   panel: Alpha
   toolbar: Worlds About Map Restart Compare Share Controls*
-  body: touring
+  body: touring stage-clear
 > wait 3 s
   · alpha#2 move 0,0,0 look 0,0,0
   · replace #case=alpha&size=3.00228
@@ -89,6 +89,7 @@
 > (alpha: achieve "far")
   · alpha#2 move 0,0,0 look 0,0,0
   tour: First tour · Step 4 of 4 / The end. / Your turn: Go far [‹ Back | Explore this world | Next tour: Second tour | Back to where I was]
+  body: touring
 > wait 2 s
 > click "Back to where I was" in tour
   · beta create

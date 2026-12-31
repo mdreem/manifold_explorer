@@ -176,6 +176,7 @@ export class App {
           this.panel?.refresh();
         },
         linkHere: () => this.link(true),
+        foldPanel: (on) => this.panel?.fold(on),
       },
       this.activity,
       this.dialogs,
@@ -585,7 +586,10 @@ export class App {
     if (!r) return;
     // The second world of a comparison follows the same controls.
     const o = this.panes.second.running;
-    const passed = this.tours.held ? 0 : dt;
+    // A world waits for whoever reads its card, or what it shows would be over before they look. The
+    // drift of a first visit goes on: it is there to be seen behind the card.
+    const reading = this.dialogs.open === "about" && !this.activity.is("drifting");
+    const passed = this.tours.held || reading ? 0 : dt;
     r.instance.update(passed, input, r.values);
     o?.instance.update(passed, input, o.values);
     this.report(r, o);

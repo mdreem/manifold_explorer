@@ -18,6 +18,8 @@ export interface TourStage {
   goTo(place: TourPlace): void;
   /** The link to exactly the present view. */
   linkHere(): string | undefined;
+  /** Folds the panel, or puts it back as it was. */
+  foldPanel(on: boolean): void;
 }
 
 /** Guided tours: beginning one, handing over at its end, and the way back to where you were. */
@@ -49,6 +51,11 @@ export class Tours {
       current: (key) => stage.running()?.values[key],
       leave: (by) => activity.happened(by),
       endCard: (tour) => this.endCard(tour),
+      clearStage: (on) => {
+        // On a phone even the folded panel is in the way (style.css).
+        document.body.classList.toggle("stage-clear", on);
+        stage.foldPanel(on);
+      },
       startTour: (tour) => void this.start(tour),
       goBack: () => {
         const link = this.before;
@@ -94,7 +101,8 @@ export class Tours {
 
   private endCard(tour: Tour): { challenge?: string; next?: Tour; canGoBack: boolean } {
     const entry = this.stage.running()?.entry;
-    const open = entry?.challenges?.find((c) => !prefs.done(entry.id, c.id).get());
+    const left = entry?.challenges?.filter((c) => !prefs.done(entry.id, c.id).get());
+    const open = left?.find((c) => c.id === tour.yourTurn) ?? left?.[0];
     const next = this.tours[(this.tours.indexOf(tour) + 1) % this.tours.length];
     return {
       challenge: open?.text,

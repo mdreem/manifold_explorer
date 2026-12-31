@@ -23,11 +23,12 @@ describe("speed box: worlds where moving has no light-speed effects", () => {
     expect(r.value).toBe("3.0 m/s");
     expect(row(r, "View boost")).toBe("0.60 c");
     expect(row(r, "Time dilation γ")).toBe("1.25");
-    expect(row(r, "Light ahead")).toBe("×2.00 (bluer)");
+    expect(row(r, "Light where you look")).toBe("×2.00 (bluer)");
   });
 
   it("knows the boost's direction", () => {
-    const ahead = (k: object) => row(travelReadout(0, { boostDir: "view", ...k }), "Light ahead");
+    const ahead = (k: object) =>
+      row(travelReadout(0, { boostDir: "view", ...k }), "Light where you look");
     expect(ahead({ beta: -0.6 })).toBe("×0.50 (redder)");
     // Sideways, light seen from straight ahead is shifted by 1/γ alone.
     expect(ahead({ beta: 0.6, boostDir: "right" })).toBe("×0.80 (redder)");
@@ -42,7 +43,7 @@ describe("speed box: worlds where your motion is real motion", () => {
     expect(r.value).toBe("0.20 c");
     expect(row(r, "You")).toBe("standing still");
     expect(row(r, "View boost")).toBe("0.20 c");
-    expect(row(r, "Light ahead")).toBe("×1.22 (bluer)");
+    expect(row(r, "Light where you look")).toBe("×1.22 (bluer)");
   });
 
   it("shows the relativistic sum, not the plain one", () => {
@@ -63,7 +64,7 @@ describe("speed box: worlds where your motion is real motion", () => {
     expect(r.title).toBe("You move at");
     expect(r.value).toBe("0.35 c");
     expect(row(r, "In metres")).toBe("14.0 m/s");
-    expect(row(r, "Light ahead")).toBeUndefined();
+    expect(row(r, "Light where you look")).toBeUndefined();
   });
 
   it("never reaches light speed", () => {

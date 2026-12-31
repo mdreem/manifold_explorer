@@ -87,6 +87,13 @@ describe("TourRun", () => {
     }
   });
 
+  it("waits for an answer to a question, however long it takes", () => {
+    const steps = [{ caption: "Which?", ask: ["This", "That"] }, { caption: "The end." }];
+    const r = new TourRun({ ...tour, steps }, () => undefined);
+    r.enter(0);
+    expect(advance(r, 90).done).toBe(false);
+  });
+
   it("never ends the last step by itself", () => {
     const r = run();
     r.enter(3);

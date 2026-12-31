@@ -2,12 +2,13 @@ import type { Action } from "./bindings";
 import type { Credit } from "./credits";
 
 /** How the player is moving right now; shown as a chip above the controls legend. */
-export type Mode = "fly" | "walk" | "ship";
+export type Mode = "fly" | "walk" | "ship" | "ride";
 
 export const MODE_LABEL: Record<Mode, string> = {
   fly: "Flying",
   walk: "Walking",
   ship: "Ship",
+  ride: "Riding",
 };
 
 /** One row of the legend: key caps for these actions (or the pointer), and what they do. */

@@ -31,6 +31,8 @@ export class TourRun {
   /** Real seconds into the current step (the reader's clock; frames may be slow). */
   read = 0;
   private reached = false;
+  /** What the viewer answered to a question of this tour. */
+  answer?: string;
   private glides: Glide[] = [];
   private tween = DEFAULT_TWEEN;
 
@@ -124,6 +126,8 @@ export class TourRun {
           boost: s.boost ?? false,
         }
       : IDLE;
+    // Only an answer ends a question.
+    if (s.ask) return { autopilot, knobs, done: false };
     // A milestone ends the step once its caption has been on screen a moment.
     const done = s.until
       ? (this.reached && this.read > 2) || this.t >= this.duration

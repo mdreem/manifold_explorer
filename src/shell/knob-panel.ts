@@ -224,6 +224,21 @@ export class KnobPanel {
     (folder.element.querySelector(".tp-fldv_c") ?? folder.element).append(row);
   }
 
+  /** Whether the panel was open before it was folded for a tour. */
+  private wasOpen?: boolean;
+
+  /** Folds the panel to its title, or puts it back as it was. The viewer can still open it. */
+  fold(on: boolean): void {
+    if (on === (this.wasOpen !== undefined)) return;
+    if (on) {
+      this.wasOpen = this.pane.expanded;
+      this.pane.expanded = false;
+    } else {
+      this.pane.expanded ||= this.wasOpen!;
+      this.wasOpen = undefined;
+    }
+  }
+
   /** Shows values changed from outside the panel (a pasted link, a reset). */
   refresh(): void {
     this.applying = true;
