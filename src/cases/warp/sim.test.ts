@@ -185,6 +185,9 @@ describe("where it arrives", () => {
     expect(sim.status()).toContain("at rest");
     expect(sim.speed().value).toBe("0.00 c");
     const { clock } = sim;
+    sim.onButton("arriveFar");
+    expect(sim.place[0] - sim.at[0]).toBeCloseTo(-30, 3);
+    expect(sim.status()).toBe("it still has 30.0 to go · nothing to see yet");
     sim.onButton("arrive");
     expect(sim.clock).toBeLessThan(clock - 10);
     sim.place.forEach((x, i) => expect(x).toBeCloseTo(start[i], 3));

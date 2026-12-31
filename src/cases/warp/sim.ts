@@ -15,7 +15,7 @@ import {
 import type { Simulation } from "../../shell/split-world";
 import { substeps } from "../../shell/substeps";
 import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
-import { firstSight, placeAt, sightsOf } from "../../warp/arrival";
+import { firstSight, placeAt, sightsOf, timeAt } from "../../warp/arrival";
 import { hiddenCone, placeAbreast, profile } from "../../warp/geometry";
 import { WARP_KNOBS, type WarpKnobs } from "./knobs";
 import { TRACK_PERIOD, bubbleOf, holdRadius, speedNow, stopOf } from "./scene";
@@ -64,6 +64,8 @@ const ABOVE = 2.6;
 const LOOK_AT: Vec3 = [0.5, 0, 0.3];
 /** Slower than light it is in sight all the time, so its arrival starts when they see it this far away. */
 const IN_SIGHT = 45;
+/** How far away the ship really is at first if you want to follow it on the map. */
+const FAR_AWAY = 30;
 /** How long before the first sight of it the picture starts, in seconds. */
 const WAIT = 2.5;
 /** Where along the track the bubble stops: between two beacons. */
@@ -188,16 +190,17 @@ export class WarpSim implements Simulation<WarpKnobs> {
 
   onButton(key: string): void {
     if (key === "again") this.passAgain();
-    if (key === "arrive") {
-      this.startArrival(this.place);
+    if (key === "arrive" || key === "arriveFar") {
+      this.startArrival(this.place, key === "arriveFar");
       this.passTime = 0;
     }
   }
 
-  /** The bubble comes once more, for someone at this place (counted from where it stops). */
-  private startArrival(place: Vec3): void {
+  /** The bubble comes once more, for someone at this place (counted from where it stops), from far away if asked for. */
+  private startArrival(place: Vec3, far = false): void {
     const { k } = this;
     this._clock = arrivalStart(k, place);
+    if (far) this._clock = Math.min(this._clock, timeAt(stopOf(k), FAR_AWAY));
     this._at = ofBubble(k, place, this._clock);
     this._track = mod(STOP_ON_TRACK + placeAt(stopOf(k), this._clock), TRACK_PERIOD);
     this.carried = false;
@@ -338,7 +341,11 @@ export class WarpSim implements Simulation<WarpKnobs> {
   /** What someone who waits sees by now. */
   private arrivalStatus(): string {
     const { ship: latest } = sightsOf(stopOf(this.k), this.k.radius, this.place, this._clock);
-    if (!latest) return "it is on its way · nothing to see yet";
+    if (!latest) {
+      const left = -placeAt(stopOf(this.k), this._clock);
+      const really = left < 0.05 ? "it is already here" : `it still has ${left.toFixed(1)} to go`;
+      return `${really} · nothing to see yet`;
+    }
     if (latest.v < 0.005) return `stopped ${this._clock.toFixed(1)} ago · you see it at rest`;
     const seen = `you see it at ${latest.v.toFixed(2)} c`;
     return this._clock < 0 ? `it still brakes · ${seen}` : `it has stopped · ${seen}`;

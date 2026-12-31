@@ -48,13 +48,15 @@ are past, and a second, dark image of the bubble that runs backwards.
   2. _The ship grows out of the flash_ and settles, at first bluer than it is. The bent grid around it straightens out as space comes to rest.
   3. _A dark image goes back_ the way it came and shrinks. It is the last part of the trip in reverse, without the ship.
 
+  "Arrive again, from far away" starts earlier. The map then shows the ship come and stop while the picture still shows nothing.
+
   Slower than light there is no flash and no second image: you see the ship come and stop.
 
 - **The image that goes back is hard to see**, and that is right. It is a dark spot with a bent rim that sends out no
   light. In front of the grid, beacons or many stars it shows as a hole, and in front of black sky as nothing. It also shrinks as it
   goes. "Show the wall" paints both images. The starting view "There twice, and going back" looks
   down on the grid with the wall painted, and shows them part.
-- **The map** for those outside is at rest with the track. It shows where the bubble is now and the two places where it is
+- **The map** for those outside is at rest with the track. It shows where the bubble really is now (white), even while nobody can see it, and dashed the two places where it is
   seen. These are about right: light is taken to go straight on through the wall (`imagesOf`).
 - **Alongside:** nobody can keep up beside a bubble faster than light, and slower than light someone who did would see
   their own aberration on top. So this view is a film from a row of cameras at rest along the track, each taking one picture

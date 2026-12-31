@@ -43,6 +43,17 @@ export function placeAt(stop: Stop, t: number): number {
   return -stop.v * (stop.brake * s ** 3 * (1 - s / 2) + cruise);
 }
 
+/** When it still has this far to go. A bubble that hardly moves gets no more than LOOK_BACK of time for it. */
+export function timeAt(stop: Stop, way: number): number {
+  let [low, high] = [-LOOK_BACK, 0];
+  for (let i = 0; i < 40; i++) {
+    const mid = (low + high) / 2;
+    if (placeAt(stop, mid) < -way) low = mid;
+    else high = mid;
+  }
+  return low;
+}
+
 /** One RK4 step back in time from time t, of length h. */
 function stepAt(b: Bubble, stop: Stop, y: Ray, t: number, h: number): Ray {
   const at = (time: number): Bubble => ({ ...b, v: speedAt(stop, time) });

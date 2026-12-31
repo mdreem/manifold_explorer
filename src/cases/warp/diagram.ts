@@ -29,7 +29,7 @@ function across([, y, z]: Vec3, least: number): Vec3 | undefined {
   return Math.hypot(y, z) > least ? norm3([0, y, z]) : undefined;
 }
 
-const NOW = "#c8d0e0";
+const NOW = "#ffffff";
 const SEEN = "#7fd8c8";
 const OLDER = "#ff9a6a";
 const YOU = "#ffd25a";
@@ -122,14 +122,36 @@ function drawTrack({ ctx, width, height, aspect }: DiagramContext, sim: WarpSim)
     ctx.moveTo(...you);
     ctx.lineTo(...place(x, 0));
     ctx.stroke();
+    // Dashed: it only looks as if it were there.
+    ctx.setLineDash([3, 3]);
     ring(x, colour);
+    ctx.setLineDash([]);
     if (k.ship && x === ship) dot(place(x, 0), colour, 2);
   }
 
-  ctx.setLineDash([3, 3]);
+  // Where it really is, whether anybody can see it or not.
+  ctx.lineWidth = 2;
   ring(0, NOW);
-  ctx.setLineDash([]);
-  if (k.ship) dot(place(0, 0), NOW, 2);
+  ctx.lineWidth = 1;
+  const [nowX, nowY] = place(0, 0);
+  if (k.ship) {
+    ctx.fillStyle = NOW;
+    ctx.beginPath();
+    ctx.moveTo(nowX + 7, nowY);
+    ctx.lineTo(nowX - 5, nowY - 5);
+    ctx.lineTo(nowX - 5, nowY + 5);
+    ctx.fill();
+  }
+  ctx.fillStyle = NOW;
+  ctx.font = "12px ui-sans-serif, system-ui";
+  ctx.textAlign = "center";
+  const label = "really here";
+  const wide = ctx.measureText(label).width / 2 + 4;
+  ctx.fillText(
+    label,
+    Math.min(Math.max(nowX, wide), width - wide),
+    nowY - Math.max(scale * b.radius, 7) - 6,
+  );
   if (host !== undefined) dot(place(host, 0), WAITING, 3);
   if (speedNow(sim) > 0) {
     const [x, y] = place(1.2 * b.radius, 0);
@@ -157,7 +179,7 @@ function drawTrack({ ctx, width, height, aspect }: DiagramContext, sim: WarpSim)
   ctx.restore();
 
   legend(ctx, 10, height - 34, [
-    [NOW, "where it is now"],
+    [NOW, "where it really is now"],
     [YOU, "you, and your view"],
     ...(host !== undefined ? ([[WAITING, "the ship that waits"]] as [string, string][]) : []),
   ]);
