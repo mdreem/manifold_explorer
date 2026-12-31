@@ -33,11 +33,11 @@ different in different directions, and light takes several ways to the same ball
 
 ## Exact and estimated
 
-| What                                  |                   | Note                                                                                                      |
-| ------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------- |
-| Geodesics, gluing, parallel transport | **Exact**         | Up to the steps of the integrator.                                                                        |
-| Edge of the ball and the arms         | **Approximation** | They are shapes in coordinates, small compared with the space. A true ball of Nil or Sol is no ellipsoid. |
-| Fog, tints of the copies              | **Choice**        | Fog shows distance, a tint tells copies apart.                                                            |
+| What                                  |                   | Note                                                                                                                                                                                         |
+| ------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Geodesics, gluing, parallel transport | **Exact**         | Up to the steps of the integrator.                                                                                                                                                           |
+| Edge of the ball and the arms         | **Approximation** | They are shapes in coordinates, small compared with the space. The ball is never larger than 0.4 of the box, so that it does not stick out of it. A true ball of Nil or Sol is no ellipsoid. |
+| Fog, tints of the copies              | **Choice**        | Fog shows distance, a tint tells copies apart.                                                                                                                                               |
 
 ## Checked
 

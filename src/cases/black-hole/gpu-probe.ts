@@ -51,23 +51,36 @@ export const generalTracer = (code: string): string =>
 
 /**
  * A ship at radius r that looks at the hole, this far (radians) from the axis. It hovers, or, where
- * nothing can, it rests in the Kerr–Schild time slices.
+ * nothing can, it rests in the Kerr–Schild time slices. `round` turns ship and view round the axis, and `axes`
+ * (right, up, back) make it look elsewhere.
  */
-export function simAt(r: number, angle: number, some: Partial<BhKnobs>): BhSim {
+export function simAt(
+  r: number,
+  angle: number,
+  some: Partial<BhKnobs>,
+  round = 0,
+  axes?: readonly (readonly number[])[],
+): BhSim {
   const sim = new BhSim();
   const k = { ...defaultsOf(BH_KNOBS), spin: 0.94, ...some };
   sim.update(0, IDLE_INPUT, k);
   const [s, c] = [Math.sin(angle), Math.cos(angle)];
-  const x = Math.sqrt(r * r + k.spin * k.spin) * s;
-  const z = r * c;
-  const { f, l } = field(k.spin, x, 0, z);
+  const [sr, cr] = [Math.sin(round), Math.cos(round)];
+  const turned = ([p, q, z]: readonly number[]) => [p * cr - q * sr, p * sr + q * cr, z];
+  const at = turned([Math.sqrt(r * r + k.spin * k.spin) * s, 0, r * c]) as [number, number, number];
+  const { f, l } = field(k.spin, ...at);
   const w = Math.sqrt(1 + f);
   const u =
     f < 1
       ? [1 / Math.sqrt(1 - f), 0, 0, 0]
       : [w, (-f * l[0]) / w, (-f * l[1]) / w, (-f * l[2]) / w];
-  const p = lower(metric(k.spin, x, 0, z), u);
-  const pose = [0, x, 0, z, ...p, 0, 1, 0, -c, 0, s, s, 0, c, f < 0.92 ? 0 : 1];
+  const p = lower(metric(k.spin, ...at), u);
+  const view = axes ?? [
+    [0, 1, 0],
+    [-c, 0, s],
+    [s, 0, c],
+  ];
+  const pose = [0, ...at, ...p, ...view.flatMap(turned), f < 0.92 ? 0 : 1];
   if (!sim.setPose(pose.map((v) => v.toPrecision(12)).join("_"))) throw new Error("bad pose");
   return sim;
 }

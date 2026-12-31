@@ -225,7 +225,11 @@ fn trace(x0: vec3f, p0: vec4f) -> Seen {
       wall = turn * 1.001;
     }
   }
-  let max_steps = i32(P.steps.x);
+  // From inside the horizon, whatever is left now comes from outside, and for a fast hole much of it winds
+  // round many times just above the horizon. Such rays are few and among the brightest, so they get more steps,
+  // and more still if the steps are small.
+  let from_outside = surface == 0.0 && bl_radius(x, a) < rh && wall >= 1e9;
+  let max_steps = i32(P.steps.x * select(1.0, min(8.0 / min(finer(), 1.0), 32.0), from_outside));
   let esc = P.steps.z;
   // Prograde equatorial photon orbit: no ray moving inwards inside it gets back out.
   let r_ph = 2.0 * (1.0 + cos(2.0 / 3.0 * acos(-a)));

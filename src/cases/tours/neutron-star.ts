@@ -13,7 +13,7 @@ export const roundANeutronStar: Tour = {
         "A ball 25 km across with the mass of two suns. The net on it is painted on. This is how it would look if light went straight: you see less than half of it.",
       more: {
         concept: "Neutron star",
-        text: "What is left when a heavy star's core collapses. A teaspoon of it weighs billions of tonnes. Any denser and it would become a black hole. Size, mass and hot spots here are those measured for a real one, PSR J0740+6620.",
+        text: "What is left when a heavy star's core collapses. A teaspoon of it weighs billions of tonnes. With much more mass it would become a black hole. Size, mass and hot spots here are those measured for a real one, PSR J0740+6620.",
         doc: "neutron-star.md",
       },
     },
@@ -54,10 +54,10 @@ export const roundANeutronStar: Tour = {
     },
     {
       caption:
-        "It turns 347 times per second, here slowed down 10,000 times. The bright spots are hot ground at a million degrees. They hardly ever leave your sight.",
+        "It turns 347 times per second, here slowed down 10,000 times. The bright spots are hot ground at a million degrees. At least one of them is always in sight.",
       more: {
         concept: "Pulse-profile modelling",
-        text: "A spot that goes round the back should vanish. The more a star bends light, the less it fades. So the flicker of X-rays tells how large and heavy a star is, and from that follows how matter behaves at such a density. A telescope on the space station does this.",
+        text: "Without bending, a spot would be gone for half of each turn. The more a star bends light, the shorter it is gone and the less it fades. So the flicker of X-rays tells how large and heavy a star is, and from that follows how matter behaves at such a density. A telescope on the space station does this.",
         doc: "concepts.md#gravity",
       },
       knobs: { slowMotion: 100 },
@@ -101,7 +101,7 @@ export const roundANeutronStar: Tour = {
         "The ground. Light bends down over the horizon, so you see almost twice as far as on a ball of this size without gravity.",
       more: {
         concept: "Horizon",
-        text: "On a ball without gravity you see as far as a straight line that touches the ground. Here that line itself bends down and follows the ground for a while. From 30 m up you see 7.0° round the star, instead of 3.6°.",
+        text: "On a ball without gravity you see as far as a straight line that touches the ground. Here that line itself bends down and follows the ground for a while. From 25 m up you see 7.0° round the star, instead of 3.6°.",
         doc: "neutron-star.md#things-to-look-for",
       },
       seconds: 5,

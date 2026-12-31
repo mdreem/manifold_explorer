@@ -13,7 +13,7 @@ const about: About = {
     "Drag the strength slowly from flat to chaos. First galaxies are stretched into arcs, then the Earth is there twice, then in pieces.",
     "Put a wall in the sun behind it and fly round to look at it: bright lines, as on the floor of a swimming pool. They are called caustics.",
     "Move the wall away: the lines get sharp, cross, and spread.",
-    "Set the strength to Real and the zoom to 100, then switch between Real and Flat. The small shift is what telescopes measure.",
+    "Set the strength to Real and the zoom to 100, then switch between Real and Flat. The shift is small, and telescopes can not see it, since nobody knows where a galaxy would be without it. They see how it stretches shapes.",
     "Switch on “Show the lumps” and compare: blue dips magnify what is behind them, orange bumps shrink it.",
     "Add fine structure: glass turns into frosted glass.",
     "Fly into the ball. The sky around you is as twisted as the ball was from outside, and your clock runs faster or slower from place to place.",

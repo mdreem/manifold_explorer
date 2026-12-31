@@ -54,7 +54,7 @@ const HOROSPHERE_KNOBS = [
   {
     kind: "select",
     key: "side",
-    hint: "Inside: the horoball is below you and the ground rises all round like a bowl. Outside: it falls away like a planet.",
+    hint: "Inside: the horoball is above and around you, and the ground rises like a bowl. Outside: it is below you, and the ground falls away like a planet.",
     primary: true,
     label: "Stand",
     options: {

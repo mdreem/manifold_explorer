@@ -4,7 +4,8 @@
 it, go round it in a free orbit, or fly down to the ground.
 
 **Why.** Nothing denser lets light get away. It bends its own light so far that you see most of
-its far side from the front. That is also how its size is known: a hot spot that goes round the back does not vanish.
+its far side from the front. That is also how its size is known: a hot spot that goes round the back is gone
+for a much shorter time than half a turn. From the start view that is 14 % of each turn for one spot and 24 % for the other, never both at once.
 
 ## How it works
 
@@ -14,8 +15,8 @@ its far side from the front. That is also how its size is known: a hot spot that
   same in all directions. With u = GM/(c² r) its path obeys u″ = 3u² − u. Without the 3u² it is a straight line.
 - **Whether a ray meets the star is known before it is followed.** The number b = L/E stays constant along the ray, and it
   fixes how close the ray comes. Only the place where it lands takes steps.
-- **Light takes time.** Each point of the ground is drawn where it was when its light left. From the edge of the star it takes at least
-  40 µs longer than from the middle. In that time the star turns by 5°.
+- **Light takes time.** Each point of the ground is drawn where it was when its light left. From the edge of the star it takes
+  93 µs longer than from the middle, seen from the start. In that time the star turns by 12°.
 - **Colour comes from both ends of the ray** (`shift.wgsl`), again by constants of motion. Light on its way up
   loses energy. The side that turns towards you gains some, since the ground there moves at up to 13 % of light speed.
 - **In an orbit you move.** The orbit's speed goes through the same change of frame as the view boost, so stars ahead bunch up and turn
@@ -24,26 +25,27 @@ its far side from the front. That is also how its size is known: a hot spot that
 ### Things to look for
 
 - **How much of it is in sight:** 81 % from the start, 93 % from far away, and half with "Light bending" off.
-- **The horizon, from 30 m up:** 7.0° of the ground away instead of 3.6°, because light bends down over it.
+- **The horizon, from 25 m up:** 7.0° of the ground away instead of 3.6°, because light bends down over it. Heights are differences of the
+  coordinate r. A ruler held upright on the ground would show 1.4 times as much.
 - **The orbit at 18 km** from the centre goes at half the speed of light. It is the lowest stable one.
-- **A star that is too small.** Below about 10 km you see all of its surface at once. Below 9.2 km light can go round it,
-  and the surface repeats at the edge.
+- **A star that is too small.** Below about 10 km you see all of its surface at once, and what lies opposite begins to repeat at
+  the edge. Below 9.2 km light can go round it as often as it likes, and all of the surface repeats without end.
 
 ## Exact and estimated
 
-| What                           |                   | Note                                                                                                                                                                                       |
-| ------------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Light paths, delay, shifts     | **Exact**         | For a round star that does not drag space along.                                                                                                                                           |
-| A round star, no frame drag    | **Approximation** | At this speed the real one is a little flattened, and drags space along a little.                                                                                                          |
-| Size, mass, speed, spots       | **Estimate**      | The best fit of Salmi et al. The radius is uncertain by about 1 km, and other places for the spots fit nearly as well. Round spots are part of their model.                                |
-| Ground between the spots       | **Estimate**      | 280,000 K. It was not measured for this star. The value is taken from another pulsar, PSR J0437−4715.                                                                                      |
-| Light from the ground          | **Approximation** | A black body, equally bright from every side. A real atmosphere of hydrogen would beam it.                                                                                                 |
-| Colours in the X-ray camera    | **Choice**        | Frequencies are divided by 200. The stars in the sky are shown in visible light all the same.                                                                                              |
-| Net or map on the ground       | **Choice**        | An aid. A real star has no such marks. "None" takes them away. Nemiroff used a map of the Earth.                                                                                           |
-| Slow motion                    | **Choice**        | At 346 turns per second you would see a blur.                                                                                                                                              |
-| That you can be there          | **Choice**        | The push, the tides and the X-rays would each kill you.                                                                                                                                    |
-| Radius below 3 GM/c²           | **Choice**        | **Beyond reality.** 9.2 km at 2.07 suns. By what is known about dense matter, no star is smaller. The slider goes there because Nemiroff showed it and light does its oddest things there. |
-| Haze where stars lie too close | **Approximation** | Near the star's edge the sky is squeezed so much that single stars merge.                                                                                                                  |
+| What                           |                   | Note                                                                                                                                                                                                                                                                                 |
+| ------------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Light paths, delay, shifts     | **Exact**         | For a round star that does not drag space along.                                                                                                                                                                                                                                     |
+| A round star, no frame drag    | **Approximation** | The real one is 1.8 % flatter at the poles (formula of [AlGendy and Morsink 2014](sources.md#algendy2014)), and dragging changes the colour at its edge by about 0.3 %. With the turning speed at its highest the star would be about 8 % flatter, and a light, large one much more. |
+| Size, mass, speed, spots       | **Estimate**      | Salmi et al. Size and mass are the medians of their samples, the spots those of the one sample that fits best, which has 11.24 km and 2.005 suns. The radius is uncertain by about 1 km, and other places for the spots fit nearly as well. Round spots are part of their model.     |
+| Ground between the spots       | **Estimate**      | 280,000 K. It was not measured for this star. The value is taken from another pulsar, PSR J0437−4715.                                                                                                                                                                                |
+| Light from the ground          | **Approximation** | A black body, equally bright from every side. A real atmosphere of hydrogen would beam it.                                                                                                                                                                                           |
+| Colours in the X-ray camera    | **Choice**        | Frequencies are divided by 200. The stars in the sky are shown in visible light all the same.                                                                                                                                                                                        |
+| Net or map on the ground       | **Choice**        | An aid. A real star has no such marks. "None" takes them away. Nemiroff used a map of the Earth.                                                                                                                                                                                     |
+| Slow motion                    | **Choice**        | At 346 turns per second you would see a blur.                                                                                                                                                                                                                                        |
+| That you can be there          | **Choice**        | The push, the tides and the X-rays would each kill you.                                                                                                                                                                                                                              |
+| Radius below 3 GM/c²           | **Choice**        | **Beyond reality.** 9.2 km at 2.07 suns. By what is known about dense matter, no star is smaller. The slider goes there because Nemiroff showed it and light does its oddest things there.                                                                                           |
+| Haze where stars lie too close | **Approximation** | Near the star's edge the sky is squeezed so much that single stars merge.                                                                                                                                                                                                            |
 
 ## Checked
 

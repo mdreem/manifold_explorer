@@ -19,6 +19,11 @@ export interface Moment {
   readonly away: number;
   /** Speed away from home, in units of c; negative on the way back. */
   readonly speed: number;
+  /**
+   * Length of the road that has gone by, by the traveller's own rods (light-seconds). A road that goes by
+   * faster is shorter, so this is a sum over the way: ∫ |v| dτ.
+   */
+  readonly rolled: number;
 }
 
 /** A stretch with an even push, from its beginning on. */
@@ -29,7 +34,11 @@ interface Leg {
   readonly rapidity: number;
   /** Gain of rapidity per second on board. */
   readonly push: number;
+  readonly rolled: number;
 }
+
+/** ∫ |tanh η| dη from 0 to the rapidity η. */
+const roll = (rapidity: number): number => Math.sign(rapidity) * Math.log(Math.cosh(rapidity));
 
 /** The traveller `s` of their own seconds into a stretch. */
 function onLeg(leg: Leg, s: number): Moment & { readonly rapidity: number } {
@@ -46,6 +55,8 @@ function onLeg(leg: Leg, s: number): Moment & { readonly rapidity: number } {
     own: leg.own + s,
     away: leg.away + x,
     speed: Math.tanh(rapidity),
+    rolled:
+      leg.rolled + Math.abs(push ? (roll(rapidity) - roll(from)) / push : Math.tanh(from) * s),
     rapidity,
   };
 }
@@ -79,7 +90,7 @@ export class RoundTrip {
     const top = Math.atanh(speed);
     const push = top / PUSH;
     const cruise = (this.home - shortestTrip(speed)) / (2 * Math.cosh(top));
-    const legs: Leg[] = [{ home: 0, own: 0, away: 0, rapidity: 0, push: PUSH }];
+    const legs: Leg[] = [{ home: 0, own: 0, away: 0, rapidity: 0, push: PUSH, rolled: 0 }];
     const then = (seconds: number, next: number): void => {
       legs.push({ ...onLeg(legs[legs.length - 1], seconds), push: next });
     };
@@ -105,14 +116,14 @@ export class RoundTrip {
 
   /** The traveller when their own clock shows `own`. Before 0 and after the end they are at home. */
   atOwn(own: number): Moment {
-    if (own <= 0) return { home: own, own, away: 0, speed: 0 };
+    if (own <= 0) return { home: own, own, away: 0, speed: 0, rolled: 0 };
     const leg = this.leg((l) => own >= l.own);
     return onLeg(leg, own - leg.own);
   }
 
   /** The traveller when the clocks at home show `home`. */
   atHome(home: number): Moment {
-    if (home <= 0) return { home, own: home, away: 0, speed: 0 };
+    if (home <= 0) return { home, own: home, away: 0, speed: 0, rolled: 0 };
     const leg = this.leg((l) => home >= l.home);
     return onLeg(leg, secondsInto(leg, home));
   }

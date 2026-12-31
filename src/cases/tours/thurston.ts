@@ -19,7 +19,7 @@ export const nilAndSol: Tour = {
     },
     {
       caption:
-        "We fly straight ahead. In Nil a straight line sideways also climbs, like a screw, so the copies around you seem to twist.",
+        "We fly straight ahead. In Nil a level straight line stays level, but one that climbs or sinks at all winds like a screw, so the copies around you seem to twist.",
       seconds: 8,
       move: [0, 0, 1],
       more: {
@@ -30,7 +30,7 @@ export const nilAndSol: Tour = {
     },
     {
       caption:
-        "Now we look along the blue arms. This is the one direction without a twist. Light round it comes along screws, and so the picture winds about the middle.",
+        "Now we look along the blue arms. This is the one direction round which Nil looks the same on all sides. Light round it comes along screws, and so the picture winds about the middle.",
       at: "p1_0.3_-0.25_0_-1_0_0_0_1_0_0_0_-1",
       seconds: 8,
       move: [0, 0, 0.5],
@@ -42,7 +42,7 @@ export const nilAndSol: Tour = {
       move: [0, 0, 0.6],
       more: {
         concept: "Non-abelian group",
-        text: "One cell to the right and then one ahead leads to another copy than one ahead and then one to the right. The order counts, as with turning a dice. In a flat closed universe it does not.",
+        text: "One cell to the right and then one ahead leads to another copy than one ahead and then one to the right. The order counts, as with turning a dice. In a flat 3-torus it does not.",
         doc: "twisted-spaces.md#how-it-works",
       },
     },
@@ -56,13 +56,13 @@ export const nilAndSol: Tour = {
       move: [0, 0, 1],
       more: {
         concept: "Sol",
-        text: "Go up, and everything along red gets longer and everything along green gets shorter, by the same factor. Go down, and it is the other way round. So Sol has no axis that you could turn it about. No other of the eight geometries is as uneven.",
+        text: "Go up, and everything along red gets longer and everything along green gets shorter, by the same factor. Go down, and it is the other way round. So Sol has no axis that you could turn it about by any angle. No other of the eight geometries is as uneven.",
         doc: "twisted-spaces.md#how-it-works",
       },
     },
     {
       caption:
-        "Looking round. No two directions are alike, except for one symmetry: turn by a quarter and swap up and down.",
+        "Looking round. Few directions are alike: Sol only has mirrors, left–right and front–back, and a quarter turn that also swaps up and down.",
       seconds: 9,
       look: [0.35, 0, 0],
       more: {

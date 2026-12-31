@@ -12,9 +12,9 @@ const about: About = {
   tryThis: [
     "Switch “Light bending” off and on: the ground from round the back comes into view at the edge.",
     "Fly down to the ground (W) and look at the horizon: light bends down over it, so you see almost twice as far as on a ball without gravity.",
-    "Watch a hot spot go round the back. It hardly leaves your sight. That is how the star's size was measured.",
+    "Watch a hot spot go round the back. It is gone for only a small part of each turn. That is how the star's size was measured.",
     "Choose “Orbit freely” and go closer: at 18 km from the centre an orbit takes half the speed of light.",
-    "Make the star too small: from about 10 km on you see its whole surface at once, and below 9 km you see it more than once, at the edge.",
+    "Make the star too small: from about 10 km on you see its whole surface at once, and the smaller it gets, the more of it you see twice, at the edge.",
   ],
 };
 

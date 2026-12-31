@@ -90,7 +90,11 @@ export class ClosedSim implements Simulation<ClosedKnobs> {
     // Every time, because a tour may come back to the step that waits for it.
     this.reached.push("wall");
     if (this.crossed > 1) return;
-    this.news.push("Through a wall: you came back in through the face glued to it.");
+    this.news.push(
+      this.k.space === "right-angled"
+        ? "Through a mirror: you go on as your own mirror image. A real one would stop you."
+        : "Through a wall: you came back in through the face glued to it.",
+    );
   }
 
   status(): string {

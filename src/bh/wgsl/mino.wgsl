@@ -123,22 +123,17 @@ struct MinoStart {
 // The constants and the polar motion of a ray at x with covariant momentum p.
 fn mino_start(x: vec3f, p: vec4f, a: f32) -> MinoStart {
   // No 1/sin θ or 1/Δ, so this holds on the spin axis. The polar direction m = (sin θ cos φ̃,
-  // sin θ sin φ̃, cos θ) is the Kerr–Schild l, and dm/dλ is w's part tangent to it. Near the axis
-  // sin θ = |x_xy| / √(r² + a²) avoids the f32 cancellation in √(1 − cos²θ).
+  // sin θ sin φ̃, cos θ) is the Kerr–Schild l, and dm/dλ is w's part tangent to it. Without sin and
+  // cos: WGSL lets them be off by 2⁻¹¹, and v = w − (w·m) m multiplies an error in m by r / b.
   let r = bl_radius(x, a);
   let ct = x.z / r;
-  var st = sqrt(max(1.0 - ct * ct, 0.0));
-  if (st < 0.1) {
-    st = length(x.xy) / sqrt(r * r + a * a);
-  }
-  let pk = atan2(x.y, x.x) - atan2(a, r);
   var c: MinoC;
   c.a = a;
   c.E = -p.x;
   c.L = x.x * p.z - x.y * p.y;
   c.ae2 = a * a * c.E * c.E;
   var s: MinoStart;
-  s.m = vec3f(st * cos(pk), st * sin(pk), ct);
+  s.m = vec3f(vec2f(r * x.x + a * x.y, r * x.y - a * x.x) / (r * r + a * a), ct);
   let w = vec3f(r * p.y + a * p.z, r * p.z - a * p.y, r * p.w);
   s.v = w - dot(w, s.m) * s.m;
   // Q = p_θ² + cos²θ (L²/sin²θ − a²E²), with p_θ = −v_z/sin θ. Near the axis sin θ → 0, but

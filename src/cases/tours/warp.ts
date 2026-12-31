@@ -37,10 +37,10 @@ export const pastLightSpeed: Tour = {
     },
     {
       caption:
-        "Past light speed the middle goes black. Light from the stars straight behind never gets here any more. Nothing was felt on board.",
+        "Past light speed the middle goes black. Light from the stars straight behind never gets here any more, and what other stars send there is too red and faint to see. Nothing was felt on board.",
       more: {
         concept: "Horizon",
-        text: "Light from behind swims after us, but the river is faster. It never gets here. That is a horizon, as with a black hole, though there is no mass. At 2 c, everything within 60° of straight behind is hidden.",
+        text: "Light from behind swims after us, but the river is faster. It never gets here. That is a horizon, as with a black hole, though there is no mass. At 2 c, no star within 60° of straight behind can be seen.",
         doc: "warp-drive.md#how-it-works",
       },
       knobs: { warp: 2 },

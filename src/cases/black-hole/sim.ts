@@ -399,7 +399,7 @@ export class BhSim implements Simulation<BhKnobs> {
       this.hoverAt(here);
       this.letGo = true;
       this.news.push(
-        "No rocket can hover any closer: you are falling freely now. Keep going to cross the horizon.",
+        "This is as close as this ship hovers: you are falling freely now. Keep going to cross the horizon.",
       );
     }
   }

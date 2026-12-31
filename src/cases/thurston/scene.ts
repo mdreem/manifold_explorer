@@ -1,5 +1,5 @@
 import { boostOf } from "../observer-boost";
-import type { ThurstonSim } from "./sim";
+import { type ThurstonSim, ballOf } from "./sim";
 
 /** Numbers in the shader's uniforms. */
 export const UNIFORMS = 44;
@@ -22,7 +22,7 @@ export function writeUniforms(
   d.set([(fy * height) / width, fy, 2 / (fy * height), sim.time], 16);
   d.set([...basis[0], ...basis[1]], 20);
   d.set([...inv[0], ...inv[1]], 24);
-  d.set([lattice.height, k.ball, k.arm, k.arms ? 1 : 0], 28);
+  d.set([lattice.height, ballOf(k), k.arm, k.arms ? 1 : 0], 28);
   d.set([k.steps, k.maxStep, k.fog, HIT], 32);
   d.set([k.exposure, k.tint ? 1 : 0, boost?.doppler ? 1 : 0, 0], 36);
   d.set([...(boost?.u ?? [0, 0, 0]), boost?.gamma ?? 1], 40);

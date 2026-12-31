@@ -88,7 +88,7 @@ export const WORMHOLE_KNOBS = [
     kind: "number",
     key: "mass",
     basic: true,
-    hint: "Mass outside the throat that bends light like a star would.",
+    hint: "Mass outside the throat. It bends light half as much as a star of that mass would, because only space is curved here, not time.",
     label: "Lensing mass M",
     min: 0.02,
     max: 2,

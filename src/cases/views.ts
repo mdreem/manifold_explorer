@@ -171,7 +171,7 @@ export const views: readonly StartView[] = [
       flowGain: "0.8",
       jetGain: "0.2",
       jetReach: "100000",
-      jetExposure: "3.7",
+      jetExposure: "6.7",
       jetKnotEvery: "600",
       jetKnotLength: "150",
       timeScale: "100",
