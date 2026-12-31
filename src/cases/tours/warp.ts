@@ -5,9 +5,9 @@ export const pastLightSpeed: Tour = {
   id: "past-light-speed",
   thumb: "tour-past-light-speed",
   title: "Past light speed",
-  blurb: "Ride a warp bubble through light speed, look back, then watch one from outside.",
+  blurb: "Ride a warp bubble through light speed, look back, then watch one pass and one arrive.",
   caseId: "warp",
-  params: { warp: "0" },
+  params: { warp: "0", map: "1" },
   steps: [
     {
       caption:
@@ -89,7 +89,36 @@ export const pastLightSpeed: Tour = {
       },
     },
     {
-      caption: "Press “Fly past again” to see it once more, or choose a slower bubble and compare.",
+      caption:
+        "Last, a ship that arrives. Another one waits for it. Watch the map: it comes and stops there, while you see nothing.",
+      knobs: {
+        ...{ seat: "ahead", away: 5.5, fov: 55, wall: false },
+        ...{ beaming: true, timeScale: 0.7 },
+      },
+      tween: 0,
+      seconds: 11,
+    },
+    {
+      caption: "A blue flash, and there it is. Behind it, the bubble goes back.",
+      seconds: 10,
+    },
+    {
+      caption:
+        "Time stands still. The ship stopped long ago, but its light has only just got here. The dark bubble is the last part of its trip in reverse.",
+      knobs: { timeScale: 0 },
+      tween: 0,
+      seconds: 5,
+      more: {
+        concept: "Trapped light",
+        text: "While the bubble is faster than light, light that goes forward can not get out of its front wall. It piles up there and gets ever bluer. When the bubble falls below light speed, all of it comes out at once. That is the flash. For whoever waits there it would be deadly.",
+        doc: "warp-drive.md#things-to-look-for",
+      },
+    },
+    {
+      caption:
+        "Press “Arrive again” to see it once more, or choose a bubble slower than light: then there is no flash and nothing goes back.",
+      knobs: { timeScale: 0.7 },
+      tween: 0,
     },
   ],
 };
