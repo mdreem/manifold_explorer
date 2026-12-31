@@ -1,0 +1,40 @@
+> open #case=alpha
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · replace #case=alpha
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> (deploy)
+> press v
+  · alpha#1 keys compare
+  gallery: Compare Alpha with…
+> pick "Beta large": the page reloads
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":1,"scene":"plain"}
+  · alpha#1 pose 0.0
+  · replace #case=alpha&at=p1_0.0
+  · beta create
+  · beta#2 init
+  · alpha#1 move 0,0,0 look 0,0,0
+  · beta#2 knobs {"size":9}
+  · push #case=alpha&vs=case%3Dbeta%26size%3D9, leaving "Alpha · Manifold Explorer"
+  · beta#2 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha&vs=case%3Dbeta%26size%3D9
+  notice: Both worlds follow your controls. ⇄ Swap lets the panel set the other.
+  status: at 0.0
+  objective: ○ Go far
+  panes: Alpha,Beta
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare* Share Controls*
+  legend: open

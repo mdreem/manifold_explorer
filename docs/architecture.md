@@ -46,12 +46,17 @@ below. What a part is about it does not know itself.
 | Is a world loading, there, or failed                           | `CaseHost` (`case-host.ts`), one a pane |
 | How far a tour is, if it holds still, and the way back from it | `Tours` (`tours.ts`)                    |
 | What link describes the view                                   | `linkTo` (`view-link.ts`)               |
+| Was the site deployed since the page was opened                | `NewVersion` (`new-version.ts`)         |
 
 The first four are _state machines_, and independent of each other: a dialog can be open while a
 tour waits and a second world loads. In a statechart (David Harel) these are _orthogonal regions_. One
 machine for all of them would need a state for every combination. `activity.ts` holds its machine
 as a table, from an activity and a happening to the next activity. The parts of the shell only
 report what happened, and what follows from a change is written once, in `App.activityChanged`.
+
+Each deploy renames the files of all worlds, so a page that was open before it can not load another world.
+When a world fails to open, the shell therefore asks the site for its present version. If that is a new one,
+the page reloads itself, comes back to the same view, and then does what the viewer had chosen.
 
 The remaining coupling is in `App.switchTo`, which opens a world for four different reasons (`INTENTS`).
 It stays in one place because the order of its steps matters: the address before the title, for one.

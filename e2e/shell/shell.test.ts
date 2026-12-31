@@ -350,6 +350,46 @@ describe("comparing", () => {
   });
 });
 
+describe("after a deploy", () => {
+  const pick = (v: Viewer, title: string) =>
+    v.reloads(
+      `pick "${title}"`,
+      (title) => {
+        const all = [...document.querySelectorAll<HTMLElement>("#gallery button")];
+        all.find((b) => b.querySelector(".tile-title")?.textContent === title)!.click();
+      },
+      title,
+    );
+  visit("a new version is loaded to open a view", "#case=alpha&size=3", async (v) => {
+    await v.hold("w");
+    await v.deploy();
+    await v.press("g");
+    await pick(v, "Beta large");
+    await v.back();
+  });
+  visit("a new version is loaded to start a tour", "#case=beta&size=4", async (v) => {
+    await v.deploy();
+    await v.press("g");
+    await pick(v, "First tour");
+    await v.wait(1);
+  });
+  visit("a new version is loaded to compare", "#case=alpha", async (v) => {
+    await v.deploy();
+    await v.press("v");
+    await pick(v, "Beta large");
+  });
+  visit("a new version is loaded to follow a link", "#case=alpha", async (v) => {
+    await v.deploy();
+    await v.reloads("follow a link", (hash) => void (location.hash = hash), "#case=beta&at=p1_3");
+  });
+  visit("offline the old world stays", "#case=alpha", async (v) => {
+    await v.deploy(false);
+    await v.press("g");
+    await v.click("gallery", "Beta");
+    await v.hold("w");
+  });
+});
+
 describe("in a world", () => {
   visit("knobs reach the world and the address", "#case=alpha", async (v) => {
     await v.click("panel", "Small");

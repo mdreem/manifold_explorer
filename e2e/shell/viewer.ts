@@ -89,6 +89,26 @@ export class Viewer {
     return this.did(`click "${name}" in ${within}`);
   }
 
+  /** The site is deployed anew while the page is open. `reachable`: the page can find that out. */
+  async deploy(reachable = true): Promise<this> {
+    await this.page.evaluate((offline) => {
+      window.shell.outdated = true;
+      window.shell.offline = offline;
+    }, !reachable);
+    return this.did(`(deploy${reachable ? "" : ", then offline"})`);
+  }
+
+  /** Does something that makes the page reload itself, and starts the app again. */
+  async reloads(what: string, inPage: (arg: string) => void, arg: string): Promise<this> {
+    const loaded = this.page.waitForEvent("load");
+    await this.page.evaluate(inPage, arg);
+    await loaded;
+    await this.page.waitForFunction(() => window.shell !== undefined, undefined, { polling: 20 });
+    await this.page.evaluate(() => window.shell.begin());
+    this.seen = {};
+    return this.did(`${what}: the page reloads`);
+  }
+
   /** Follows a link inside the running page. */
   async follow(hash: string): Promise<this> {
     await this.page.evaluate(goAndHear, hash);
