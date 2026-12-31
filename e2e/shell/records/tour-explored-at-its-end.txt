@@ -27,12 +27,14 @@
   view: 3D view: About Beta
   address: #case=beta
   gallery: —
-  tour: Second tour · Step 1 of 1 / Beta, and that is all. / Your turn: Go deep [Explore this world | Next tour: Broken tour | Back to where I was]
+  tour: Second tour · Step 1 of 2 / Beta, and that is all. [Closer look: Beta | Next › | I'll take over]
   objective: ○ Go deep
   map: shown
   panel: Beta
   toolbar: Worlds About Map* Restart Compare Share Controls*
   body: touring map-open
+> click "Next ›" in tour
+  tour: Second tour · Step 2 of 2 / Really. / Your turn: Go deep [‹ Back | Explore this world | Next tour: Broken tour | Back to where I was]
 > click "Explore this world" in tour
   tour: —
   body: map-open

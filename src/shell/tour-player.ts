@@ -1,4 +1,4 @@
-import type { KnobValue, KnobValues, Tour } from "./case";
+import type { KnobValue, KnobValues, Tour, TourDetail } from "./case";
 import type { InputFrame } from "./input";
 import { TourRun } from "./tour-run";
 
@@ -36,6 +36,9 @@ function button(text: string, onClick: () => void, primary = false): HTMLButtonE
   return b;
 }
 
+/** Where the pages of docs/ can be read. */
+const DOCS = "https://github.com/mdreem/manifold_explorer/blob/master/docs/";
+
 /**
  * Shows a guided tour: the caption box with the steps done and to come, Back / Next, and an end card that hands
  * over ("Your turn"). The timing and autopilot live in `TourRun`. Whether a tour is on at all is
@@ -44,6 +47,7 @@ function button(text: string, onClick: () => void, primary = false): HTMLButtonE
 export class TourPlayer {
   private run?: TourRun;
   private bar?: HTMLElement;
+  private reading = false;
   /** The world at the start of each step so far: a caption is only true from there. */
   private places: TourPlace[] = [];
 
@@ -57,6 +61,11 @@ export class TourPlayer {
     ).observe(box);
   }
 
+  /** The viewer reads a closer look: time stands still for the tour and its world. */
+  get held(): boolean {
+    return this.reading;
+  }
+
   start(tour: Tour): void {
     // The tour's buttons need the mouse.
     if (document.pointerLockElement) document.exitPointerLock();
@@ -67,6 +76,7 @@ export class TourPlayer {
 
   hide(): void {
     this.run = undefined;
+    this.reading = false;
     this.box.hidden = true;
   }
 
@@ -100,6 +110,7 @@ export class TourPlayer {
     // Somebody who works the buttons from the keyboard stays on them.
     const keyboard = box.querySelector(":focus-visible") !== null;
     box.replaceChildren();
+    this.reading = false;
     box.setAttribute("aria-live", "polite");
     const head = document.createElement("div");
     head.className = "tour-head";
@@ -125,6 +136,7 @@ export class TourPlayer {
     buttons.className = "tour-buttons";
     if (i > 0) buttons.append(button("‹ Back", () => this.back(i - 1)));
     box.append(head, track, text);
+    if (s.more) box.append(...this.closerLook(s.more));
     if (run.isLast) {
       const end = this.hooks.endCard(tour);
       if (end.challenge) {
@@ -155,10 +167,38 @@ export class TourPlayer {
     if (keyboard) buttons.querySelector<HTMLElement>(".primary")?.focus();
   }
 
+  /** The button with the concept's name, and the text that it unfolds. */
+  private closerLook({ concept, text, doc }: TourDetail): HTMLElement[] {
+    const body = document.createElement("div");
+    body.className = "tour-more";
+    body.id = "tour-more";
+    body.hidden = true;
+    const p = document.createElement("p");
+    p.textContent = text;
+    if (doc) {
+      const a = document.createElement("a");
+      a.href = DOCS + doc;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "Read more";
+      p.append(" ", a);
+    }
+    body.append(p);
+    const toggle = button(`Closer look: ${concept}`, () => {
+      this.reading = !this.reading;
+      body.hidden = !this.reading;
+      toggle.setAttribute("aria-expanded", String(this.reading));
+    });
+    toggle.className = "tour-look";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-controls", body.id);
+    return [toggle, body];
+  }
+
   /** Advances the clock and returns the autopilot's input for this frame. */
   tick(dt: number, realDt = dt): Pick<InputFrame, "move" | "look" | "boost"> {
     const run = this.run;
-    if (!run) return { move: [0, 0, 0], look: [0, 0, 0], boost: false };
+    if (!run || this.reading) return { move: [0, 0, 0], look: [0, 0, 0], boost: false };
     const r = run.tick(dt, realDt);
     if (r.knobs) this.hooks.setKnobs(r.knobs);
     if (this.bar) this.bar.style.width = `${Math.round(run.progress * 100)}%`;

@@ -585,8 +585,9 @@ export class App {
     if (!r) return;
     // The second world of a comparison follows the same controls.
     const o = this.panes.second.running;
-    r.instance.update(dt, input, r.values);
-    o?.instance.update(dt, input, o.values);
+    const passed = this.tours.held ? 0 : dt;
+    r.instance.update(passed, input, r.values);
+    o?.instance.update(passed, input, o.values);
     this.report(r, o);
     this.updateHud(r, dt, input, userMoved);
     const encoder = this.gpu.device.createCommandEncoder();

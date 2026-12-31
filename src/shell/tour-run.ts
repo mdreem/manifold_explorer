@@ -101,9 +101,11 @@ export class TourRun {
    * and whether the step is over (the caller then enters the next one; the last step waits).
    */
   tick(dt: number, realDt = dt): { autopilot: Autopilot; knobs?: KnobValues; done: boolean } {
+    const s = this.stepDef;
+    // The last frame of a turn only turns by what is left of it, however slow the frames are.
+    const turning = s.until ? dt : Math.max(0, Math.min(dt, (s.seconds ?? 0) - this.t));
     this.t += dt;
     this.read += realDt;
-    const s = this.stepDef;
     let knobs: KnobValues | undefined;
     if (this.glides.length) {
       const a = Math.min(1, this.t / this.tween);
@@ -113,12 +115,12 @@ export class TourRun {
       if (a >= 1) this.glides = [];
     }
     // The autopilot drives until the milestone (or the time limit), else for `seconds`.
-    const driving = s.until ? !this.reached && this.t < this.duration : this.t < (s.seconds ?? 0);
+    const driving = s.until ? !this.reached && this.t < this.duration : turning > 0;
     const look = s.look ?? [0, 0, 0];
     const autopilot: Autopilot = driving
       ? {
           move: s.move ?? [0, 0, 0],
-          look: [look[0] * dt, look[1] * dt, look[2] * dt],
+          look: [look[0] * turning, look[1] * turning, look[2] * turning],
           boost: s.boost ?? false,
         }
       : IDLE;

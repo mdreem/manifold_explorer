@@ -38,14 +38,14 @@ For a comparison, each world draws into its own offscreen picture and a small co
 `App` (`src/shell/app.ts`) runs the frame loop, opens worlds, writes the address and connects the parts
 below. What a part is about it does not know itself.
 
-| Question                                                     | Who knows                               |
-| ------------------------------------------------------------ | --------------------------------------- |
-| Who steers: you, a tour, the first drift, the benchmark view | `ActivityMachine` (`activity.ts`)       |
-| Which dialog is open: none, the gallery, the About card      | `Dialogs` (`dialogs.ts`)                |
-| Which worlds are on screen, one or two, and how to draw them | `Panes` (`panes.ts`)                    |
-| Is a world loading, there, or failed                         | `CaseHost` (`case-host.ts`), one a pane |
-| How far a tour is, and the way back from it                  | `Tours` (`tours.ts`)                    |
-| What link describes the view                                 | `linkTo` (`view-link.ts`)               |
+| Question                                                       | Who knows                               |
+| -------------------------------------------------------------- | --------------------------------------- |
+| Who steers: you, a tour, the first drift, the benchmark view   | `ActivityMachine` (`activity.ts`)       |
+| Which dialog is open: none, the gallery, the About card        | `Dialogs` (`dialogs.ts`)                |
+| Which worlds are on screen, one or two, and how to draw them   | `Panes` (`panes.ts`)                    |
+| Is a world loading, there, or failed                           | `CaseHost` (`case-host.ts`), one a pane |
+| How far a tour is, if it holds still, and the way back from it | `Tours` (`tours.ts`)                    |
+| What link describes the view                                   | `linkTo` (`view-link.ts`)               |
 
 The first four are _state machines_, and independent of each other: a dialog can be open while a
 tour waits and a second world loads. In a statechart (David Harel) these are _orthogonal regions_. One
@@ -89,6 +89,7 @@ src/relativity/     special relativity for the city: spectra of shifted light, m
                     frame, adding velocities, the round trip of a twin, and their WGSL
 src/city/           the city: plan of the blocks, buildings, streets, vehicles, traffic, lights
 src/cases/<name>/   one folder per case: its knobs, its simulation and its view, kept apart
+src/cases/tours/    the guided tours, one file per world: data only, like the starting views (views.ts)
 ```
 
 ## Two parts of a world

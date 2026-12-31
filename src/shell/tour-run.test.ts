@@ -76,6 +76,17 @@ describe("TourRun", () => {
     expect(r.enter(1)).toEqual({});
   });
 
+  it("turns by the same angle however slow the frames are", () => {
+    const turn = { caption: "Turn.", seconds: 1, look: [0.5, 0, 0] as const };
+    for (const frame of [1 / 60, 0.1, 0.3]) {
+      const r = new TourRun({ ...tour, steps: [turn] }, () => undefined);
+      r.enter(0);
+      let yaw = 0;
+      for (let t = 0; t < 3; t += frame) yaw += r.tick(frame).autopilot.look[0];
+      expect(yaw).toBeCloseTo(0.5, 9);
+    }
+  });
+
   it("never ends the last step by itself", () => {
     const r = run();
     r.enter(3);

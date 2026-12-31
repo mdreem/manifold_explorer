@@ -72,6 +72,11 @@ export class Tours {
     this.player.start(tour);
   }
 
+  /** The viewer reads a closer look, and the world should wait for them. */
+  get held(): boolean {
+    return this.player.held;
+  }
+
   /** Puts the caption box away; the activity has changed. */
   hide(): void {
     this.player.hide();
