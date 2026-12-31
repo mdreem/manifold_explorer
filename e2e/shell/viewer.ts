@@ -91,13 +91,10 @@ export class Viewer {
 
   /** The site is deployed anew while the page is open. `reachable`: the page can find that out. */
   async deploy(reachable = true): Promise<this> {
-    await this.page.route("**/*", (route) => {
-      if (route.request().resourceType() !== "fetch") return route.fallback();
-      if (!reachable) return route.abort();
-      const body = '<script type="module" src="./new.js"></script>';
-      return route.fulfill({ contentType: "text/html", body });
-    });
-    await this.page.evaluate(() => void (window.shell.outdated = true));
+    await this.page.evaluate((offline) => {
+      window.shell.outdated = true;
+      window.shell.offline = offline;
+    }, !reachable);
     return this.did(`(deploy${reachable ? "" : ", then offline"})`);
   }
 

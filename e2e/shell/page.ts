@@ -318,6 +318,7 @@ function see(): Record<string, string> {
 const shell = {
   /** The site was deployed since this page was opened: no more code of worlds can be had. */
   outdated: false,
+  offline: false,
   /** Starts the app. */
   begin: (): void => {},
   see,
@@ -343,6 +344,16 @@ declare global {
   }
 }
 window.shell = shell;
+
+// The site's page, for the question which version is out. Answered at once: a real answer comes in
+// its own time, which the page's clock does not rule.
+window.fetch = async () => {
+  if (shell.offline) throw new TypeError("offline");
+  const page = shell.outdated
+    ? '<script type="module" src="./new.js"></script>'
+    : document.documentElement.outerHTML;
+  return { ok: true, text: async () => page } as Response;
+};
 
 // The browser's side, written down instead of done where it would need a real user or screen.
 for (const kind of ["pushState", "replaceState"] as const) {

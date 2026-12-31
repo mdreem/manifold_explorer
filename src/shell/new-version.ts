@@ -17,6 +17,8 @@ export type Errand =
   | { readonly kind: "address" };
 
 const KEY = "manifold-explorer.errand";
+/** How long the site may take to answer, in ms; the viewer waits to hear why no world opens. */
+const PATIENCE = 5000;
 
 /** The page's own script. Its name holds a hash of the code, so each version has another. */
 const scriptOf = (page: Document): string | null | undefined =>
@@ -28,12 +30,13 @@ const scriptOf = (page: Document): string | null | undefined =>
  */
 async function newerScript(): Promise<string | undefined> {
   try {
-    const reply = await fetch(location.pathname, { cache: "no-store" });
+    const signal = AbortSignal.timeout(PATIENCE);
+    const reply = await fetch(location.pathname, { cache: "no-store", signal });
     if (!reply.ok) return undefined;
     const now = scriptOf(new DOMParser().parseFromString(await reply.text(), "text/html"));
     return now && now !== scriptOf(document) ? now : undefined;
   } catch {
-    // Offline: a reload would lose the world that still runs.
+    // Offline, or too slow: a reload would lose the world that still runs.
     return undefined;
   }
 }
