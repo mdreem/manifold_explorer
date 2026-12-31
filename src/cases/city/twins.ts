@@ -1,7 +1,9 @@
+import { clockText } from "../../city/clock";
 import { EYE } from "../../city/walk";
 import { PITCH } from "../../city/street";
 import { type Moment, RoundTrip, homeByTraveller } from "../../relativity/round-trip";
 import type { V3 } from "../../relativity/worldline";
+import type { Course } from "../../shell/case";
 import type { CityKnobs } from "./knobs";
 
 /** The twins' trip in the city: one waits under a clock, the other drives up the street and back. */
@@ -138,6 +140,34 @@ export class Twins {
       seen: this.roofClock,
       reckoned: clamp(now.own, own),
     };
+  }
+
+  /** How far the trip is, by the clock of whoever watches. */
+  course(): Course {
+    const { own, turn, home } = this._trip;
+    const [whole, half] = this._seat === "travel" ? [own, turn.own] : [home, turn.home];
+    return {
+      at: this.readings().own / whole,
+      stops: [
+        { at: 0, label: "Start" },
+        { at: half / whole, label: "Turn" },
+        { at: 1, label: "Home" },
+      ],
+    };
+  }
+
+  /** The same in words. */
+  status(): string {
+    const { own, turn, home } = this._trip;
+    const travels = this._seat === "travel";
+    if (this._home <= 0) return "Together, about to part";
+    if (this._home >= home) {
+      const [yours, other] = (travels ? [own, home] : [home, own]).map(clockText);
+      return `Together again: you ${yours} s, your twin ${other} s`;
+    }
+    const part = this._home < turn.home ? "way out" : "way back";
+    const clock = `your clock ${clockText(this.readings().own)} s`;
+    return `${travels ? "On the" : "Your twin is on the"} ${part} · ${clock}`;
   }
 
   /** What a clock that stands at a place in the city is seen to show. All of them agree with home's. */

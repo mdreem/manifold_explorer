@@ -85,6 +85,7 @@ export function splitWorld<K extends KnobValues, S extends Simulation<K>>({
   if (sim.speed) world.speed = () => sim.speed!();
   if (sim.events) world.events = () => sim.events!();
   if (sim.progress) world.progress = () => sim.progress!();
+  if (sim.course) world.course = () => sim.course!();
   if (view.diagram) world.diagram = (d) => view.diagram!(sim, d);
   if (sim.getPose && sim.setPose) {
     const version = sim.poseVersion ?? 1;

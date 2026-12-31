@@ -1139,6 +1139,45 @@ body.map-open #objective {
   height: 14px;
   transform: rotate(-90deg);
 }
+#status.on-course {
+  flex-direction: column;
+  width: min(340px, 80vw);
+  padding: 6px 28px 22px;
+  font-variant-numeric: tabular-nums;
+}
+/* The bar makes the status line higher. */
+#status.on-course + #objective {
+  margin-bottom: 34px;
+}
+.course {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(160, 175, 210, 0.3);
+}
+.course-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #8fb3ff;
+}
+.course-stop {
+  position: absolute;
+  top: 10px;
+  transform: translateX(-50%);
+  color: #aab4cc;
+  font-size: 11px;
+}
+.course-stop::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+  background: #dfe6f7;
+}
 .ring-track {
   fill: none;
   stroke: rgba(160, 175, 210, 0.3);

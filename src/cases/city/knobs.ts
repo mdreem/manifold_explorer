@@ -141,6 +141,12 @@ export const CITY_KNOBS = [
     (v) => v.doppler === true,
   ),
   effectKnob(
+    "dark",
+    "Show what is too dark",
+    "Behind you at 0.8 c the street is black: sunlight has no ultraviolet short enough to be shifted into what you can see. On adds a faint grey picture there, as from a night-vision device. Off shows only the light that you would see.",
+    onTrip,
+  ),
+  effectKnob(
     "shadows",
     "Shadows",
     "Buildings, trees, people and cars take the sun from what is behind them. Off is easier on slower GPUs.",

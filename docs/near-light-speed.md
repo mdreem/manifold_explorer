@@ -82,6 +82,9 @@ together.
 | Heat glow (`heat`)                 | Things send out no light by their own warmth.                                                                                                                           |
 | Shadows (`shadows`)                | The sun reaches everything.                                                                                                                                             |
 
+On the twins' trip there is one more, "Show what is too dark" (`dark`). It is the only one that adds something
+unreal, see [below](#the-twins-trip).
+
 With fast cars and no light delay you see contraction alone, the picture that most textbooks draw.
 
 ## The twins' trip
@@ -101,6 +104,7 @@ Doppler factor. With light at 10 m/s a trip fits into a street and takes seconds
 - **The map** becomes a spacetime diagram: both ways with a mark per second, the light that arrives now (yellow) and
   what is "now" for you (violet). Beside it stand your own clock, the other's as you see it, and the other's as
   you reckon it, with their paces.
+- **A bar at the bottom** with the start, the turn and the end, filled by your own clock. In the tour the bar of the tour takes its place.
 - **Speed of time**: at 0 everything stands still, for example at the turn.
 
 **How it works** (`src/relativity/round-trip.ts`). The way is made of stretches of even speed and of even push, straight lines and
@@ -120,12 +124,18 @@ the ages at the end, do not depend on any.
 The figures of the clocks glow like a black body at 6000 K, dimmed, because then their light can be read at any shift: a shifted
 black body is a black body of another temperature.
 
+**Why it is black behind you.** At 0.8 c the light from behind has D = 1/3, so what you would see as red (650 nm) left as
+ultraviolet of 217 nm. Ozone in the air lets no sunlight below about 280 nm through, so a street in the sun
+sends out nothing that you could see, however well your eyes adapt. At 0.6 c (D = 1/2) a dark red is left. Because half of the trip would be spent in the dark, the street is filled in there in
+a faint grey, as a night-vision device would show it. "Show what is too dark" in the "Effects" folder switches that off.
+
 | What                                        |                   | Note                                                                                                                         |
 | ------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Both clocks, what is seen, what is reckoned | **Exact**         |                                                                                                                              |
 | The push                                    | **Choice**        | 2.5 c per second. At 10 m/s that is 2.5 g. It is why the traveller ages 8.2 s and not the textbook's 8, which turns at once. |
 | The car while it is pushed                  | **Approximation** | Each picture shows it as if it kept the speed that it had when its light left. It turns round on the spot.                   |
 | Places of the clocks                        | **Choice**        | Home's stands 4.4 m behind the start, so it is seen 0.4 s late even at the start.                                            |
+| The grey street where it is too dark        | **Not real**      | Wherever less than 15 % of the brightness at rest arrives, the rest is filled up in grey. Nobody would see it.               |
 | What clocks show after the trip             | **Choice**        | All of them stop at the time of the meeting, so that it can be read.                                                         |
 
 ## Exact and estimated

@@ -189,6 +189,14 @@ export interface Narrating {
   achieved?(): string[];
   /** 0..1 progress shown as a small ring by the status line (e.g. a lap of S³). */
   progress?(): number;
+  /** Where you are in something with a beginning and an end, shown as a bar with its stops. */
+  course?(): Course | undefined;
+}
+
+/** The way through something that takes its time, such as a trip. Places on it are from 0 to 1. */
+export interface Course {
+  readonly at: number;
+  readonly stops: readonly { readonly at: number; readonly label: string }[];
 }
 
 export interface Challenge {

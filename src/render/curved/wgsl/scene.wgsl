@@ -16,6 +16,7 @@ struct Frame {
   screen: vec4f,     // the picture's corner and size in pixels
   effects: vec4f,    // 1 with, 0 without: aberration, the delay of light, the contraction of what
                      // moves, the glow of warm things; only for the spectral model
+  dark: vec4f,       // x: the share of the light at rest that is shown in grey where less arrives
 };
 
 struct PassInfo {
@@ -254,7 +255,7 @@ fn arriving_from(rgb: vec3f, beyond: vec3f, p: vec4f, chi: f32) -> vec3f {
     if (SHADOWS) {
       shown *= mix(vec3f(1.0), skylight_colour(d), from_sky * seen);
     }
-    return to_screen(frame.shift.z * (shown + warm));
+    return exposed(shown + warm, light);
   }
   let light = haze(rgb, chi);
   if (frame.shift.x < 0.5) {
@@ -291,7 +292,8 @@ fn arriving_moving(
   light += own_glow(beyond.z, d);
   let fog = to_linear(frame.fog.rgb);
   let air = shifted_light(fog, HAZE_BEYOND * dot(fog, LUMINANCE), 0.0, still, beaming);
-  return to_screen(frame.shift.z * mix(air, light, clearness(chi)));
+  let clear = clearness(chi);
+  return exposed(mix(air, light, clear), mix(fog, lamp + around, clear));
 }
 
 // The direction in which the observer sees the pixel being drawn. Between the corners of a triangle
@@ -320,6 +322,15 @@ fn slowed(seen: vec3f) -> f32 {
   return select(frame.boost.w - along, (1.0 + dot(across, across)) / (frame.boost.w + along), along > 0.0);
 }
 
+// Light as the screen shows it. Where shifts leave less of it than a share of what there is `at_rest`,
+// the rest is filled up in a cold grey, as an image intensifier would show it.
+fn exposed(light: vec3f, at_rest: vec3f) -> vec3f {
+  let seen = frame.shift.z * light;
+  let missing = frame.dark.x * dot(at_rest, LUMINANCE) - dot(seen, LUMINANCE);
+  return to_screen(seen + max(missing, 0.0) * INTENSIFIED);
+}
+const INTENSIFIED = vec3f(0.85, 1.0, 1.25);
+
 // The light that a thing gives off by its own warmth.
 fn own_glow(warmth: f32, d: f32) -> vec3f {
   if (frame.effects.w < 0.5) {
@@ -342,7 +353,7 @@ const HAZE_BEYOND = vec2f(0.8, 1.1);
 
 fn spectral_picture(rgb: vec3f, more: vec2f, blue: f32, d: f32, warmth: f32) -> vec3f {
   let light = shifted_light(rgb, more, blue, d, frame.shift.y) + own_glow(warmth, d);
-  return to_screen(frame.shift.z * light);
+  return exposed(light, rgb + blue * vec3f(1.0));
 }
 
 // A lamp of one wavelength (nm): unlike paint it has a spectrum we know exactly.

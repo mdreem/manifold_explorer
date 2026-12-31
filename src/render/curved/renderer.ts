@@ -160,6 +160,8 @@ export interface SpectralLight {
   readonly beaming: boolean;
   /** What light is multiplied by; 1 shows a scene at rest as every other world does. */
   readonly exposure: number;
+  /** The share of the light at rest that is shown in grey where less arrives; 0 by default. */
+  readonly inTheDark?: number;
   /** What is left out of the picture; nothing by default. */
   readonly effects?: Partial<Effects>;
 }
@@ -202,7 +204,7 @@ export class CurvedRenderer {
   readonly frameLayout: GPUBindGroupLayout;
   /** For every pipeline of a `PassDrawer` whose shader includes curved/scene. */
   readonly constants: Record<string, number>;
-  private readonly frameData = new Float32Array(16 + 4 * 10);
+  private readonly frameData = new Float32Array(16 + 4 * 11);
   private readonly meshes = new Set<GpuMesh>();
 
   constructor(
@@ -416,6 +418,7 @@ export class CurvedRenderer {
       heat = true,
     } = light?.effects ?? {};
     f.set([aberration, delay, contraction, heat].map(Number), 52);
+    f[56] = light?.inTheDark ?? 0;
     this.gpu.device.queue.writeBuffer(this.frameBuffer, 0, f);
 
     const [r, g, b] = frame.fogColor;

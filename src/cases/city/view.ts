@@ -37,6 +37,8 @@ const SUN: V3 = unit([0.24, 0.78, 0.57]);
 const HAZE = [0.78, 0.84, 0.9] as const;
 const MOST_BULBS = 4096;
 const MOST_BARS = 2048;
+/** How bright the street is shown where it is too dark to be seen, against daylight at rest. */
+const IN_THE_DARK = 0.15;
 
 /** You are not in the picture. The figure that is you in other worlds is the twin at home here. */
 const standing = (twin?: WaitingTwin) => ({
@@ -170,6 +172,7 @@ export class CityView implements View<CitySim> {
         boost: { ...camera.boost, doppler: k.doppler },
         light: {
           beaming: k.beaming,
+          inTheDark: sim.twins && k.dark ? IN_THE_DARK : 0,
           exposure: exposureOf(k, camera.boost, camera.fovY, this.aspect),
           effects: camera.effects,
         },
