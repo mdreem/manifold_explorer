@@ -100,13 +100,6 @@ export const WARP_KNOBS = [
     visible: ahead,
   },
   {
-    kind: "button",
-    key: "arriveFar",
-    label: "Arrive again, from far away",
-    basic: true,
-    visible: ahead,
-  },
-  {
     kind: "number",
     key: "brake",
     basic: true,

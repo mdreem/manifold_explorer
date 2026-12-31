@@ -48,7 +48,8 @@ are past, and a second, dark image of the bubble that runs backwards.
   2. _The ship grows out of the flash_ and settles, at first bluer than it is. The bent grid around it straightens out as space comes to rest.
   3. _A dark image goes back_ the way it came and shrinks. It is the last part of the trip in reverse, without the ship.
 
-  "Arrive again, from far away" starts earlier. The map then shows the ship come and stop while the picture still shows nothing.
+  It starts with the ship 30 away, so that the map shows it come and stop while the picture still shows nothing. That would take long,
+  so time runs four times faster until 2.5 s before the first sight, and the status line says so.
 
   Slower than light there is no flash and no second image: you see the ship come and stop.
 

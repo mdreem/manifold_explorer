@@ -176,20 +176,24 @@ describe("where it arrives", () => {
   it("keeps you in place while the bubble comes, stops and stays", () => {
     const sim = open(ahead);
     const start = sim.place;
+    // Far away at first, for the map.
+    expect(start[0] - sim.at[0]).toBeCloseTo(-30, 3);
+    expect(sim.status()).toBe("it still has 30.0 to go · nothing to see yet · time runs 4× faster");
+    // It is there before anything can be seen of it. Time runs at its own pace by then.
+    run(sim, 7);
     expect(sim.clock).toBeGreaterThan(0);
-    expect(sim.status()).toContain("nothing to see yet");
-    run(sim, 6);
+    expect(sim.status()).toBe("it is already here · nothing to see yet");
+    const before = sim.clock;
+    run(sim, 1);
+    expect(sim.clock - before).toBeCloseTo(1, 6);
+    run(sim, 3);
     expect(sim.status()).toContain("you see it at");
     run(sim, 10);
     sim.place.forEach((x, i) => expect(x).toBeCloseTo(start[i], 3));
     expect(sim.status()).toContain("at rest");
     expect(sim.speed().value).toBe("0.00 c");
-    const { clock } = sim;
-    sim.onButton("arriveFar");
-    expect(sim.place[0] - sim.at[0]).toBeCloseTo(-30, 3);
-    expect(sim.status()).toBe("it still has 30.0 to go · nothing to see yet");
     sim.onButton("arrive");
-    expect(sim.clock).toBeLessThan(clock - 10);
+    expect(sim.place[0] - sim.at[0]).toBeCloseTo(-30, 3);
     sim.place.forEach((x, i) => expect(x).toBeCloseTo(start[i], 3));
   });
 
