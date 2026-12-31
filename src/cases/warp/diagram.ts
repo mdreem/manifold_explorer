@@ -5,6 +5,7 @@ import { type Vec3, cross3, dot3, norm3 } from "../../shell/motion";
 import { placeAt, sightsOf } from "../../warp/arrival";
 import { drift, imagesOf, outrunRadius, radiusAt, trace } from "../../warp/geometry";
 import {
+  FAR_AWAY,
   bubbleOf,
   cameraFrame,
   halfWidthOf,
@@ -75,7 +76,9 @@ function drawTrack({ ctx, width, height, aspect }: DiagramContext, sim: WarpSim)
   const bottom = height - 50;
 
   // Flight goes right and you are at the bottom. All of it fits.
-  const xs = [0, at[0], host ?? 0, ...images.map((i) => i.x)];
+  // Where it arrives the map is wide from the start, so that the ship is on it while it is still far away.
+  const far = k.seat === "ahead" ? at[0] - sim.place[0] - FAR_AWAY : 0;
+  const xs = [0, far, at[0], host ?? 0, ...images.map((i) => i.x)];
   const margin = 1.6 * b.radius;
   const left = Math.min(...xs) - margin;
   const right = Math.max(...xs) + margin;

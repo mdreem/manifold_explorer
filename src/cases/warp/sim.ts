@@ -18,7 +18,7 @@ import { decodeNumbers, encodeNumbers } from "../../shell/url-state";
 import { firstSight, placeAt, sightsOf, timeAt } from "../../warp/arrival";
 import { hiddenCone, placeAbreast, profile } from "../../warp/geometry";
 import { WARP_KNOBS, type WarpKnobs } from "./knobs";
-import { TRACK_PERIOD, bubbleOf, holdRadius, speedNow, stopOf } from "./scene";
+import { FAR_AWAY, TRACK_PERIOD, bubbleOf, holdRadius, speedNow, stopOf } from "./scene";
 
 /** Longest simulation step, in seconds. A frame is covered exactly, in steps no longer than this. */
 const SIM_STEP = 1 / 240;
@@ -64,18 +64,21 @@ const ABOVE = 2.6;
 const LOOK_AT: Vec3 = [0.5, 0, 0.3];
 /** Slower than light it is in sight all the time, so its arrival starts when they see it this far away. */
 const IN_SIGHT = 45;
-/** How far away the ship really is at first if you want to follow it on the map. */
-const FAR_AWAY = 30;
-/** How long before the first sight of it the picture starts, in seconds. */
+/** This many seconds before the first sight of it, time goes on at its own pace. */
 const WAIT = 2.5;
+/** Before that there is nothing to see but on the map, and time goes this much faster. */
+const HURRY = 4;
 /** Where along the track the bubble stops: between two beacons. */
 const STOP_ON_TRACK = 3;
 
 const mod = (x: number, m: number): number => ((x % m) + m) % m;
 
-/** When the picture starts for someone who waits at `place`, counted from the stop. */
-const arrivalStart = (k: WarpKnobs, place: Vec3): number =>
+/** Until when time hurries for someone who waits at `place`, counted from the stop. */
+const hurryUntil = (k: WarpKnobs, place: Vec3): number =>
   firstSight(stopOf(k), k.radius, place, IN_SIGHT) - WAIT * k.timeScale;
+/** When the arrival starts. */
+const arrivalStart = (k: WarpKnobs, place: Vec3): number =>
+  Math.min(hurryUntil(k, place), timeAt(stopOf(k), FAR_AWAY));
 /** A place counted from where the bubble stops, as seen from the bubble at time t. */
 const ofBubble = (k: WarpKnobs, [x, y, z]: Vec3, t: number): Vec3 => [
   x - placeAt(stopOf(k), t),
@@ -190,17 +193,16 @@ export class WarpSim implements Simulation<WarpKnobs> {
 
   onButton(key: string): void {
     if (key === "again") this.passAgain();
-    if (key === "arrive" || key === "arriveFar") {
-      this.startArrival(this.place, key === "arriveFar");
+    if (key === "arrive") {
+      this.startArrival(this.place);
       this.passTime = 0;
     }
   }
 
-  /** The bubble comes once more, for someone at this place (counted from where it stops), from far away if asked for. */
-  private startArrival(place: Vec3, far = false): void {
+  /** The bubble comes once more, for someone at this place (counted from where it stops). */
+  private startArrival(place: Vec3): void {
     const { k } = this;
     this._clock = arrivalStart(k, place);
-    if (far) this._clock = Math.min(this._clock, timeAt(stopOf(k), FAR_AWAY));
     this._at = ofBubble(k, place, this._clock);
     this._track = mod(STOP_ON_TRACK + placeAt(stopOf(k), this._clock), TRACK_PERIOD);
     this.carried = false;
@@ -230,10 +232,11 @@ export class WarpSim implements Simulation<WarpKnobs> {
     this._axes = lookAxes(this._axes, input.look);
     const target = flyTarget(input, k.speed);
     const b = bubbleOf(k);
+    const hurry = k.seat === "ahead" ? hurryUntil(k, this.place) : -Infinity;
     substeps(dt, SIM_STEP, (h) => {
       easeVelocity(this.velocity, target, h);
       const own = inAxes(this._axes, this.velocity);
-      const time = h * k.timeScale;
+      const time = h * k.timeScale * (hurry > this._clock ? HURRY : 1);
       const gone = this.advance(time);
       const drifts = k.seat === "outside" || k.seat === "ahead";
       const drift = drifts ? -gone * profile(b, Math.hypot(...this._at)).rest : 0;
@@ -344,7 +347,8 @@ export class WarpSim implements Simulation<WarpKnobs> {
     if (!latest) {
       const left = -placeAt(stopOf(this.k), this._clock);
       const really = left < 0.05 ? "it is already here" : `it still has ${left.toFixed(1)} to go`;
-      return `${really} · nothing to see yet`;
+      const hurries = this._clock < hurryUntil(this.k, this.place);
+      return `${really} · nothing to see yet${hurries ? ` · time runs ${HURRY}× faster` : ""}`;
     }
     if (latest.v < 0.005) return `stopped ${this._clock.toFixed(1)} ago · you see it at rest`;
     const seen = `you see it at ${latest.v.toFixed(2)} c`;

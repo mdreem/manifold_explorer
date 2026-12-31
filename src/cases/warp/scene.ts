@@ -33,6 +33,9 @@ export const stopOf = (k: WarpKnobs): Stop => ({ v: k.warp, brake: k.brake });
 export const speedNow = ({ k, clock }: Pick<WarpSim, "k" | "clock">): number =>
   k.seat === "ahead" ? speedAt(stopOf(k), clock) : k.warp;
 
+/** An arrival starts with the ship this far from where it stops, or further. The map shows that much from the start. */
+export const FAR_AWAY = 30;
+
 /** Both ships are drawn this large when you wait for one, in parts of the bubble's radius. */
 const WAITED_FOR = 0.6;
 
