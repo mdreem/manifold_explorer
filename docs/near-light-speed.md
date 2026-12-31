@@ -84,6 +84,50 @@ together.
 
 With fast cars and no light delay you see contraction alone, the picture that most textbooks draw.
 
+## The twins' trip
+
+**What.** One twin waits under a clock, the other drives up the street and back at 0.6 c and comes home
+younger: 10 seconds at home, 8.2 on the road. "Twins' trip" in the panel lets you be either of them, and the
+tour "The twin paradox" shows both.
+
+**Why here.** The paradox is about clocks, and this city already shows clocks as they would be seen: late, shifted, at the pace of the
+Doppler factor. With light at 10 m/s a trip fits into a street and takes seconds, and nothing has to be exaggerated.
+
+**What helps to see it:**
+
+- **Clocks along the street**, one for each second that light needs from home, all in agreement with home's. The traveller can
+  compare their own clock with each of them on the spot, with no light delay to argue about.
+- **A clock on the roof of the car**, for the twin who stays.
+- **The map** becomes a spacetime diagram: both ways with a mark per second, the light that arrives now (yellow) and
+  what is "now" for you (violet). Beside it stand your own clock, the other's as you see it, and the other's as
+  you reckon it, with their paces.
+- **Speed of time**: at 0 everything stands still, for example at the turn.
+
+**How it works** (`src/relativity/round-trip.ts`). The way is made of stretches of even speed and of even push, straight lines and
+hyperbolas in spacetime, so every question has a formula. Under a push a the rapidity η grows by a in each
+second on board, and home's clocks gain (sinh η₂ − sinh η₁)/a meanwhile. Three numbers must be kept apart:
+
+| At the time t of home, at distance x and speed v | The traveller has for home's clock                                          |
+| ------------------------------------------------ | --------------------------------------------------------------------------- |
+| what they **see**                                | t − x: half pace on the way out at 0.6 c, double pace on the way back       |
+| what they **reckon**                             | t − v·x: always slow by γ, except at the turn, where v changes and it leaps |
+| what they **find** when they are home            | t                                                                           |
+
+What is reckoned rests on a convention: "now" is what is simultaneous for somebody who moves evenly at your present
+speed. Other conventions fill the leap in differently ([Dolby and Gull 2001](sources.md#dolby2001)). What is seen, and
+the ages at the end, do not depend on any.
+
+The figures of the clocks glow like a black body at 6000 K, dimmed, because then their light can be read at any shift: a shifted
+black body is a black body of another temperature.
+
+| What                                        |                   | Note                                                                                                                         |
+| ------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Both clocks, what is seen, what is reckoned | **Exact**         |                                                                                                                              |
+| The push                                    | **Choice**        | 2.5 c per second. At 10 m/s that is 2.5 g. It is why the traveller ages 8.2 s and not the textbook's 8, which turns at once. |
+| The car while it is pushed                  | **Approximation** | Each picture shows it as if it kept the speed that it had when its light left. It turns round on the spot.                   |
+| Places of the clocks                        | **Choice**        | Home's stands 4.4 m behind the start, so it is seen 0.4 s late even at the start.                                            |
+| What clocks show after the trip             | **Choice**        | All of them stop at the time of the meeting, so that it can be read.                                                         |
+
 ## Exact and estimated
 
 | What                                    |                   | Note                                                                                                           |
@@ -127,6 +171,8 @@ ray tracers start from the moving frame.
 
 ## Checked
 
+- `round-trip.test.ts`: the traveller's age is the integral of 1/γ along the way, both clocks describe the same journey, and
+  each twin sees the other's clock at the pace of the Doppler factor.
 - `relativity.gpu.test.ts` runs the shaders and compares wheels, their shadows, the sunlight that they get
   and stiff bodies with a second calculation in the city's frame. The shadow of a wheel leads back to the
   point that cast it within 1 mm ([PR 95](https://github.com/mdreem/manifold_explorer/pull/95)).
@@ -137,6 +183,7 @@ ray tracers start from the moving frame.
 ## Sources
 
 [Penrose 1959](sources.md#penrose1959) and [Terrell 1959](sources.md#terrell1959) (looks turned),
+[Dolby and Gull 2001](sources.md#dolby2001) (what "now" means to the traveller),
 [Weiskopf 2001](sources.md#weiskopf2001) (the factor D⁵, why ordinary shadow methods fail),
 [ASTM G173-03](sources.md#sunlight), [Wyman et al. 2013](sources.md#wyman2013) (colour),
 [Downs et al. 2001](sources.md#downs2001) (occlusion horizon), [Williams 1978](sources.md#williams1978) and

@@ -16,6 +16,7 @@ waits for what it describes. The bar above the caption has one piece per step, s
 puts the world where that step began, some steps cut to another place as a film does, and an open dialog pauses the tour.
 Many steps have a line “Closer look” with the name of the idea behind them, such as _Geodesic_ or _Frame dragging_. It unfolds a short
 explanation and mostly a link to these pages. While it is open, the tour and its world stand still.
+A tour can open the map with its world.
 Until your first input, the opening world drifts slowly by itself.
 
 **Challenges.** Every world has a few, such as reaching your antipode or coming back mirrored. The next open

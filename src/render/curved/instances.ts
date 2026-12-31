@@ -9,6 +9,11 @@ export const MATERIAL_EMISSIVE = 1;
 export const MATERIAL_GRID = 2;
 /** A lamp of one wavelength; its colour is then the wavelength (nm), its power and 0. */
 export const MATERIAL_SPECTRAL_LINE = 3;
+/**
+ * A lamp with the light of a black body; its colour is then the temperature (K) as it is for the
+ * city, its power, and the temperature at which it has that power.
+ */
+export const MATERIAL_BLACK_BODY = 4;
 
 /** Collects instances of a mesh. */
 export class InstanceWriter {

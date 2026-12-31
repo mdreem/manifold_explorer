@@ -92,6 +92,58 @@ describe("city simulation", () => {
     expect(sim.getPose()).toBe(before);
   });
 
+  it("takes you on the twins' trip and back, younger than the twin at home", () => {
+    const sim = new CitySim();
+    const k = knobs({ twins: "travel", c: 10, timeScale: 1 });
+    run(sim, 0.5, FORWARD, k);
+    const [x, , z] = sim.eye;
+    expect(speedOf(sim)).toBe(0);
+    run(sim, 3, FORWARD, k);
+    expect(sim.ownVelocity()[2]).toBeCloseTo(-0.6, 6);
+    run(sim, 10, FORWARD, k);
+    expect(sim.achieved()).toEqual(["turned", "reunited"]);
+    expect([sim.eye[0], sim.eye[2]]).toEqual([x, z]);
+    const { own, seen, reckoned } = sim.twins!.readings();
+    expect(own).toBeCloseTo(8.17, 1);
+    expect([seen, reckoned]).toEqual([10, 10]);
+    // Off again: you walk by yourself.
+    run(sim, 1, FORWARD, knobs());
+    expect(sim.twins).toBeUndefined();
+    expect(speedOf(sim)).toBeGreaterThan(0.3);
+  });
+
+  it("shows the twin at home the turn only when its light gets there", () => {
+    const sim = new CitySim();
+    const k = knobs({ twins: "home", c: 10, timeScale: 1 });
+    run(sim, 1 + 7.9, IDLE_INPUT, k);
+    expect(sim.achieved()).toEqual([]);
+    run(sim, 0.4, IDLE_INPUT, k);
+    expect(sim.achieved()).toEqual(["turned"]);
+    // Half pace until then: about 4 seconds of the traveller's.
+    expect(sim.twins!.readings().seen).toBeCloseTo(4.1, 0);
+    run(sim, 3, IDLE_INPUT, k);
+    const { own, seen, reckoned } = sim.twins!.readings();
+    expect(own).toBe(10);
+    expect(seen).toBeCloseTo(sim.twins!.trip.own, 9);
+    expect(reckoned).toBeCloseTo(seen, 9);
+  });
+
+  it("starts the trip again on request, and stands still when time does", () => {
+    const sim = new CitySim();
+    const k = knobs({ twins: "travel", c: 10, timeScale: 1 });
+    run(sim, 4, IDLE_INPUT, k);
+    const pose = sim.getPose();
+    run(sim, 1, IDLE_INPUT, { ...k, timeScale: 0 });
+    expect(sim.getPose()).toBe(pose);
+    const other = new CitySim();
+    other.update(0, IDLE_INPUT, k);
+    expect(other.setPose(pose)).toBe(true);
+    expect(other.eye[2]).toBeCloseTo(sim.eye[2], 3);
+    expect(other.twins!.readings().own).toBeCloseTo(sim.twins!.readings().own, 3);
+    sim.onButton("part");
+    expect(sim.twins!.readings()).toEqual({ own: 0, seen: 0, reckoned: 0 });
+  });
+
   it("comes back to a pose from a link, and refuses a broken one", () => {
     const sim = new CitySim();
     sim.update(0, TOGGLE, knobs());

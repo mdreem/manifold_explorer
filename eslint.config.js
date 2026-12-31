@@ -57,7 +57,9 @@ export default tseslint.config(
     rules: imports(noWorlds, noRenderer),
   },
   {
+    // The tours are no world. Like the starting views they know the worlds that they show.
     files: ["src/cases/*/**/*.ts"],
+    ignores: ["src/cases/tours/**"],
     rules: imports(noOtherWorld),
   },
   {
@@ -68,6 +70,7 @@ export default tseslint.config(
       "**/*.test.ts",
       "src/cases/*/{view,diagram,*-case}.ts",
       "src/cases/s3-flight/export.ts",
+      "src/cases/tours/**",
     ],
     rules: {
       ...imports(noOtherWorld, noDrawing),

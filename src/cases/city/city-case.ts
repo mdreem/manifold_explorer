@@ -19,6 +19,7 @@ const about: About = {
     "Set β to 0 and the cars to 0.8 c, and watch one pass: you see its back while it is still beside you, and its two ends in different colours.",
     "Set light to 10 m/s and look at the people: the foot that swings forward moves at up to 0.7 c, so those who come towards you have bluer legs than heads, and those who leave have darker ones.",
     "Watch the shadow of a fast car: for the car the sun stands further ahead, and its shadow is that of a shorter car in older light.",
+    "Set “Twins' trip” to “You travel” and open the map (M): you leave your twin, come back, and are younger. Then watch the same trip as the one who stays.",
     "Press W and look at the end of the street: when you speed up, it first seems to move away.",
     "Under Effects, switch the parts of relativity off one by one. With fast cars and no light delay you see their contraction alone; at β = 0.9 without aberration, the street keeps its shape and only its colours change.",
     "Turn off the brightness change to see the colours behind you, which would be too faint.",

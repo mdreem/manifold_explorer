@@ -14,7 +14,7 @@ export const pastLightSpeed: Tour = {
         "A ship in a warp bubble, still at rest. The grid and the beacons mark the space outside.",
       more: {
         concept: "Alcubierre metric",
-        text: "In 1994 Miguel Alcubierre wrote down a spacetime in which a patch of space is carried along. Usually one asks which space a given matter makes. He asked the other way round: which matter would this space need? The answer is negative energy.",
+        text: "The physicist Miguel Alcubierre wrote down a spacetime in which a patch of space is carried along. Usually one asks which space a given matter makes. He asked the other way round: which matter would this space need? The answer is negative energy.",
         doc: "warp-drive.md#how-it-works",
       },
     },

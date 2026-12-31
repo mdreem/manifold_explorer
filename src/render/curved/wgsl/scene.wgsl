@@ -349,8 +349,23 @@ fn spectral_picture(rgb: vec3f, more: vec2f, blue: f32, d: f32, warmth: f32) -> 
 fn lamp_picture(nm: f32, power: f32, p: vec4f, chi: f32) -> vec3f {
   let d = select(1.0, shift_from(p), frame.shift.w > 0.5);
   let gain = select(1.0, d * d * d * d, frame.shift.y > 0.5);
+  return own_light_picture(power * gain * pure_light(nm / d), d, chi);
+}
+
+// A lamp that glows as a black body at `kelvin`, dimmed so that at `rest` kelvin its brightness is
+// `power`. Shifted by d, its light is that of a body d times as hot, colour and brightness alike.
+// If it moves itself, `kelvin` has the shift of that motion in it.
+fn glow_picture(kelvin: f32, power: f32, rest: f32, p: vec4f, chi: f32) -> vec3f {
+  let d = select(1.0, shift_from(p), frame.shift.w > 0.5);
+  let light = max(bb(kelvin * d), vec3f(0.0));
+  let bright = select(dot(light, LUMINANCE), dot(bb(rest), LUMINANCE), frame.shift.y > 0.5);
+  return own_light_picture(power * light / max(bright, 1e-20), d, chi);
+}
+
+// Light of a lamp, already shifted, behind the haze.
+fn own_light_picture(lamp: vec3f, d: f32, chi: f32) -> vec3f {
   let fog = to_linear(frame.fog.rgb);
   let air = shifted_light(fog, HAZE_BEYOND * dot(fog, LUMINANCE), 0.0, d, frame.shift.y);
-  let light = mix(air, power * gain * pure_light(nm / d), clearness(chi));
+  let light = mix(air, lamp, clearness(chi));
   return to_screen(frame.shift.z * (light + own_glow(1.0, d)));
 }

@@ -86,9 +86,10 @@ src/thurston/       Nil and Sol as Lie groups: geodesic flow, parallel transport
 src/ground/         walking on a ground in any space: you and the crowd, the Ground interface,
                     planes and horospheres (frame · slide), closed up by lattices; bumpy terrain
 src/relativity/     special relativity for the city: spectra of shifted light, motion in the rest
-                    frame, adding velocities, and their WGSL
+                    frame, adding velocities, the round trip of a twin, and their WGSL
 src/city/           the city: plan of the blocks, buildings, streets, vehicles, traffic, lights
 src/cases/<name>/   one folder per case: its knobs, its simulation and its view, kept apart
+src/cases/tours/    the guided tours, one file per world: data only, like the starting views (views.ts)
 ```
 
 ## Two parts of a world

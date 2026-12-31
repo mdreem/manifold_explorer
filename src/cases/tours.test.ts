@@ -17,6 +17,8 @@ describe("tours and starting views", () => {
       const c = await entry!.create();
       const keys = new Set(c.knobs.map((k) => k.key));
       for (const [k, v] of Object.entries(l.params)) {
+        // The shell's own: whether the map is open.
+        if (k === "map") continue;
         if (k === "at") {
           // Written for the current layout, so the world will not refuse it.
           expect(decodePose(v, c.poseVersion ?? 0), `${l.caseId}.at`).toBeDefined();

@@ -1,3 +1,4 @@
+import { CLOCK_KELVIN } from "../../city/clock";
 import { describe, expect, it } from "vitest";
 import { IDLE_INPUT } from "../../shell/case-host";
 import { defaultsOf } from "../../shell/knobs";
@@ -120,5 +121,20 @@ describe("exposure", () => {
     // The glow of warm walls is glare too when only the colours of sunlight change.
     expect(at({ beta: 0.99, beaming: false, fov: 40 })).toBeLessThan(0.5);
     expect(at({ beta: 0.99, beaming: false, heat: false, fov: 40 })).toBeCloseTo(1, 12);
+  });
+
+  it("has a twin or a car, and lit clocks, only on the twins' trip", () => {
+    expect(look().scene.figures).toEqual([]);
+    expect(look().scene.twin).toBeUndefined();
+    // Looking back at home while leaving it, and from there at the car that leaves.
+    const travel = look({ twins: "travel", c: 10 }, "32_1.65_53_3.1416_0_0_0_3").scene;
+    expect(travel.twin).toBeDefined();
+    expect(travel.things.get("clock-home")).toHaveLength(1);
+    expect(travel.figures.every((f) => f.kelvin === CLOCK_KELVIN)).toBe(true);
+    const home = look({ twins: "home", c: 10 }, "32_1.65_53_0.1_0_0_0_3").scene;
+    expect(home.twin).toBeUndefined();
+    expect(home.things.get("clock-roof")).toHaveLength(1);
+    const coldest = Math.min(...home.figures.map((f) => f.kelvin));
+    expect(coldest / CLOCK_KELVIN).toBeCloseTo(0.5, 1);
   });
 });
