@@ -48,5 +48,8 @@ remind the viewer of their answer (`recall`). A new world names its class or sub
 push to `master`. A new copy of the repository needs one setting first: Settings → Pages → Build and
 deployment → Source: **GitHub Actions**.
 
+A page that was open during a deploy reloads itself when it is asked for a world whose old file is gone
+(`src/shell/new-version.ts`).
+
 The original plan and its milestones are in
 [issue #10](https://github.com/mdreem/manifold_explorer/issues/10).

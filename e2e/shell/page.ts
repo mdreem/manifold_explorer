@@ -204,6 +204,7 @@ const entry = (
   mode: "fly",
   create: async () => {
     log.push(`${id} create`);
+    if (shell.outdated) throw new Error("its file is gone");
     await held.get(id)?.arrived;
     return make();
   },
@@ -315,6 +316,8 @@ function see(): Record<string, string> {
 }
 
 const shell = {
+  /** The site was deployed since this page was opened: no more code of worlds can be had. */
+  outdated: false,
   /** Starts the app. */
   begin: (): void => {},
   see,

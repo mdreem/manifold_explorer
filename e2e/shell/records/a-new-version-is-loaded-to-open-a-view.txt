@@ -1,0 +1,57 @@
+> open #case=alpha&size=3
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":3,"scene":"plain"}
+  · replace #case=alpha&size=3
+  · alpha#1 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha&size=3
+  status: at 0.0
+  objective: ○ Go far
+  panel: Alpha
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> hold w for 0.5 s
+  · alpha#1 move 0,0,1 look 0,0,0
+  · alpha#1 move 0,0,0 look 0,0,0
+  status: at 0.5
+> (deploy)
+> press g
+  · alpha#1 keys gallery
+  gallery: Choose a world
+> pick "Beta large": the page reloads
+  · alpha create
+  · alpha#1 init
+  · alpha#1 knobs {"size":3,"scene":"plain"}
+  · alpha#1 pose 0.5
+  · replace #case=alpha&size=3&at=p1_0.5
+  · beta create
+  · beta#2 init
+  · alpha#1 move 0,0,0 look 0,0,0
+  · beta#2 knobs {"size":9}
+  · alpha#1 dispose
+  · push #case=beta&size=9&map=0, leaving "Alpha · Manifold Explorer"
+  · beta#2 move 0,0,0 look 0,0,0
+  title: Beta · Manifold Explorer
+  view: 3D view: About Beta
+  address: #case=beta&size=9&map=0
+  status: at 0.0
+  objective: ○ Go deep
+  panel: Beta
+  toolbar: Worlds About Map Restart Compare Share Controls*
+  legend: open
+> browser's Back
+  · alpha create
+  · alpha#3 init
+  · alpha#3 knobs {"size":3,"scene":"plain"}
+  · alpha#3 pose 0.5
+  · beta#2 dispose
+  · replace #case=alpha&size=3&at=p1_0.5
+  · alpha#3 move 0,0,0 look 0,0,0
+  title: Alpha · Manifold Explorer
+  view: 3D view: About Alpha
+  address: #case=alpha&size=3&at=p1_0.5
+  status: at 0.5
+  objective: ○ Go far
+  panel: Alpha

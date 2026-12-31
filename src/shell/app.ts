@@ -14,6 +14,7 @@ import { Hud } from "./hud";
 import { Input, type InputFrame } from "./input";
 import { KnobPanel } from "./knob-panel";
 import { MapInset, mapOnStart, narrow } from "./map-inset";
+import { type Errand, NewVersion } from "./new-version";
 import { Panes, renderScale } from "./panes";
 import { settings } from "./settings";
 import { Tours } from "./tours";
@@ -101,6 +102,7 @@ export class App {
   private readonly commandBar: CommandBar;
   private readonly input: Input;
   private readonly url = new UrlWriter();
+  private readonly newVersion = new NewVersion();
   private panel?: KnobPanel;
   private last = 0;
   private frameFailed = false;
@@ -132,7 +134,7 @@ export class App {
     private readonly gpu: GpuSurface,
     private readonly cases: readonly CaseEntry[],
     private readonly views: readonly StartView[],
-    tours: readonly Tour[],
+    private readonly allTours: readonly Tour[],
     private readonly ui: AppElements,
   ) {
     const dev = devMode();
@@ -146,7 +148,7 @@ export class App {
     this.hud.onObjective = () => this.dialogs.showAbout();
     this.dialogs = new Dialogs(
       ui.gallery,
-      { cases, views, tours },
+      { cases, views, tours: allTours },
       this.hud,
       {
         openWorld: (id, params) => this.openTile(id, params),
@@ -157,10 +159,13 @@ export class App {
     );
     this.tours = new Tours(
       ui.tour,
-      tours,
+      allTours,
       {
         running: () => this.running,
-        open: (t) => this.switchTo(t.caseId, "tour", new URLSearchParams(t.params ?? {})),
+        open: (t) =>
+          this.switchTo(t.caseId, "tour", new URLSearchParams(t.params ?? {}), {
+            errand: { kind: "tour", id: t.id },
+          }),
         setKnobs: (values) => {
           const r = this.running;
           if (!r) return;
@@ -224,7 +229,9 @@ export class App {
     const firstVisit = Gallery.firstVisit() && !params.has("case");
     // The world drifts by itself only for a first-time visitor, until they touch anything.
     if (firstVisit && !params.has("at")) this.activity.happened("firstVisit");
-    await this.switchTo(this.resolveId(params.get("case")), "boot", params, firstVisit);
+    await this.switchTo(this.resolveId(params.get("case")), "boot", params, {
+      skipAbout: firstVisit,
+    });
     if (Input.touchFirst) {
       this.notify(
         "Touch: drag on the left half to move, on the right half to look; ▲ ▼ go up and down. " +
@@ -238,6 +245,37 @@ export class App {
     // A link that is still waiting to be written must not be lost with the page.
     window.addEventListener("pagehide", () => this.url.flush());
     requestAnimationFrame(this.frame);
+    const errand = this.newVersion.take();
+    if (errand) this.run(errand);
+  }
+
+  /** Does what the viewer asked for before the page was reloaded for a new version. */
+  private run(errand: Errand): void {
+    if (errand.kind === "address") return;
+    if (errand.kind === "tour") {
+      const tour = this.allTours.find((t) => t.id === errand.id);
+      if (tour) void this.tours.start(tour);
+      return;
+    }
+    const params = new URLSearchParams(errand.params);
+    if (errand.kind === "view") this.openView(errand.id, Object.fromEntries(params));
+    else void this.openCompare(errand.id, params, errand.intent);
+  }
+
+  /**
+   * After a world failed to open: if that is because the site was deployed since this page was
+   * opened, reloads the page, which then does `errand`. True if so, or if the viewer has opened
+   * something else meanwhile; then the failure is of no interest any more.
+   */
+  private async outdated(errand: Errand): Promise<boolean> {
+    const before = this.running;
+    const isOut = await this.newVersion.isOut();
+    if (this.running !== before || this.panes.loading) return true;
+    if (!isOut) return false;
+    // Come back to the present view, unless the address already is what was asked for.
+    if (errand.kind === "address") this.url.cancel();
+    else this.writeUrl(false, this.poseNow());
+    return this.newVersion.reload(errand);
   }
 
   /**
@@ -285,13 +323,13 @@ export class App {
    * Opens a world. The case host builds it while the old one keeps running, then swaps them;
    * this method only adds the shell's side: veil, panel, URL, intro card. A view of the
    * world already running restarts it in place. False if another world took its place meanwhile,
-   * or if it failed.
+   * or if it failed. `errand`: how to ask for the same again after a reload.
    */
   private async switchTo(
     id: string,
     intent: Intent,
     params: URLSearchParams,
-    skipAbout = false,
+    { skipAbout = false, errand }: { skipAbout?: boolean; errand?: Errand } = {},
   ): Promise<boolean> {
     const entry = this.cases.find((c) => c.id === id);
     if (!entry) return false;
@@ -305,6 +343,9 @@ export class App {
     );
     if (result.kind === "superseded") return false;
     if (result.kind === "failed") {
+      const view: Errand = { kind: "view", id, params: params.toString() };
+      if (await this.outdated(errand ?? (intent === "tile" ? view : { kind: "address" })))
+        return false;
       if (!this.running) throw result.error;
       this.openFailed(entry, result.error);
       // Put the panel back on the case that is still running.
@@ -389,7 +430,11 @@ export class App {
       this.panes.second.load(entry, values, params.get("at") ?? undefined),
     );
     if (result.kind === "superseded") return;
-    if (result.kind === "failed") return this.openFailed(entry, result.error);
+    if (result.kind === "failed") {
+      const errand: Errand = { kind: "compare", id, params: params.toString(), intent };
+      if (!(await this.outdated(errand))) this.openFailed(entry, result.error);
+      return;
+    }
     if (!result.poseOk) this.poseRefused();
     this.frameFailed = false;
     // A link keeps the views that it holds.
