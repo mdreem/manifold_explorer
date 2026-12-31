@@ -1,4 +1,5 @@
 import type { StartView } from "../shell/case";
+import * as places from "./places";
 import * as flights from "./wormhole/flights";
 
 /**
@@ -31,7 +32,7 @@ export const views: readonly StartView[] = [
     params: {
       space: "half-turn",
       crowd: "0",
-      at: "p1_0_1_0_0_0_0_0_1_0_0_-1_0_0_4_4_0_1_0_-0.35",
+      at: places.TURNED_FLOORS,
     },
     thumb: "view-half-turn",
   },
@@ -68,7 +69,7 @@ export const views: readonly StartView[] = [
       crowd: "0",
       trees: "2",
       houses: "0",
-      at: "p1_0_0_0_1_0.7_-0.7_0_0_0.1",
+      at: places.BACK_OF_HEAD,
     },
     thumb: "view-back-of-head",
   },
@@ -139,7 +140,7 @@ export const views: readonly StartView[] = [
       "Level with the disc: gravity lifts its far side over the shadow and folds it underneath.",
     params: {
       discOut: "16",
-      at: "p1_0_-26_0_1.8_-0.960865_-0.0796742_0_0.00551591_0_-1_0_0.0690655_0_0.997612_-0.997612_0_0.0690655_0",
+      at: places.DISC_EDGE_ON,
     },
     thumb: "view-edge-on",
   },
@@ -154,7 +155,7 @@ export const views: readonly StartView[] = [
       discKind: "thick",
       flowGain: "0.8",
       jetGain: "0.2",
-      at: "p1_0_42.8069_0_13.9058_-0.977526_0.0432297_-0.000903021_0.0140493_0_1_-0_-0.308956_0_0.951076_0.951076_0_0.308956_0",
+      at: places.JETS,
     },
     thumb: "view-jets",
   },
@@ -175,7 +176,7 @@ export const views: readonly StartView[] = [
       jetKnotLength: "150",
       timeScale: "100",
       fov: "60",
-      at: "p1_0_2598.08_0_1500_-0.999667_0.000577543_0_0.000333445_-0.453154_0.422618_0.784886_-0.211309_-0.906308_0.365998_0.866025_0_0.5_0",
+      at: places.JET_FAR,
     },
     thumb: "view-jet-far",
   },
@@ -187,7 +188,7 @@ export const views: readonly StartView[] = [
     params: {
       fov: "120",
       discOut: "25",
-      at: "p1_0_-1.7619_0_1.47841_-0.361158_-1.84442_0_1.54765_0_1_0_0.642788_0_0.766044_0.766044_0_-0.642788_0",
+      at: places.PORTHOLE,
     },
     thumb: "view-porthole",
   },
@@ -204,7 +205,7 @@ export const views: readonly StartView[] = [
     title: "A shadow like a ring",
     blurb:
       "One hole right behind the other: light comes round the near one on all sides, or falls into the far one.",
-    params: { at: "p1_-15_-0.4_0.3_0_0_0_0_0_1_-0.999445_-0.0266519_0.0199889" },
+    params: { at: places.PAIR_RING },
     thumb: "view-pair-ring",
   },
   {
@@ -225,28 +226,28 @@ export const views: readonly StartView[] = [
     title: "Between two black holes",
     blurb:
       "In the gap: a wall of darkness on either side, and the sky squeezed into the band that is left.",
-    params: { apart: "3", fov: "100", at: "p1_0_-0.6_0.1_0_0_0_0_0_1_0.287348_-0.957826_0" },
+    params: { apart: "3", fov: "100", at: places.PAIR_GAP },
     thumb: "view-pair-gap",
   },
   {
     caseId: "city",
     title: "A red light turns green",
     blurb: "At 0.2 c the red lamp ahead looks green, and trees glow pink with their infrared.",
-    params: { beta: "0.2", fov: "50", at: "p1_33_1.65_50_0.2_0.1_0_9" },
+    params: { beta: "0.2", fov: "50", at: places.RED_LIGHT },
     thumb: "view-red-light",
   },
   {
     caseId: "city",
     title: "The city at 0.9 c",
     blurb: "Houses beside and behind you crowd into the picture, in true colours.",
-    params: { beta: "0.9", doppler: "0", at: "p1_32_1.65_25_0_0.06_0_9" },
+    params: { beta: "0.9", doppler: "0", at: places.CITY_STREET },
     thumb: "view-city-fast",
   },
   {
     caseId: "city",
     title: "Cars at 0.8 c",
     blurb: "You stand still and the cars race: short, turned, blue coming and dark going.",
-    params: { traffic: "0.8", density: "1", at: "p1_38_1.65_16_-0.9_0_0_5" },
+    params: { traffic: "0.8", density: "1", at: places.CITY_CARS },
     thumb: "view-fast-cars",
   },
   {
@@ -264,7 +265,7 @@ export const views: readonly StartView[] = [
       "From above, slowed down: a bubble at 2 c comes into sight and splits. One image flies on with the ship, the other goes back. The wall is painted.",
     params: {
       ...{ seat: "outside", warp: "2", wall: "1", timeScale: "0.7", fov: "100" },
-      at: "p1_-14_-9_8_-0.3136_0.6273_0.7128_0.3188_-0.6376_0.7013_0",
+      at: places.WARP_TWICE,
     },
     thumb: "view-warp-twice",
   },
@@ -348,7 +349,7 @@ export const views: readonly StartView[] = [
     title: "Lanterns with rings",
     blurb:
       "Straight up along a column of lanterns. Light goes round, so each is also a ring or more.",
-    params: { fov: "110", at: "p1_-3_-2.5_1.686_0_1_0_0_0_-1_-44_10" },
+    params: { fov: "110", at: places.GODEL_LANTERNS },
     thumb: "view-godel-rings",
   },
   {
@@ -360,7 +361,7 @@ export const views: readonly StartView[] = [
       earth: "still",
       earthAt: "0.93",
       fov: "60",
-      at: "p1_0_0_1.686_-0.12_0.09_0.98_0.8_-0.58_0.15_-44_0",
+      at: places.GODEL_EARTH,
     },
     thumb: "view-godel-earth",
   },
@@ -413,7 +414,7 @@ export const views: readonly StartView[] = [
     caseId: "waves",
     title: "From above, where the wave is strongest",
     blurb: "Every star beside the holes runs in a circle, 17 arcminutes across at the merger.",
-    params: { tilt: "0", at: "p1_0_0_0.5_0_1_0_0_0_1_-20" },
+    params: { tilt: "0", at: places.WAVE_ABOVE },
     thumb: "view-wave-above",
   },
   {

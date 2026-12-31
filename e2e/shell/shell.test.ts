@@ -184,11 +184,29 @@ describe("tours", () => {
     await v.click("tour", "Next ›");
     await v.click("tour", "Next ›");
     await v.click("tour", "Next tour: Second tour");
+    await v.click("tour", "Next ›");
     await v.click("tour", "Back to where I was");
+  });
+  visit("a closer look holds a tour and its world", "#case=alpha", async (v) => {
+    await v.press("g");
+    await v.click("gallery", "Second tour");
+    await v.click("tour", "Closer look: Beta");
+    await v.wait(20);
+    await v.click("tour", "Closer look: Beta");
+    await v.wait(2);
+    await v.wait(3);
+  });
+  visit("moving takes over from a closer look", "#case=alpha", async (v) => {
+    await v.press("g");
+    await v.click("gallery", "Second tour");
+    await v.click("tour", "Closer look: Beta");
+    await v.hold("w");
+    await v.wait(1);
   });
   visit("tour explored at its end", "#case=alpha", async (v) => {
     await v.press("g");
     await v.click("gallery", "Second tour");
+    await v.click("tour", "Next ›");
     await v.click("tour", "Explore this world");
     await v.wait(1);
   });

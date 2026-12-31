@@ -35,7 +35,9 @@ follows all rays. For the [two black holes](two-black-holes.md), use a slow free
 
 [Architecture](architecture.md) explains the parts, the [folders](architecture.md#the-folders) and how a
 world is built. A change to a world also changes [its page](README.md#keeping-this-true). A named
-starting view is a link with a name, in `src/cases/views.ts`. A new world names its class or subclass, one of those in
+starting view is a link with a name, in `src/cases/views.ts`. A tour goes into the file of its world in
+`src/cases/tours/` and into the list in `src/cases/tours.ts`. `tours.play.test.ts` plays every tour without a picture and fails if a step waits for
+something that never comes. A new world names its class or subclass, one of those in
 `src/cases/classes.ts`, and the gallery places it and its views from that.
 
 ## Deploy

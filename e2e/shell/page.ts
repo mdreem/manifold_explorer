@@ -249,7 +249,13 @@ const tours: readonly Tour[] = [
     title: "Second tour",
     blurb: "",
     caseId: "beta",
-    steps: [{ caption: "Beta, and that is all." }],
+    steps: [
+      {
+        caption: "Beta, and that is all.",
+        more: { concept: "Beta", text: "The second letter.", doc: "concepts.md" },
+      },
+      { caption: "Really." },
+    ],
   },
   { id: "third", title: "Broken tour", blurb: "", caseId: "broken", steps: [{ caption: "No." }] },
 ];
@@ -267,7 +273,7 @@ function see(): Record<string, string> {
   const toolbar = [...byId("commands").querySelectorAll("button")]
     .map((b) => b.getAttribute("aria-label") + (b.ariaPressed === "true" ? "*" : ""))
     .join(" ");
-  const tour = [".tour-head", "p", ".tour-turn"]
+  const tour = [".tour-head", "p", ".tour-more:not([hidden])", ".tour-turn"]
     .map((s) => byId("tour").querySelector(s)?.textContent)
     .filter(Boolean);
   return {

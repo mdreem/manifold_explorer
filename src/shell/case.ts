@@ -270,9 +270,20 @@ export interface StartView {
   readonly thumb?: string;
 }
 
+/** The idea behind a step, folded away under its name until the viewer asks for it. */
+export interface TourDetail {
+  /** What to look up: the button's name, e.g. "Geodesic". */
+  readonly concept: string;
+  readonly text: string;
+  /** Where docs/ says more: a page, perhaps with a heading, e.g. "concepts.md#space". */
+  readonly doc?: string;
+}
+
 /** One step of a guided tour: a caption, and what the autopilot does meanwhile. */
 export interface TourStep {
   readonly caption: string;
+  /** A closer look. While it is open, the tour and its world hold still. */
+  readonly more?: TourDetail;
   /**
    * A cut, as in a film: the step begins at this pose (tagged, as `at` in a link). Its knobs
    * change at once then, without a glide.

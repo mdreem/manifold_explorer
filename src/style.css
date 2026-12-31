@@ -804,6 +804,41 @@ kbd {
   background: #7fa2ee;
   transition: width 0.1s linear;
 }
+.tour-look {
+  font: inherit;
+  font-size: 13px;
+  padding: 2px 0;
+  margin-bottom: 8px;
+  border: none;
+  background: none;
+  color: #9fc0ff;
+  text-align: left;
+  cursor: pointer;
+}
+.tour-look::before {
+  content: "▸ ";
+}
+.tour-look[aria-expanded="true"]::before {
+  content: "▾ ";
+}
+.tour-look:hover {
+  text-decoration: underline;
+}
+.tour-more {
+  max-height: 34vh;
+  overflow-y: auto;
+  padding-left: 12px;
+  margin-bottom: 8px;
+  border-left: 2px solid #3a4a70;
+  font-size: 14px;
+  color: #ccd6ec;
+}
+.tour-more[hidden] {
+  display: none;
+}
+.tour-more a {
+  color: #9fc0ff;
+}
 .tour-turn {
   font-weight: 600;
   color: #f0d78a;
